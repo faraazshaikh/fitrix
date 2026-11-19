@@ -36,7 +36,13 @@ import {
 import { startAdminSocket } from './admin-socket.js';
 import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from './media.js';
 import { effectiveRoutineId } from './queue.js';
-import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned } from './assigned-plan.js';
+import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned, MAX_ASSIGNED } from './assigned-plan.js';
+import {
+  cleanIntake, saveIntake, intakeOf, intakeForTrainee, intakeFlags, draftPayload, startJob, fulfilJob, failJob, findJob, getDraft,
+  saveEdit, draftView, checkSend, dropDraftsForTrainee, dropDraftsBetween, dropDraftsOfTrainer, dropIntakeData, jobStatus
+} from './intake.js';
+import { validatePlan } from './coach/core/validate.js';
+import { signature as signBody, verifySignature } from './integrations/crypto.js';
 import {
   MAX_OPEN_INVITES, MAX_MOVE, isTrainer, canTrain, canSee, activeTrainer, effectiveTrainer, traineesOf, myTrainer, unassigned,
   setTrainer, ackTrainer, clearTrainer, trainerLeaves, ownInvite, inviteRole, inviteLive, inviteGrants, openInvitesOf, inviteForTrainer,
@@ -60,6 +66,12 @@ const RP_NAME = process.env.RP_NAME || 'openGym';
 // self-hosted instance stays open.
 const ADMIN_UIDS = (process.env.ADMIN_UIDS || '').split(',').map(s => s.trim()).filter(Boolean);
 const INVITE_ONLY = /^(1|true|yes|on)$/i.test(process.env.INVITE_ONLY || '');
+// AI-drafted plans (intake.js, docs/dev/trainers-intake.md): off unless both are set. The URL is the n8n
+// webhook a draft request is posted to; the secret signs that request and the one answer allowed back
+// (POST /api/automation/draft). Under 32 characters is treated as not set, so a typo cannot be guessed.
+const AUTOMATION_URL = (process.env.AUTOMATION_URL || '').trim();
+const AUTOMATION_SECRET = (process.env.AUTOMATION_SECRET || '').trim();
+const AUTOMATION_ON = /^https?:\/\//i.test(AUTOMATION_URL) && AUTOMATION_SECRET.length >= 32;
 // The first profile made on an instance with no profiles at all becomes its admin (#328), so a
 // fresh install has someone who can open the admin dashboard without editing ADMIN_UIDS and
 // restarting. Stored on the user record (user.admin), which isAdmin already honours. It is
@@ -164,6 +176,9 @@ db.creds = db.creds || [];
 db.subs = db.subs || [];
 db.invites = db.invites || [];
 db.assigned = db.assigned || {};   // plans an admin handed to a profile (assigned-plan.js)
+db.intake = db.intake || {};       // a trainee's answers to the intake (intake.js)
+db.drafts = db.drafts || {};       // drafts a trainer is working on, db.drafts[trainerId][traineeId]
+db.draftLog = db.draftLog || [];   // when a draft was asked for, only to count the daily limits
 
 // Access that ends. An invite can carry a number of months (invite.months, none = indefinite),
 // counted from sign-up: the account then gets user.expiresAt. Once it has passed the account is
@@ -891,6 +906,8 @@ function readBody(req) {
     });
     req.on('end', () => {
       if (over) return;
+      // A route that checks a signature over the exact bytes sent asks for them (req.wantRaw).
+      if (req.wantRaw) req.rawBody = Buffer.concat(chunks).toString('utf8');
       if (!chunks.length) return resolve({});
       // A body has to say it is JSON. The three types a form can send, and the ones a no-cors
       // fetch can send, are exactly the ones that need no CORS preflight; parsing them anyway
@@ -1452,6 +1469,8 @@ async function removeEmail(req, res, user, body) {
 function removeAccount(u) {
   // A trainer's trainees keep the app and go to "no trainer"; the invites they handed out go.
   trainerLeaves(db, u, 'deleted');
+  // Their intake answers, the drafts made from them, and any drafts they held as a trainer.
+  dropIntakeData(db, u.id);
   db.users = db.users.filter(x => x.id !== u.id);
   db.creds = (db.creds || []).filter(c => c.userId !== u.id);
   db.subs = (db.subs || []).filter(x => x.userId !== u.id);
@@ -3149,7 +3168,7 @@ const routes = {
     if (body.trainer && isLocked(u)) return json(res, 400, { error: 'enable the account first' });
     let released = 0;
     if (body.trainer) u.trainer = true;
-    else if (isTrainer(u)) { delete u.trainer; released = trainerLeaves(db, u, 'demoted'); }
+    else if (isTrainer(u)) { delete u.trainer; released = trainerLeaves(db, u, 'demoted'); dropDraftsOfTrainer(db, u.id); }
     saveDb();
     audit(req, body.trainer ? 'admin.trainer.grant' : 'admin.trainer.revoke', { user: admin, target: u });
     json(res, 200, { ok: true, id: u.id, trainer: isTrainer(u), released });
@@ -3171,7 +3190,11 @@ const routes = {
     const t = none ? null : activeTrainer(db, body.trainerId, isLocked);
     if (!none && !t) return json(res, 400, { error: 'that profile is not an active trainer', code: 'trainer' });
     if (t && ids.includes(t.id)) return json(res, 400, { error: 'a trainer cannot be their own trainee', code: 'self' });
-    for (const u of people) { if (t) setTrainer(u, t.id); else clearTrainer(u); }
+    for (const u of people) {
+      // Drafts are the old trainer's working papers about this person: they go when the link does.
+      if (u.trainerId && u.trainerId !== (t && t.id)) dropDraftsBetween(db, u.trainerId, u.id);
+      if (t) setTrainer(u, t.id); else clearTrainer(u);
+    }
     saveDb();
     for (const u of people) audit(req, 'admin.trainer.move', { user: admin, target: u, msg: t ? t.name : 'no trainer' });
     json(res, 200, { ok: true, moved: people.length, trainerId: t ? t.id : null });
@@ -3220,6 +3243,7 @@ const routes = {
   'POST /api/trainer/trainee/release': async (req, res) => {
     const p = await traineeOfBody(req, res); if (!p) return;
     clearTrainer(p.trainee, 'released', p.trainer.name);
+    dropDraftsBetween(db, p.trainer.id, p.trainee.id);
     saveDb();
     audit(req, 'trainer.release', { user: p.trainer, target: p.trainee });
     json(res, 200, { ok: true });
@@ -3287,10 +3311,207 @@ const routes = {
     if (!user) return json(res, 401, { error: 'not signed in' });
     if (user.trainerId) {
       const t = db.users.find(x => x.id === user.trainerId) || null;
+      if (t) dropDraftsBetween(db, t.id, user.id);
       clearTrainer(user, 'left', t ? t.name : null);
       saveDb();
       audit(req, 'trainer.leave', { user, ...(t ? { target: t } : {}) });
     }
+    json(res, 200, { ok: true });
+  },
+
+  /* ---------- intake and AI-drafted plans (intake.js, docs/dev/trainers-intake.md) ---------- */
+  // The trainee's own side. They see and change only their own answers; saving again bumps the
+  // version, which is how an older draft is known to be out of date.
+  'GET /api/intake': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    json(res, 200, { intake: intakeForTrainee(intakeOf(db, user.id)), trainer: myTrainer(db, user, isLocked), aiAvailable: AUTOMATION_ON });
+  },
+
+  'POST /api/intake': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    if (!effectiveTrainer(db, user, isLocked)) return json(res, 400, { error: 'you have no trainer to share this with', code: 'no-trainer' });
+    const clean = cleanIntake(body);
+    if (clean.error) return json(res, 400, { error: clean.error, field: clean.field, ...(clean.code ? { code: clean.code } : {}) });
+    const rec = saveIntake(db, user.id, clean);
+    saveDb();
+    audit(req, 'intake.save', { user, msg: `version ${rec.v}` });
+    json(res, 200, { ok: true, v: rec.v, intake: intakeForTrainee(rec) });
+  },
+
+  // Take back the agreement to use the answers with AI. What was drafted from them is deleted.
+  'POST /api/intake/withdraw-ai': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const rec = intakeOf(db, user.id);
+    if (rec) {
+      rec.consent = { trainer: true, adult: true, ai: false };
+      dropDraftsForTrainee(db, user.id);
+      saveDb();
+      audit(req, 'intake.ai.withdraw', { user });
+    }
+    json(res, 200, { ok: true });
+  },
+
+  // Delete the answers, and the drafts made from them.
+  'POST /api/intake/delete': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    if (intakeOf(db, user.id)) {
+      delete db.intake[user.id];
+      dropDraftsForTrainee(db, user.id);
+      saveDb();
+      audit(req, 'intake.delete', { user });
+    }
+    json(res, 200, { ok: true });
+  },
+
+  // What a trainer reads of a trainee's intake: everything the trainee typed, and the flags. Only
+  // once the trainee has been shown who their trainer is (canSee), like their logs.
+  'GET /api/trainer/trainee/intake': async (req, res) => {
+    const pair = requireTrainee(req, res, new URL(req.url, 'http://x').searchParams.get('id')); if (!pair) return;
+    if (!canSee(pair.trainer, pair.trainee)) return json(res, 409, { error: 'they have not opened the app since you became their trainer', code: 'waiting' });
+    const rec = intakeOf(db, pair.trainee.id);
+    if (rec) audit(req, 'trainer.intake.view', { user: pair.trainer, target: pair.trainee });
+    json(res, 200, { intake: intakeForTrainee(rec), flags: intakeFlags(rec), aiAvailable: AUTOMATION_ON });
+  },
+
+  // The draft for this trainee, if any. Reading it counts as opening it: Send is refused until then.
+  'GET /api/trainer/trainee/draft': async (req, res) => {
+    const pair = requireTrainee(req, res, new URL(req.url, 'http://x').searchParams.get('id')); if (!pair) return;
+    if (!canSee(pair.trainer, pair.trainee)) return json(res, 409, { error: 'they have not opened the app since you became their trainer', code: 'waiting' });
+    const rec = intakeOf(db, pair.trainee.id);
+    const draft = getDraft(db, pair.trainer.id, pair.trainee.id);
+    if (draft && draft.bundle && !draft.openedByTrainer && rec) { draft.openedByTrainer = true; saveDb(); }
+    json(res, 200, { draft: draftView(draft, rec), ai: { available: AUTOMATION_ON, consent: !!(rec && rec.consent.ai) } });
+  },
+
+  'POST /api/trainer/trainee/draft/request': async (req, res) => {
+    const p = await traineeOfBody(req, res); if (!p) return;
+    if (!canSee(p.trainer, p.trainee)) return json(res, 409, { error: 'they have not opened the app since you became their trainer', code: 'waiting' });
+    if (!AUTOMATION_ON) return json(res, 503, { error: 'AI drafts are not set up on this server', code: 'ai-off' });
+    const rec = intakeOf(db, p.trainee.id);
+    if (!rec) return json(res, 400, { error: 'they have not filled in the intake yet', code: 'no-intake' });
+    if (!rec.consent.ai) return json(res, 400, { error: 'they have not agreed to AI being used on their answers', code: 'no-ai-consent' });
+    const jobId = crypto.randomBytes(12).toString('base64url');
+    const started = startJob(db, { trainerId: p.trainer.id, traineeId: p.trainee.id, intakeV: rec.v, jobId });
+    if (started.error) return json(res, started.code === 'busy' ? 409 : 429, { error: started.error, code: started.code });
+    saveDb();
+    audit(req, 'trainer.draft.request', { user: p.trainer, target: p.trainee });
+    // The request n8n gets: the allow-listed answers and the job it must answer, signed. Nothing
+    // else about the person leaves the server.
+    const out = JSON.stringify({ job: jobId, callback: ORIGIN + '/api/automation/draft', payload: draftPayload(rec) });
+    let why = '';
+    try {
+      const r = await fetch(AUTOMATION_URL, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-opengym-signature': signBody(AUTOMATION_SECRET, out) },
+        body: out, redirect: 'error', signal: AbortSignal.timeout(10000)
+      });
+      if (!r.ok) why = 'http ' + r.status;
+    } catch (e) { why = e && e.name === 'TimeoutError' ? 'timeout' : 'unreachable'; }
+    if (why) {
+      const f = findJob(db, jobId);
+      if (f) failJob(f.draft, why);
+      saveDb();
+      return json(res, 502, { error: 'the drafting service did not answer: try again in a minute', code: 'ai-unreachable' });
+    }
+    json(res, 200, { ok: true, job: jobStatus(getDraft(db, p.trainer.id, p.trainee.id)) });
+  },
+
+  // The trainer's own edits. The plan is held to the same rules as a draft (the real exercise
+  // library, the days and the equipment the intake allows), so an edit cannot put in what an AI could not.
+  'POST /api/trainer/trainee/draft/save': async (req, res) => {
+    const p = await traineeOfBody(req, res); if (!p) return;
+    const draft = getDraft(db, p.trainer.id, p.trainee.id);
+    const rec = intakeOf(db, p.trainee.id);
+    if (!draft || !draft.bundle || !rec) return json(res, 404, { error: 'there is no draft to change', code: 'no-draft' });
+    if (draft.status === 'sent') return json(res, 400, { error: 'this draft has already been sent', code: 'sent' });
+    if (jobStatus(draft) === 'queued') return json(res, 409, { error: 'a new draft is still being written', code: 'busy' });
+    const pay = draftPayload(rec);
+    const v = validatePlan(p.body.bundle, { equipment: pay.equipment, daysPerWeek: pay.daysPerWeek });
+    if (!v.ok) return json(res, 400, { error: 'the plan is not usable', code: 'invalid', errors: v.errors.slice(0, 10).map(e => String(e).slice(0, 200)) });
+    const saved = saveEdit(draft, v.bundle);
+    if (saved.error) return json(res, 400, { error: saved.error, code: saved.code });
+    draft.openedByTrainer = true;
+    saveDb();
+    audit(req, 'trainer.draft.edit', { user: p.trainer, target: p.trainee });
+    json(res, 200, { ok: true, draft: draftView(draft, rec) });
+  },
+
+  // Give the trainee the plan: one routine each, as when a trainer assigns by hand. Refused until the
+  // trainer has opened it, read every flag and said why any exercise that loads an injury stays.
+  'POST /api/trainer/trainee/draft/send': async (req, res) => {
+    const p = await traineeOfBody(req, res); if (!p) return;
+    const draft = getDraft(db, p.trainer.id, p.trainee.id);
+    const rec = intakeOf(db, p.trainee.id);
+    const ok = checkSend(draft, rec, { acks: p.body.acks, overrides: p.body.overrides });
+    if (ok.error) {
+      const status = ok.code === 'no-draft' ? 404 : ok.code === 'busy' ? 409 : 400;
+      return json(res, status, { error: ok.error, code: ok.code, ...(ok.missing ? { missing: ok.missing } : {}), ...(ok.conflicts ? { conflicts: ok.conflicts } : {}) });
+    }
+    const routines = draft.bundle.routines;
+    if (assignedFor(db, p.trainee.id).length + routines.length > MAX_ASSIGNED) {
+      return json(res, 400, { error: 'this person already has too many assigned plans: remove some first', code: 'assigned-full' });
+    }
+    const by = text(p.trainer.name).slice(0, 40), now = Date.now(), aids = [];
+    for (const r of routines) {
+      const entry = assignPlan(db, p.trainee.id, by, { routine: r, customEx: draft.bundle.customEx }, now);
+      if (entry.error) {
+        for (const aid of aids) unassignPlan(db, p.trainee.id, aid);
+        return json(res, 400, { error: entry.error, code: 'assign' });
+      }
+      aids.push(entry.aid);
+    }
+    const overrides = (Array.isArray(p.body.overrides) ? p.body.overrides : []).filter(o => o && ok.conflicts.some(c => c.routine === o.routine && c.ex === o.ex));
+    draft.status = 'sent'; draft.sentAt = now; draft.sentAids = aids; draft.updatedAt = now;
+    draft.acks = intakeFlags(rec).map(f => f.code);
+    draft.overrides = overrides.map(o => ({ routine: String(o.routine), ex: String(o.ex), reason: text(o.reason).trim().slice(0, 200) }));
+    saveDb();
+    audit(req, 'trainer.draft.send', { user: p.trainer, target: p.trainee, msg: `${routines.length} routines, ${draft.overrides.length} overrides` });
+    json(res, 200, { ok: true, aids });
+  },
+
+  'POST /api/trainer/trainee/draft/discard': async (req, res) => {
+    const p = await traineeOfBody(req, res); if (!p) return;
+    const draft = getDraft(db, p.trainer.id, p.trainee.id);
+    if (!draft) return json(res, 404, { error: 'there is no draft', code: 'no-draft' });
+    dropDraftsBetween(db, p.trainer.id, p.trainee.id);
+    saveDb();
+    audit(req, 'trainer.draft.discard', { user: p.trainer, target: p.trainee });
+    json(res, 200, { ok: true });
+  },
+
+  // The only way in for n8n: the answer to one job this server queued. Signed over the exact bytes
+  // received. It can fill that job once and name that job's draft; it cannot read anything, choose a
+  // person or send a plan, and what it brings goes through the same validator an AI answer always does.
+  'POST /api/automation/draft': async (req, res) => {
+    if (!AUTOMATION_ON) return json(res, 404, NOT_FOUND);
+    if (addressPaused(req, res, 'automation')) return;
+    req.wantRaw = true;
+    const body = await readBody(req);
+    if (!verifySignature(AUTOMATION_SECRET, req.rawBody || '', req.headers['x-opengym-signature'])) {
+      strikeAddress(req, 'automation');
+      return json(res, 401, { error: 'bad signature' });
+    }
+    const f = findJob(db, text(body.job));
+    if (!f) return json(res, 404, { error: 'no such job', code: 'no-job' });
+    if (body.error !== undefined) {
+      failJob(f.draft, 'ai: ' + text(body.error).slice(0, 40));
+      saveDb();
+      return json(res, 200, { ok: true });
+    }
+    const rec = intakeOf(db, f.traineeId);
+    if (!rec) return json(res, 404, { error: 'no such job', code: 'no-job' });
+    const pay = draftPayload(rec);
+    const v = validatePlan(body.plan, { equipment: pay.equipment, daysPerWeek: pay.daysPerWeek });
+    if (!v.ok) return json(res, 422, { error: 'the plan is not usable', code: 'invalid', errors: v.errors.slice(0, 10).map(e => String(e).slice(0, 200)) });
+    const done = fulfilJob(db, f.draft.job.id, v.bundle);
+    if (done.error) return json(res, done.code === 'expired' ? 410 : 400, { error: done.error, code: done.code });
+    saveDb();
+    if (!done.again) audit(req, 'trainer.draft.ready', { uid: f.trainerId, msg: 'job ' + f.draft.job.id.slice(0, 8) });
     json(res, 200, { ok: true });
   },
 

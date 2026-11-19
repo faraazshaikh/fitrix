@@ -3442,6 +3442,339 @@ paths:
                   ok: { type: boolean, const: true }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /api/intake:
+    get:
+      tags: [trainer]
+      operationId: getIntake
+      summary: 'Trainee: my intake answers'
+      description: |
+        The caller's own answers to the intake (`null` before they have filled it in), who their
+        trainer is, and whether AI drafts are set up on this server (`aiAvailable`).
+      responses:
+        '200':
+          description: The answers and the trainer.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  intake: { type: object, nullable: true, description: 'v, updatedAt, answers, notes and consent.' }
+                  trainer: { type: object, nullable: true, description: 'name and ack.' }
+                  aiAvailable: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [trainer]
+      operationId: saveIntake
+      summary: 'Trainee: save my intake answers'
+      description: |
+        Needs a trainer. Every answer is a closed list or a number in a range; what is typed freely
+        (`safetyDetails`, `dislikes`, `anythingElse`) is kept for the trainer only and never goes to
+        an AI. Under 18 is refused. `consent.trainer` and `consent.adult` must be true; `consent.ai`
+        is optional. Each save raises the version, which makes an older draft stale.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers, consent]
+              properties:
+                answers: { type: object }
+                consent: { type: object, properties: { trainer: { type: boolean }, adult: { type: boolean }, ai: { type: boolean } } }
+                safetyDetails: { type: string, maxLength: 500 }
+                dislikes: { type: string, maxLength: 300 }
+                anythingElse: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+                  v: { type: integer }
+                  intake: { type: object }
+        '400':
+          description: A field is wrong (`field` names it), or there is no trainer (`code` no-trainer), or under 18 (`code` adult).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/intake/withdraw-ai:
+    post:
+      tags: [trainer]
+      operationId: withdrawIntakeAi
+      summary: 'Trainee: stop AI being used on my answers'
+      description: Switches the AI agreement off and deletes every draft made from the answers. Audited.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/intake/delete:
+    post:
+      tags: [trainer]
+      operationId: deleteIntake
+      summary: 'Trainee: delete my intake answers'
+      description: Deletes the answers and every draft made from them. Audited.
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/trainer/trainee/intake:
+    get:
+      tags: [trainer]
+      operationId: trainerTraineeIntake
+      summary: 'Trainer: a trainee''s intake answers'
+      description: |
+        Everything the trainee typed, and the flags that need a look. Only after the trainee has
+        opened the app since becoming this trainer's (409 `waiting` before that). Audited.
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The intake (`null` before it is filled in) and its flags.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  intake: { type: object, nullable: true }
+                  flags: { type: array, items: { type: object } }
+                  aiAvailable: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not a trainer, no such profile, or not the caller's trainee. One answer for all three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "not found" }
+        '409': { description: The trainee has not seen who their trainer is yet (`code` waiting). }
+
+  /api/trainer/trainee/draft:
+    get:
+      tags: [trainer]
+      operationId: trainerTraineeDraft
+      summary: 'Trainer: the draft plan for a trainee'
+      description: |
+        The draft with its flags, any exercise that loads an injury they ticked, and whether it is
+        stale (the answers changed since it was written). Reading it counts as opening it, which
+        Send requires.
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: The draft (`null` if none) and whether AI is available and agreed to.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  draft: { type: object, nullable: true }
+                  ai: { type: object, properties: { available: { type: boolean }, consent: { type: boolean } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not a trainer, no such profile, or not the caller's trainee. One answer for all three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "not found" }
+        '409': { description: The trainee has not seen who their trainer is yet (`code` waiting). }
+
+  /api/trainer/trainee/draft/request:
+    post:
+      tags: [trainer]
+      operationId: trainerTraineeDraftRequest
+      summary: 'Trainer: ask for an AI draft'
+      description: |
+        Queues one job and posts the trainee's allow-listed answers (no name, free text or dates) to the
+        drafting service, signed. 503 `ai-off` when the server has no service set up, 400 without an
+        intake or the trainee's agreement to AI, 409 while a draft is still being written, 429 past
+        the daily limits (3 per trainee, 25 per trainer), 502 when the service cannot be reached. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: The trainee's user id. }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not a trainer, no such profile, or not the caller's trainee. One answer for all three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "not found" }
+
+  /api/trainer/trainee/draft/save:
+    post:
+      tags: [trainer]
+      operationId: trainerTraineeDraftSave
+      summary: 'Trainer: save edits to a draft'
+      description: |
+        The plan is held to the same rules as an AI answer: real library exercises, the days and
+        the equipment the intake allows. Refused while a new draft is awaited. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: The trainee's user id. }
+                bundle: { type: object, description: The whole plan (name, routines, week, customEx). }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not a trainer, no such profile, or not the caller's trainee. One answer for all three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "not found" }
+
+  /api/trainer/trainee/draft/send:
+    post:
+      tags: [trainer]
+      operationId: trainerTraineeDraftSend
+      summary: 'Trainer: send a draft to the trainee'
+      description: |
+        Gives the trainee each routine as an assigned plan. Refused until the draft has been opened,
+        is current, every flag is in `acks`, and every exercise that loads an injury they ticked is
+        replaced or has a typed reason in `overrides` (`code` conflict). Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: The trainee's user id. }
+                acks: { type: array, items: { type: string }, description: The codes of the flags the trainer has read. }
+                overrides: { type: array, items: { type: object, properties: { routine: { type: string }, ex: { type: string }, reason: { type: string } } } }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not a trainer, no such profile, or not the caller's trainee. One answer for all three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "not found" }
+
+  /api/trainer/trainee/draft/discard:
+    post:
+      tags: [trainer]
+      operationId: trainerTraineeDraftDiscard
+      summary: 'Trainer: delete a draft'
+      description: |
+        Removes the draft for this trainee. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: The trainee's user id. }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not a trainer, no such profile, or not the caller's trainee. One answer for all three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "not found" }
+
+  /api/automation/draft:
+    post:
+      tags: [trainer]
+      operationId: automationDraft
+      summary: 'Drafting service: answer one job'
+      description: |
+        Not for people. The drafting service (n8n) answers the one job this server queued, once.
+        Signed with `X-OpenGym-Signature` over the exact request body using `AUTOMATION_SECRET`,
+        with the same clock window as the outbound webhook. `plan` goes through the Coach's plan
+        validator (real library, the days and equipment the intake allows); `error` marks the job
+        failed. It cannot choose a person, read anything or send a plan. 404 when AI drafts are not
+        set up.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [job]
+              properties:
+                job: { type: string }
+                plan: { type: object }
+                error: { type: string }
+      responses:
+        '200':
+          description: Accepted (an answer for a job already done changes nothing).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { description: The signature is wrong or out of date. }
+        '404': { description: AI drafts are not set up, or no such job. }
+        '410': { description: The job ran out of time. }
+        '422': { description: The plan failed validation (`errors` lists why); the job stays open to be answered again. }
+
   /api/assigned:
     get:
       tags: [data]
