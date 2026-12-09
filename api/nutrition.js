@@ -149,11 +149,24 @@ export function ticksFor(db, uid, now = Date.now(), days = TICK_WINDOW_DAYS) {
   return out;
 }
 
+export const MEAL_STATUSES = ['ate', 'swap', 'skip'];
+
+/** Meals marked swapped or skipped in the last `days`: { 'YYYY-MM-DD': { mealId: 'swap'|'skip' } }. */
+export function statusesFor(db, uid, now = Date.now(), days = TICK_WINDOW_DAYS) {
+  const st = (db.nutritionStatus && db.nutritionStatus[uid]) || {};
+  const from = isoOf(now - (days - 1) * 86400000);
+  const out = {};
+  for (const [d, m] of Object.entries(st)) if (d >= from && m && typeof m === 'object') out[d] = { ...m };
+  return out;
+}
+
 /**
  * Tick or untick one meal for one day. Own record only (the caller passes the session's uid), a
  * day in the last TICK_WINDOW_DAYS and not (much) in the future, and a meal the plan really has.
  */
-export function tickMeal(db, uid, { date, mealId, eaten }, now = Date.now()) {
+export function tickMeal(db, uid, input, now = Date.now()) {
+  const { date, mealId } = input || {};
+  let eaten = input ? input.eaten : undefined;
   const plan = getNutrition(db, uid);
   if (!plan) return { error: 'no nutrition plan', code: 'no-plan' };
   if (typeof date !== 'string' || !ISO_DAY.test(date) || Number.isNaN(Date.parse(date + 'T00:00:00Z'))) return { error: 'date must be YYYY-MM-DD', code: 'date' };
@@ -162,7 +175,20 @@ export function tickMeal(db, uid, { date, mealId, eaten }, now = Date.now()) {
   const latest = isoOf(now + 86400000), oldest = isoOf(now - (TICK_WINDOW_DAYS - 1) * 86400000);
   if (date > latest || date < oldest) return { error: 'that day cannot be changed', code: 'date' };
   if (typeof mealId !== 'string' || !plan.meals.some(m => m.id === mealId)) return { error: 'no such meal', code: 'meal' };
-  if (typeof eaten !== 'boolean') return { error: 'eaten must be true or false', code: 'eaten' };
+  // `status` is the newer way: 'ate' (as planned), 'swap' (ate something else), 'skip', or null to
+  // clear. `eaten` true/false still works and means 'ate' / null.
+  let status;
+  if (eaten === undefined && input && 'status' in input) {
+    status = input.status;
+    if (status !== null && !MEAL_STATUSES.includes(status)) return { error: 'status must be ate, swap or skip', code: 'status' };
+    eaten = status === 'ate';
+  } else if (typeof eaten !== 'boolean') return { error: 'eaten must be true or false', code: 'eaten' };
+  else status = eaten ? 'ate' : null;
+  db.nutritionStatus = db.nutritionStatus || {};
+  const st = db.nutritionStatus[uid] = db.nutritionStatus[uid] || {};
+  const dayStatus = { ...(st[date] || {}) };
+  if (status === 'swap' || status === 'skip') dayStatus[mealId] = status; else delete dayStatus[mealId];
+  if (Object.keys(dayStatus).length) st[date] = dayStatus; else delete st[date];
   db.nutritionLog = db.nutritionLog || {};
   const log = db.nutritionLog[uid] = db.nutritionLog[uid] || {};
   const set = new Set(Array.isArray(log[date]) ? log[date] : []);
@@ -170,9 +196,12 @@ export function tickMeal(db, uid, { date, mealId, eaten }, now = Date.now()) {
   if (set.size) log[date] = [...set]; else delete log[date];
   const keepFrom = isoOf(now - KEEP_DAYS * 86400000);
   for (const d of Object.keys(log)) if (d < keepFrom) delete log[d];
+  for (const d of Object.keys(st)) if (d < keepFrom) delete st[d];
   if (!Object.keys(log).length) delete db.nutritionLog[uid];
   if (!Object.keys(db.nutritionLog).length) delete db.nutritionLog;
-  return { ok: true, ticks: ticksFor(db, uid, now) };
+  if (!Object.keys(st).length) delete db.nutritionStatus[uid];
+  if (!Object.keys(db.nutritionStatus).length) delete db.nutritionStatus;
+  return { ok: true, ticks: ticksFor(db, uid, now), statuses: statusesFor(db, uid, now) };
 }
 
 /**
@@ -184,18 +213,24 @@ export function adherence(db, uid, now = Date.now(), days = 14) {
   if (!plan) return null;
   const log = (db.nutritionLog && db.nutritionLog[uid]) || {};
   const start = plan.updatedAt.slice(0, 10);
-  let planned = 0, eaten = 0;
+  const st = (db.nutritionStatus && db.nutritionStatus[uid]) || {};
+  let planned = 0, eaten = 0, swapped = 0, skipped = 0;
   for (let k = 0; k < days; k++) {
     const d = isoOf(now - k * 86400000);
     if (d < start) break;
     planned += plan.meals.length;
     eaten += (Array.isArray(log[d]) ? log[d] : []).filter(id => plan.meals.some(m => m.id === id)).length;
+    for (const [id, v] of Object.entries(st[d] || {})) {
+      if (!plan.meals.some(m => m.id === id)) continue;
+      if (v === 'swap') swapped++; else if (v === 'skip') skipped++;
+    }
   }
-  return { planned, eaten, percent: planned ? Math.round((eaten / planned) * 100) : null, days };
+  return { planned, eaten, swapped, skipped, percent: planned ? Math.round((eaten / planned) * 100) : null, days };
 }
 
 /** Drop everything held for a profile that is being deleted: the plan they have and their ticks. */
 export function dropNutrition(db, uid) {
   if (db.nutrition) { delete db.nutrition[uid]; if (!Object.keys(db.nutrition).length) delete db.nutrition; }
   if (db.nutritionLog) { delete db.nutritionLog[uid]; if (!Object.keys(db.nutritionLog).length) delete db.nutritionLog; }
+  if (db.nutritionStatus) { delete db.nutritionStatus[uid]; if (!Object.keys(db.nutritionStatus).length) delete db.nutritionStatus; }
 }

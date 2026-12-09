@@ -37,7 +37,12 @@ import { startAdminSocket } from './admin-socket.js';
 import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from './media.js';
 import { effectiveRoutineId } from './queue.js';
 import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned } from './assigned-plan.js';
-import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, adherence, dropNutrition } from './nutrition.js';
+import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
+import { loadFoods, importIndb, searchFoods, UNITS, UNIT_LABEL } from './foods.js';
+import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, setHabits, markHabit, saveCheckin, dayView } from './diary.js';
+import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
+import { partnerOf, sharesWeight, makeCode, useCode, unlink, setShare, dropPartner, partnerCard } from './partner.js';
+import { mondayOf, weekSummary, addDays } from './week-core.js';
 import {
   MAX_OPEN_INVITES, MAX_MOVE, isTrainer, canTrain, canSee, activeTrainer, effectiveTrainer, traineesOf, myTrainer, unassigned,
   setTrainer, ackTrainer, clearTrainer, trainerLeaves, ownInvite, inviteRole, inviteLive, inviteGrants, openInvitesOf, inviteForTrainer,
@@ -1447,6 +1452,63 @@ async function removeEmail(req, res, user, body) {
   json(res, 200, { ok: true, email: null });
 }
 
+// ── Food diary helpers (the routes are with the nutrition ones).
+// A food as the phone needs it: never the owner's id, never a recipe's ingredient list beyond names.
+function foodCard(x) {
+  const out = { id: x.id, name: x.name, src: x.src, per100: x.per100 };
+  if (x.serving) out.serving = x.serving;
+  if (x.kind) out.kind = x.kind;
+  if (x.ingredients) out.ingredients = x.ingredients.map(i => ({ name: i.name, g: i.g }));
+  if (x.cookedG) out.cookedG = x.cookedG;
+  return out;
+}
+
+// An INDB food, or one of our foods and recipes that this person may see.
+function lookupFood(uid, ref) {
+  if (!ref) return null;
+  if (ref.startsWith('our:')) return visibleTo(loadHousehold(DATA), uid, partnerOf(db, uid)).find(x => x.id === ref) || null;
+  const f = loadFoods(DATA);
+  return (f && f.byId.get(ref)) || null;
+}
+
+// Own targets first; otherwise the trainer's nutrition plan; otherwise none (the screen offers to
+// set some). Water always has a target.
+function diaryTargets(uid, doc) {
+  if (doc.targets) return { targets: doc.targets, targetsFrom: 'own' };
+  const plan = getNutrition(db, uid);
+  if (plan && plan.targets) return { targets: { kcal: plan.targets.kcal, p: plan.targets.protein, c: plan.targets.carbs, f: plan.targets.fat, water: 2500 }, targetsFrom: 'plan', planBy: plan.by || null };
+  return { targets: { water: 2500 }, targetsFrom: null };
+}
+
+// Load, change, save one person's diary. Reading, changing and writing are all synchronous, so
+// two quick taps on "+250 ml" cannot interleave.
+function diaryWrite(req, res, user, change) {
+  try {
+    const doc = loadDiary(DATA, user.id);
+    const r = change(doc);
+    if (!r || r.error) return json(res, 400, r || { error: 'could not save' });
+    saveDiary(DATA, user.id, pruneDiary(doc));
+    json(res, 200, r);
+  } catch (e) {
+    console.error('diary: could not save for', user.id, e.message);
+    json(res, 500, { error: 'could not save' });
+  }
+}
+
+// Same for the household file (shared by everyone; also synchronous).
+function householdWrite(res, user, change) {
+  try {
+    const h = loadHousehold(DATA);
+    const r = change(h);
+    if (!r || r.error) return json(res, 400, r || { error: 'could not save' });
+    saveHousehold(DATA, h);
+    json(res, 200, { ok: true, item: r.item ? { ...foodCard(r.item), mine: true } : undefined });
+  } catch (e) {
+    console.error('household: could not save', e.message);
+    json(res, 500, { error: 'could not save' });
+  }
+}
+
 // Everything of an account, gone for good: the user record, their passkeys, push subscriptions,
 // device links and live presence, and outside db.json their training history, any Coach
 // credential and their photos and videos. The admin's delete and the account's own both end here.
@@ -1462,6 +1524,10 @@ function removeAccount(u) {
   presence.delete(u.id);
   dropAssigned(db, u.id);
   dropNutrition(db, u.id);
+  dropPartner(db, u.id);
+  // Their food diary, and the foods and recipes they added (diary.js, household.js).
+  deleteDiary(DATA, u.id);
+  try { const h = loadHousehold(DATA); if (dropOwner(h, u.id)) saveHousehold(DATA, h); } catch (e) { console.error('household: could not remove items of', u.id, e.message); }
   // The training history and any Coach credential of theirs, both outside db.json.
   try { fs.unlinkSync(stateFile(u.id)); } catch { /* already gone */ }
   try { fs.unlinkSync(watchFile(u.id)); } catch { /* never had a watch */ }
@@ -3119,14 +3185,231 @@ const routes = {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const plan = getNutrition(db, user.id);
-    json(res, 200, { plan, ticks: plan ? ticksFor(db, user.id) : {}, now: Date.now() });
+    json(res, 200, { plan, ticks: plan ? ticksFor(db, user.id) : {}, statuses: plan ? statusesFor(db, user.id) : {}, now: Date.now() });
   },
 
   'POST /api/nutrition/tick': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
-    const r = tickMeal(db, user.id, { date: body.date, mealId: body.mealId, eaten: body.eaten });
+    const r = tickMeal(db, user.id, 'status' in body ? { date: body.date, mealId: body.mealId, status: body.status } : { date: body.date, mealId: body.mealId, eaten: body.eaten });
+    if (r.error) return json(res, 400, r);
+    saveDb();
+    json(res, 200, r);
+  },
+
+  // ── Food diary, water, habits and the weekly check-in (diary.js), our foods and recipes
+  // (household.js), the INDB food list (foods.js) and partners (partner.js). All of it is the signed-in
+  // person's own; a partner sees only the weekly summary and the foods and recipes.
+  'GET /api/foods/status': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const f = loadFoods(DATA);
+    json(res, 200, { imported: !!f, count: f ? f.foods.length : 0, importedAt: f ? f.importedAt : null, credit: f ? f.credit : null, units: UNIT_LABEL });
+  },
+
+  'POST /api/admin/foods/import': async (req, res) => {
+    const admin = requireAdmin(req, res); if (!admin) return;
+    try {
+      const r = await importIndb(DATA);
+      audit(req, 'admin.foods.import', { user: admin, msg: r.count + ' foods' });
+      json(res, 200, r);
+    } catch (e) {
+      json(res, 502, { error: 'could not import the food list: ' + e.message, code: 'import' });
+    }
+  },
+
+  'GET /api/foods/search': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const q = (new URL(req.url, 'http://x').searchParams.get('q') || '').slice(0, 60);
+    const ours = visibleTo(loadHousehold(DATA), user.id, partnerOf(db, user.id));
+    if (!q.trim()) {
+      const doc = loadDiary(DATA, user.id);
+      return json(res, 200, { recent: doc.recent || [], ours: ours.map(foodCard), foods: [] });
+    }
+    const f = loadFoods(DATA);
+    json(res, 200, { ours: searchFoods(ours, q, 15).map(foodCard), foods: f ? searchFoods(f.foods, q, 30) : [], imported: !!f });
+  },
+
+  'GET /api/foods/item': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const food = lookupFood(user.id, new URL(req.url, 'http://x').searchParams.get('id') || '');
+    if (!food) return json(res, 404, { error: 'no such food' });
+    json(res, 200, { food: foodCard(food) });
+  },
+
+  'GET /api/diary/day': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const date = new URL(req.url, 'http://x').searchParams.get('date') || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json(res, 400, { error: 'date must be YYYY-MM-DD' });
+    const doc = loadDiary(DATA, user.id);
+    json(res, 200, { ...dayView(doc, date), habitList: doc.habits || [], ...diaryTargets(user.id, doc) });
+  },
+
+  'POST /api/diary/food': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    let food = null;
+    if (body.ref != null) {
+      food = lookupFood(user.id, text(body.ref));
+      if (!food) return json(res, 404, { error: 'no such food', code: 'ref' });
+    }
+    diaryWrite(req, res, user, doc => addFood(doc, body, food));
+  },
+
+  'POST /api/diary/food/remove': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    diaryWrite(req, res, user, doc => removeFood(doc, text(body.date), text(body.id)));
+  },
+
+  'POST /api/diary/water': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    diaryWrite(req, res, user, doc => addWater(doc, text(body.date), body.ml));
+  },
+
+  'POST /api/diary/habit': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    diaryWrite(req, res, user, doc => markHabit(doc, text(body.date), text(body.id), body.done));
+  },
+
+  'POST /api/diary/habits': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    diaryWrite(req, res, user, doc => setHabits(doc, body.habits));
+  },
+
+  'POST /api/diary/targets': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    if (body.clear === true) return diaryWrite(req, res, user, doc => { doc.targets = null; return { ok: true, targets: null }; });
+    diaryWrite(req, res, user, doc => setTargets(doc, body));
+  },
+
+  // The same maths and limits as a trainer's nutrition plan (nutrition.js targetsFor), for
+  // someone setting their own targets. Nothing is saved.
+  'POST /api/diary/targets/work-out': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const r = targetsFor(body.inputs);
+    if (r.error) return json(res, 400, { error: r.error, code: r.code });
+    json(res, 200, { targets: { kcal: r.targets.kcal, p: r.targets.protein, c: r.targets.carbs, f: r.targets.fat }, basis: r.basis });
+  },
+
+  'GET /api/diary/week': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const m = new URL(req.url, 'http://x').searchParams.get('monday') || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(m)) return json(res, 400, { error: 'monday must be YYYY-MM-DD' });
+    const monday = mondayOf(m);
+    const doc = loadDiary(DATA, user.id);
+    const S = readStateCached(user.id);
+    json(res, 200, { ...weekSummary({ S, doc, monday }), checkin: (doc.checkins || {})[monday] || null, habitList: doc.habits || [], ...diaryTargets(user.id, doc) });
+  },
+
+  'POST /api/diary/checkin': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    diaryWrite(req, res, user, doc => saveCheckin(doc, text(body.monday), body));
+  },
+
+  'GET /api/household': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    json(res, 200, { items: visibleTo(loadHousehold(DATA), user.id, partnerOf(db, user.id)).map(x => ({ ...foodCard(x), mine: x.owner === user.id })) });
+  },
+
+  'POST /api/household/food': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const r = cleanFood(body);
+    if (r.error) return json(res, 400, r);
+    householdWrite(res, user, h => putItem(h, user.id, r.item, body.id ? text(body.id) : null));
+  },
+
+  'POST /api/household/recipe': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const r = cleanRecipe(body, ref => lookupFood(user.id, text(ref)));
+    if (r.error) return json(res, 400, r);
+    householdWrite(res, user, h => putItem(h, user.id, r.item, body.id ? text(body.id) : null));
+  },
+
+  'POST /api/household/remove': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    householdWrite(res, user, h => removeItem(h, user.id, text(body.id)));
+  },
+
+  'GET /api/partner': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const pid = partnerOf(db, user.id);
+    const p = pid && db.users.find(u => u.id === pid);
+    const out = { partner: null, shareWeight: sharesWeight(db, user.id) };
+    if (p) {
+      const monday = mondayOf(new Date().toISOString().slice(0, 10));
+      const doc = loadDiary(DATA, p.id), S = readStateCached(p.id), share = sharesWeight(db, p.id);
+      out.partner = {
+        name: p.name,
+        thisWeek: partnerCard(p.name, weekSummary({ S, doc, monday }), share),
+        lastWeek: partnerCard(p.name, weekSummary({ S, doc, monday: addDays(monday, -7) }), share),
+      };
+    }
+    json(res, 200, out);
+  },
+
+  'POST /api/partner/code': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const r = makeCode(db, user.id);
+    if (r.error) return json(res, 400, r);
+    saveDb();
+    json(res, 200, r);
+  },
+
+  'POST /api/partner/join': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const r = useCode(db, user.id, body.code, id => db.users.some(u => u.id === id));
+    if (r.error) return json(res, 400, r);
+    saveDb();
+    audit(req, 'partner.link', { user, target: db.users.find(u => u.id === r.partner) });
+    json(res, 200, { ok: true });
+  },
+
+  'POST /api/partner/leave': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const r = unlink(db, user.id);
+    if (r.error) return json(res, 400, r);
+    saveDb();
+    audit(req, 'partner.unlink', { user, target: db.users.find(u => u.id === r.partner) });
+    json(res, 200, { ok: true });
+  },
+
+  'POST /api/partner/share': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const r = setShare(db, user.id, { weight: body.weight });
     if (r.error) return json(res, 400, r);
     saveDb();
     json(res, 200, r);

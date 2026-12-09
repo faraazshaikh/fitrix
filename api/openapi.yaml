@@ -3620,6 +3620,7 @@ paths:
                 properties:
                   plan: { type: [object, 'null'] }
                   ticks: { type: object }
+                  statuses: { type: object, description: 'Day to meal id to swap or skip.' }
                   now: { type: integer }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
@@ -3635,11 +3636,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [date, mealId, eaten]
+              required: [date, mealId]
               properties:
                 date: { type: string, description: 'YYYY-MM-DD.' }
                 mealId: { type: string }
-                eaten: { type: boolean }
+                eaten: { type: boolean, description: 'The older way: true is ate, false clears.' }
+                status: { type: [string, 'null'], enum: [ate, swap, skip, null], description: 'Ate as planned, swapped, skipped, or null to clear.' }
       responses:
         '200':
           description: Saved. `ticks` is the last 7 days as they are now.
@@ -3652,6 +3654,570 @@ paths:
                   ticks: { type: object }
         '400':
           description: No plan, a day that cannot be changed, or an unknown meal. `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/foods/status:
+    get:
+      tags: [data]
+      operationId: foodsStatus
+      summary: Whether the food list is imported
+      description: "Whether an admin has imported the INDB food list, how many foods, when, the credit line, and the portion units."
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/admin/foods/import:
+    post:
+      tags: [admin]
+      operationId: adminFoodsImport
+      summary: Import the INDB food list
+      description: "Downloads the Indian Nutrient Databank and its USDA and UK tables from the authors' GitHub into the data folder, for private use on this server. Nothing is stored in the repository."
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '502':
+          description: The download or the conversion failed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/foods/search:
+    get:
+      tags: [data]
+      operationId: foodsSearch
+      summary: Search foods
+      description: "Our foods and recipes first (mine and my partner's), then the INDB list. With no `q`, my recent foods."
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string }, description: "Words to look for." }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/foods/item:
+    get:
+      tags: [data]
+      operationId: foodsItem
+      summary: One food
+      description: "A food by id, if I may see it."
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string }, description: "The food id." }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '404':
+          description: No such food.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/day:
+    get:
+      tags: [data]
+      operationId: diaryDay
+      summary: My diary for a day
+      description: "Food entries, totals, water, habits done, my habit list and my targets (own, else from a nutrition plan)."
+      parameters:
+        - { name: date, in: query, required: true, schema: { type: string }, description: "YYYY-MM-DD." }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/food:
+    post:
+      tags: [data]
+      operationId: diaryFood
+      summary: Log a food
+      description: "With `ref`, the server works out calories and macros from the food, `qty` and `unit`. Without it, a Quick add of `name` and `kcal` (and optional `p`, `c`, `f`)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, slot]
+              properties:
+                date: { type: string }
+                slot: { type: string, enum: [breakfast, lunch, snacks, dinner] }
+                ref: { type: string }
+                qty: { type: number }
+                unit: { type: string }
+                name: { type: string }
+                kcal: { type: number }
+                p: { type: number }
+                c: { type: number }
+                f: { type: number }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/food/remove:
+    post:
+      tags: [data]
+      operationId: diaryFoodRemove
+      summary: Remove a logged food
+      description: "Own diary only."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, id]
+              properties:
+                date: { type: string }
+                id: { type: string }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/water:
+    post:
+      tags: [data]
+      operationId: diaryWater
+      summary: Add or take back water
+      description: "`ml` up to 2000 at a time, negative to take back."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, ml]
+              properties:
+                date: { type: string }
+                ml: { type: number }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/habit:
+    post:
+      tags: [data]
+      operationId: diaryHabit
+      summary: Mark a habit done or not for a day
+      description: "Own diary only."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, id, done]
+              properties:
+                date: { type: string }
+                id: { type: string }
+                done: { type: boolean }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/habits:
+    post:
+      tags: [data]
+      operationId: diaryHabits
+      summary: Set my habit list
+      description: "Up to 8 names. A name kept keeps its past ticks."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [habits]
+              properties:
+                habits: { type: array, items: { type: string } }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/targets:
+    post:
+      tags: [data]
+      operationId: diaryTargets
+      summary: Set my own daily targets
+      description: "`kcal`, optional `p`, `c`, `f` in grams, and `water` in ml. `clear: true` goes back to the nutrition plan's targets."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kcal: { type: number }
+                p: { type: number }
+                c: { type: number }
+                f: { type: number }
+                water: { type: number }
+                clear: { type: boolean }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/targets/work-out:
+    post:
+      tags: [data]
+      operationId: diaryTargetsWorkOut
+      summary: Work out targets
+      description: "The same maths and safety limits as a trainer's nutrition plan. Nothing is saved."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inputs]
+              properties:
+                inputs: { type: object }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/week:
+    get:
+      tags: [data]
+      operationId: diaryWeek
+      summary: My week
+      description: "Workouts, weight (weekly average and change), days logged, average calories, protein and water, habits %, and the check-in, for the week holding `monday`."
+      parameters:
+        - { name: monday, in: query, required: true, schema: { type: string }, description: "Any day of the week; the Monday is worked out." }
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/checkin:
+    post:
+      tags: [data]
+      operationId: diaryCheckin
+      summary: Save my weekly check-in
+      description: "Energy, sleep and hunger from 1 to 5, and a note."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [monday]
+              properties:
+                monday: { type: string }
+                energy: { type: number }
+                sleep: { type: number }
+                hunger: { type: number }
+                note: { type: string }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/household:
+    get:
+      tags: [data]
+      operationId: household
+      summary: Our foods and recipes
+      description: "Mine and my partner's. `mine` says which I can change."
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/household/food:
+    post:
+      tags: [data]
+      operationId: householdFood
+      summary: Add or change one of our foods
+      description: "Per 100 g, or per serving with `servingG`. With `id`, replaces my own item."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, kcal]
+              properties:
+                id: { type: string }
+                name: { type: string }
+                basis: { type: string, enum: ['100g', serving] }
+                servingG: { type: number }
+                servingName: { type: string }
+                kcal: { type: number }
+                p: { type: number }
+                c: { type: number }
+                f: { type: number }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/household/recipe:
+    post:
+      tags: [data]
+      operationId: householdRecipe
+      summary: Add or change one of our recipes
+      description: "Ingredients (`ref` and grams `g`) and the cooked weight; values per 100 g follow from them."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, ingredients]
+              properties:
+                id: { type: string }
+                name: { type: string }
+                ingredients: { type: array, items: { type: object } }
+                cookedG: { type: number }
+                servings: { type: number }
+                servingName: { type: string }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/household/remove:
+    post:
+      tags: [data]
+      operationId: householdRemove
+      summary: Delete one of our foods or recipes
+      description: "Only my own."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/partner:
+    get:
+      tags: [data]
+      operationId: partner
+      summary: My partner
+      description: "Who, whether I share my weight trend, and their summary for this week and last (weight only if they share it)."
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/partner/code:
+    post:
+      tags: [data]
+      operationId: partnerCode
+      summary: Make a partner code
+      description: "Works once, for 24 hours."
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/partner/join:
+    post:
+      tags: [data]
+      operationId: partnerJoin
+      summary: Link with a partner by their code
+      description: "Both see each other's weekly summary from then on."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/partner/leave:
+    post:
+      tags: [data]
+      operationId: partnerLeave
+      summary: Unlink from my partner
+      description: "Both stop seeing each other at once."
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/partner/share:
+    post:
+      tags: [data]
+      operationId: partnerShare
+      summary: Share my weight trend with my partner or not
+      description: "Off unless switched on."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [weight]
+              properties:
+                weight: { type: boolean }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
