@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- openGym's barbell (the app icon's mark, frontend/public/icon-512.png), in the lime accent. -->
+<!-- The Fitrix plates mark (frontend/src/components/Logo.jsx), in the lime accent. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
@@ -7,5 +7,5 @@
     android:viewportHeight="108">
     <path
         android:fillColor="@color/accent"
-        android:pathData="M25.00,44.77h5.93v18.45h-5.93zM30.93,51.69h2.64v4.61h-2.64zM33.57,39.83h7.58v28.34h-7.58zM41.15,51.69h25.70v4.61h-25.70zM66.85,39.83h7.58v28.34h-7.58zM74.43,51.69h2.64v4.61h-2.64zM77.07,44.77h5.93v18.45h-5.93z" />
+        android:pathData="M33.41,70.47h41.18a5.76,5.76 0 0 1 0,11.53h-41.18a5.76,5.76 0 0 1 0,-11.53zM41.65,55.65h24.71a5.76,5.76 0 0 1 0,11.53h-24.71a5.76,5.76 0 0 1 0,-11.53zM49.88,40.82h8.24a5.76,5.76 0 0 1 0,11.53h-8.24a5.76,5.76 0 0 1 0,-11.53zM49.06,30.94a4.94,4.94 0 1 0 9.88,0a4.94,4.94 0 1 0 -9.88,0z" />
 </vector>
