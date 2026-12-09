@@ -288,18 +288,20 @@ export default function Home() {
           )}
           <span className="dim small" style={{ marginInlineStart: 'auto' }}>{fmtDate(bw.d, true)}</span>
         </div>
+        {/* the goal is said once, here, and tapping it edits it (it used to be said again below) */}
         {S.targetW && (
-          <div className="small row" style={{ color: 'var(--gold-ink)', marginTop: 4, gap: 5 }}>
+          <button type="button" className="small row bw-goal-line" onClick={goalSheet}
+            style={{ color: 'var(--gold-ink)', marginTop: 4, gap: 5, background: 'none', border: 0, padding: 0, font: 'inherit', cursor: 'pointer', textAlign: 'start' }}>
             <Icon name="target" style={{ fontSize: 'var(--fs-footnote)' }} />
             <span>{t('Goal')} {fmtNum(S.targetW)} {S.unit} · {Math.abs(S.targetW - bw.w) < 0.05 ? t('reached!') : t(S.targetW > bw.w ? '{0} to gain' : '{0} to lose', fmtNum(Math.abs(S.targetW - bw.w)) + ' ' + S.unit)}</span>
-          </div>
+          </button>
         )}
         <div className="chart" style={{ marginTop: 8 }}><LineChart points={bwPoints} h={130} unit={S.unit} goal={S.targetW} /></div>
         {/* the weekly rate and, with one set, how it sits in its corridor (#759) */}
         <WeightRate S={S} />
         {/* every weigh-in, week by week with its average (Discord 'Weight') */}
         <div className="row between" style={{ marginTop: 4 }}>
-          <Button size="sm" variant="ghost" icon="target" className="bw-goal" style={S.targetW ? { color: 'var(--gold-ink)' } : undefined} onClick={goalSheet}>{S.targetW ? fmtNum(S.targetW) : t('Goal')}</Button>
+          {S.targetW ? <span /> : <Button size="sm" variant="ghost" icon="target" className="bw-goal" onClick={goalSheet}>{t('Goal')}</Button>}
           <Button size="sm" variant="ghost" trailingIcon="chevronRight" data-tour="home-weighins" onClick={weighInsSheet}>{t('All weigh-ins')}</Button>
         </div>
       </> : <>

@@ -72,10 +72,10 @@ describe('body measurements', () => {
   })
 
   it('orders fields by the field list, not by when each was switched on', () => {
-    // measurementEnabled is a set the toggles append to: switching Neck off and on again puts
+    // measurementEnabled is a set the toggles append to: switching Chest off and on again puts
     // it last there, and the form must not reorder itself because of that.
     const state = {
-      measurementEnabled: [...DEFAULT_MEASUREMENT_KEYS.filter(k => k !== 'neck'), 'neck'],
+      measurementEnabled: [...DEFAULT_MEASUREMENT_KEYS.filter(k => k !== 'chest'), 'chest'],
       customMeasurements: [{ id: 'knee', name: 'Around knees', enabled: true }],
     }
     expect(enabledMeasurementFields(state).map(f => f.key))
