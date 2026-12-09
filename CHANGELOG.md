@@ -4,6 +4,22 @@ Newest first. Each release is a `## vX.Y.Z (YYYY-MM-DD)` section, and the releas
 GitHub and GitLab are that section, word for word. New work goes under `## Unreleased` until the
 tag. Write it for the people using the app: what changed for them, short, no em dashes.
 
+## v1.6.0 (2026-12-09)
+
+**Nutrition plans.** A trainer can give a trainee a nutrition plan: Fitrix works out the daily
+calories, protein, carbs and fat from their sex, age, height, weight, activity and goal, with safe
+limits (never under 1,200 kcal for women or 1,500 for men when cutting, and no more than 1% of body
+weight lost a week). The trainer writes the meals. The trainee sees the plan at the top of Plan and
+ticks each meal as eaten, and the trainer sees how much of it was followed.
+
+**Plate icons everywhere.** The notification, widget and watch icons now use the stacked plates mark
+instead of the old dumbbell.
+
+**Less on Home.** The weight goal is said once on the weight card, and new profiles start with eight
+body measurements instead of every one.
+
+**Updates.** Newer nginx, Node packages and GitHub Actions under the hood.
+
 ## v1.5.1 (2026-11-15)
 
 **Simpler You screen.** Settings now shows only the basics, with Reminders, and search still finds
