@@ -10,7 +10,7 @@ import { Button, NumberField, Segmented, SelectRow } from './ui.jsx'
 import { t } from '../lib/i18n.js'
 import { fmtNum, todayISO } from '../lib/format.js'
 import {
-  ACTIVITY_LEVELS, DEFAULT_ACTIVITY, bmrResult, cmToFeetInches, feetInchesToCm, navyBodyFat,
+  ACTIVITY_LEVELS, DEFAULT_ACTIVITY, bmrResult, cmToFeetInches, feetInchesToCm, navyBodyFat, bmi, bmiBand, waistRisk,
 } from '../lib/body-calc.js'
 import {
   fromMeasurementDisplay, latestMeasurement, lengthKey, logBodyFat, measurementUnit, toMeasurementDisplay,
@@ -68,6 +68,26 @@ const showResult = () => setTimeout(() => {
 
 const SEX_OPTIONS = () => [{ value: 'male', label: t('Male') }, { value: 'female', label: t('Female') }]
 
+// BMI and the waist, with the cut-offs used for Asian Indians (lib/body-calc.js). English only,
+// like the rest of the Fitrix additions.
+function BmiNote({ value }) {
+  if (value == null) return null
+  return <div className="bmi-note" style={{ marginTop: 10 }}>
+    <div className="muted small">BMI (Asian Indian bands)</div>
+    <div style={{ fontWeight: 600, marginTop: 2 }}>{fmtNum(value)} · {bmiBand(value)}</div>
+    <div className="muted small" style={{ marginTop: 2 }}>Healthy is 18.5 to 22.9. From 23 the risk of diabetes and heart disease starts to rise for South Asians.</div>
+  </div>
+}
+
+function WaistNote({ risk, sex }) {
+  if (!risk) return null
+  const limit = sex === 'female' ? '80 cm' : '90 cm'
+  return <div className="waist-note" style={{ marginTop: 10 }}>
+    {risk.ratio != null && <div className="small">Waist to height: <b>{fmtNum(risk.ratio)}</b>{risk.ratioHigh ? ' (aim for under 0.5)' : ' (under 0.5, good)'}</div>}
+    <div className="small" style={{ marginTop: 2 }}>{risk.waistHigh ? 'Your waist is at or over ' + limit + ', where health risk starts to rise for South Asians.' : 'Your waist is under ' + limit + '.'}</div>
+  </div>
+}
+
 function BodyFatCalc({ close, forBmr }) {
   const S = useStore(s => s.S)
   const key = lengthKey(S)
@@ -114,6 +134,7 @@ function BodyFatCalc({ close, forBmr }) {
         : <>
           <div className="muted small">{t('Estimated body fat')}</div>
           <div className="big" style={{ marginTop: 3 }}>{fmtNum(result.pct)} <span className="muted" style={{ fontSize: 'var(--fs-callout)' }}>%</span></div>
+          <WaistNote risk={waistRisk({ sex, waistCm: cm(waist), heightCm: height })} sex={sex} />
           <div style={{ height: 10 }} />
           <Button onClick={save} disabled={saved$}>{saved$ ? t('Saved') : t('Save to measurements')}</Button>
           {forBmr && <><div style={{ height: 8 }} />
@@ -171,6 +192,7 @@ function BmrCalc({ close, fat: startFat }) {
           <div style={{ height: 10 }} />
           <div className="muted small">{t('With your exercise')}</div>
           <div className="big" style={{ marginTop: 3 }}>{fmtNum(result.daily)} <span className="muted" style={{ fontSize: 'var(--fs-callout)' }}>{t('kcal a day')}</span></div>
+          <BmiNote value={bmi(weight == null ? null : wUnit === 'lb' ? weight / LB_PER_KG : weight, height)} />
           <div className="muted small" style={{ marginTop: 8 }}>{result.formula === 'katch-mcardle'
             ? t('Worked out from your lean mass (Katch-McArdle).')
             : t('Worked out from your age, height and weight (Mifflin-St Jeor).')}</div>

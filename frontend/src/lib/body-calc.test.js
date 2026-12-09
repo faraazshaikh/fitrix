@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACTIVITY_LEVELS, bmrResult, cmToFeetInches, feetInchesToCm, navyBodyFat } from './body-calc.js'
+import { ACTIVITY_LEVELS, bmrResult, cmToFeetInches, feetInchesToCm, navyBodyFat, bmi, bmiBand, waistRisk } from './body-calc.js'
 
 describe('navyBodyFat', () => {
   it('gives a man the US Navy figure', () => {
@@ -57,5 +57,24 @@ describe('feet and inches', () => {
     expect(feetInchesToCm('', '')).toBeNull()
     expect(cmToFeetInches(185.4)).toEqual({ ft: 6, inch: 1 })
     expect(cmToFeetInches(null)).toEqual({ ft: 0, inch: 0 })
+  })
+})
+
+describe('Asian Indian BMI bands and waist checks', () => {
+  it('works out BMI and its band', () => {
+    expect(bmi(70, 170)).toBe(24.2)
+    expect(bmiBand(bmi(70, 170))).toBe('Overweight')
+    expect(bmiBand(22.9)).toBe('Healthy')
+    expect(bmiBand(23)).toBe('Overweight')
+    expect(bmiBand(25)).toBe('Obese')
+    expect(bmiBand(18.4)).toBe('Underweight')
+    expect(bmi(70, null)).toBe(null)
+    expect(bmiBand(null)).toBe(null)
+  })
+  it('flags the waist at 90 cm for men and 80 cm for women, and waist-to-height at 0.5', () => {
+    expect(waistRisk({ sex: 'male', waistCm: 89, heightCm: 178 })).toEqual({ ratio: 0.5, ratioHigh: true, waistHigh: false })
+    expect(waistRisk({ sex: 'female', waistCm: 80, heightCm: 165 })).toEqual({ ratio: 0.48, ratioHigh: false, waistHigh: true })
+    expect(waistRisk({ sex: 'male', waistCm: 95 }).ratio).toBe(null)
+    expect(waistRisk({ sex: 'male', waistCm: null })).toBe(null)
   })
 })

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   targetsFor, cleanInputs, cleanPlan, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor,
-  adherence, dropNutrition, restingEnergy, FLOOR_KCAL, MAX_MEALS, MAX_ITEMS, KEEP_DAYS,
+  adherence, dropNutrition, restingEnergy, statusesFor, FLOOR_KCAL, MAX_MEALS, MAX_ITEMS, KEEP_DAYS,
 } from '../nutrition.js';
 import { bmrResult } from '../../frontend/src/lib/body-calc.js';
 
@@ -181,4 +181,28 @@ test('deleting a profile removes its plan and its ticks, and only its own', () =
   assert.equal(getNutrition(db, 'u1'), null);
   assert.equal(db.nutritionLog, undefined);
   assert.ok(getNutrition(db, 'u2'));
+});
+
+test('a meal can be ate, swapped or skipped; swapped and skipped are not eaten, and clearing works', () => {
+  const db = {};
+  setNutrition(db, 'u1', 'Coach', plan(), NOW);
+  const [m1, m2] = getNutrition(db, 'u1').meals;
+  const day = '2026-11-19';
+  let r = tickMeal(db, 'u1', { date: day, mealId: m1.id, status: 'swap' }, NOW);
+  assert.deepEqual(r.ticks, {});
+  assert.deepEqual(r.statuses, { [day]: { [m1.id]: 'swap' } });
+  r = tickMeal(db, 'u1', { date: day, mealId: m2.id, status: 'skip' }, NOW);
+  assert.deepEqual(statusesFor(db, 'u1', NOW)[day], { [m1.id]: 'swap', [m2.id]: 'skip' });
+  const a = adherence(db, 'u1', NOW);
+  assert.equal(a.eaten, 0);
+  assert.equal(a.swapped, 1);
+  assert.equal(a.skipped, 1);
+  r = tickMeal(db, 'u1', { date: day, mealId: m1.id, status: 'ate' }, NOW);
+  assert.deepEqual(r.ticks[day], [m1.id]);
+  assert.deepEqual(r.statuses[day], { [m2.id]: 'skip' });
+  r = tickMeal(db, 'u1', { date: day, mealId: m2.id, status: null }, NOW);
+  assert.deepEqual(r.statuses, {});
+  assert.equal(tickMeal(db, 'u1', { date: day, mealId: m2.id, status: 'maybe' }, NOW).code, 'status');
+  dropNutrition(db, 'u1');
+  assert.equal(db.nutritionStatus, undefined);
 });

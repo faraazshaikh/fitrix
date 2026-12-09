@@ -50,7 +50,9 @@ export function deleteDiary(dataDir, uid) {
  * server's UTC is already on tomorrow) and not older than KEEP_DAYS.
  */
 export function okDay(date, now = Date.now()) {
-  if (typeof date !== 'string' || !ISO_DAY.test(date) || Number.isNaN(Date.parse(date + 'T00:00:00Z'))) return false;
+  if (typeof date !== 'string' || !ISO_DAY.test(date)) return false;
+  const ms = Date.parse(date + 'T00:00:00Z');
+  if (Number.isNaN(ms) || isoOf(ms) !== date) return false; // 2026-02-30 is not a day
   return date <= isoOf(now + 86400000) && date >= isoOf(now - KEEP_DAYS * 86400000);
 }
 

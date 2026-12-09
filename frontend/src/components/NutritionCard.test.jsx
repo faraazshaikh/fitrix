@@ -16,9 +16,13 @@ vi.mock('../lib/api.js', () => ({
       if (server.refuse) { const e = new Error('that day cannot be changed'); e.status = 400; throw e }
       const b = JSON.parse(opts.body)
       const set = new Set(server.ticks[b.date] || [])
-      if (b.eaten) set.add(b.mealId); else set.delete(b.mealId)
+      const st = { ...((server.statuses || {})[b.date] || {}) }
+      const status = 'status' in b ? b.status : b.eaten ? 'ate' : null
+      if (status === 'ate') set.add(b.mealId); else set.delete(b.mealId)
+      if (status === 'swap' || status === 'skip') st[b.mealId] = status; else delete st[b.mealId]
       server.ticks = { ...server.ticks, [b.date]: [...set] }
-      return { ok: true, ticks: server.ticks }
+      server.statuses = { ...(server.statuses || {}), [b.date]: st }
+      return { ok: true, ticks: server.ticks, statuses: server.statuses }
     }
     throw new Error('unexpected ' + path)
   }),
@@ -33,7 +37,7 @@ let host, root
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   calls.length = 0
-  server.plan = plan(); server.ticks = {}; server.refuse = false
+  server.plan = plan(); server.ticks = {}; server.statuses = {}; server.refuse = false
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   useUI.setState({ toast: vi.fn() })
 })
@@ -96,5 +100,20 @@ describe('the trainee\'s nutrition card', () => {
     await act(async () => { meals()[0].click() })
     expect(meals()[0].getAttribute('aria-pressed')).toBe('false')
     expect(useUI.getState().toast).toHaveBeenCalledWith('that day cannot be changed')
+  })
+
+  it('marks a meal swapped or skipped, and a second tap clears it', async () => {
+    await mount({ id: 'u1' })
+    const btn = label => [...host.querySelectorAll('button')].filter(b => b.textContent === label)
+    await act(async () => { btn('Swapped')[0].click() })
+    expect(calls.at(-1)).toEqual(['/api/nutrition/tick', { date: todayISO(), mealId: 'm1', status: 'swap' }])
+    expect(host.textContent).toContain('swapped')
+    expect(btn('Swapped')[0].getAttribute('aria-pressed')).toBe('true')
+    await act(async () => { btn('Skipped')[1].click() })
+    expect(host.textContent).toContain('skipped')
+    expect([...host.querySelectorAll('button')].some(b => b.textContent === 'Mark all eaten')).toBe(false)
+    await act(async () => { btn('Swapped')[0].click() })
+    expect(calls.at(-1)[1].status).toBe(null)
+    expect(host.textContent).not.toContain('swapped')
   })
 })

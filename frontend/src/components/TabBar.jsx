@@ -27,10 +27,10 @@ export default function TabBar() {
   const trouble = useConnectionTrouble()
   if (!user && !isGuest) return null
   const cur = loc.pathname.split('/')[1] || 'home'
-  // The four tabs are Home, Plan, Progress (the Stats screen) and You (Settings). A screen without
+  // The tabs are Home, Plan, Food (signed in to a server only), Progress (the Stats screen) and You (Settings). A screen without
   // a tab of its own lights the tab it is opened from: the Exercises library and the muscle map
   // open from Plan, the rest from Progress, the check-in from Home.
-  const PARENT = { stats: 'progress', history: 'progress', 'structural-balance': 'progress', 'progress-photos': 'progress', measurements: 'progress', settings: 'you', admin: 'you', checkin: 'home', library: 'plan', muscles: 'plan' }
+  const PARENT = { stats: 'progress', history: 'progress', 'structural-balance': 'progress', 'progress-photos': 'progress', measurements: 'progress', settings: 'you', admin: 'you', trainer: 'you', week: 'progress', checkin: 'home', library: 'plan', muscles: 'plan' }
   const parent = cur === 'muscles' && loc.state?.from === '/stats' ? 'progress' : PARENT[cur]
   const on = k => cur === k || parent === k
 
@@ -45,6 +45,8 @@ export default function TabBar() {
     <nav id="tabbar">
       <Tab active={on('home')} icon="house" label={t('Home')} onClick={() => switchTab('/home')} tour="tab-home" />
       <Tab active={on('plan')} icon="calendar" label={t('Plan')} onClick={() => switchTab('/plan')} tour="tab-plan" />
+      {/* Fitrix: the food diary lives on the server, so its tab shows only when signed in to one. */}
+      {user && <Tab active={on('food')} icon="flame" label="Food" onClick={() => switchTab('/food')} tour="tab-food" />}
       <Tab active={on('progress')} icon="chart" label={t('Progress')} onClick={() => switchTab('/stats')} tour="tab-stats" />
       <Tab active={on('you')} icon="personCircle" label={t('You')} dot={trouble} onClick={() => switchTab('/settings')} tour="tab-you" />
     </nav>

@@ -64,6 +64,7 @@ import { Section, Row, SelectRow, Switch, Segmented, Button, TextField, SearchFi
 import { POLICIES_FOR, POLICY_NAME, POLICY_DESC, profileRule } from '../lib/progression.js'
 import { PAGES, HUBS, HUB_ORDER, hubPages, hubVisible, pageVisible, searchSettings, pageTrail } from './settings-pages.js'
 import { leaveTrainer } from '../components/TrainerNotice.jsx'
+import { partnerSheet } from '../components/PartnerSheet.jsx'
 import { rootLayout } from '../lib/simple-mode.js'
 import { platformNow } from '../lib/platform-now.js'
 import { pathBefore } from '../lib/nav.js'
@@ -1351,6 +1352,11 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
       {!DEMO && user && (user.trainer || user.myTrainer) && <Section>
         {user.trainer && <Row icon="person" iconTint="var(--acc)" title={t('My trainees')} accessory="chevron" onClick={() => nav('/trainer')} />}
         {user.myTrainer && <Row icon="personCircle" iconTint="var(--blue)" title={t('Your trainer')} value={user.myTrainer.name} accessory="chevron" onClick={() => leaveTrainer(user.myTrainer.name)} />}
+      </Section>}
+      {/* Fitrix: the partner link and the week (api/partner.js, views/Week.jsx). English only. */}
+      {!DEMO && user && <Section>
+        <Row icon="person" iconTint="var(--teal)" title="Partner" accessory="chevron" onClick={() => partnerSheet()} />
+        <Row icon="calendar" iconTint="var(--green)" title="This week" accessory="chevron" onClick={() => nav('/week')} />
       </Section>}
       <Section>
         {layout.hubs.filter(h => hubVisible(h, ctx)).map(h => <Row key={h} icon={HUBS[h].icon} iconTint={HUBS[h].tint} title={t(HUBS[h].title)}

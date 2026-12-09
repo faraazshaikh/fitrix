@@ -41,7 +41,7 @@ describe('the tab bar across a store write', () => {
   it('keeps the very same buttons instead of rebuilding them every tick', () => {
     act(() => { root.render(<TabBar />) })
     const before = tabs()
-    expect(before).toHaveLength(4)
+    expect(before).toHaveLength(5)
 
     // What a rest does once a second: S is replaced, so everything reading it re-renders.
     act(() => { useStore.getState().update(s => { s.restSec = 91 }, false) })
@@ -59,7 +59,7 @@ describe('the tab bar across a store write', () => {
 
     // a running session changes nothing on the bar: Start and Resume are on Home now
     act(() => { useStore.getState().update(s => { s.active = { id: 'a', entries: [], cur: 0 } }, false) })
-    expect(tabs()).toHaveLength(4)
+    expect(tabs()).toHaveLength(5)
     expect(tabs()[0].className).toBe('on')
   })
 })
@@ -67,7 +67,7 @@ describe('the tab bar across a store write', () => {
 // Settings → "Show connection status" off (#369, #330): a stuck sync shows as a dot on You, the
 // tab Settings lives under, and the tab's name says it.
 describe('the connection dot on You', () => {
-  const you = () => tabs()[3]
+  const you = () => tabs()[tabs().length - 1]
   it('is there for a sync problem only while the banner is switched off', () => {
     const original = useStore.getState().sync
     try {
@@ -92,8 +92,8 @@ describe('the tab icons and labels', () => {
   const label = el => el.querySelector('span:last-child').textContent
   it('labels every tab and uses one icon per concept', () => {
     act(() => { root.render(<TabBar />) })
-    expect(tabs().map(icon)).toEqual(['house', 'calendar', 'chart', 'personCircle'])
-    expect(tabs().map(label)).toEqual(['Home', 'Plan', 'Progress', 'You'])
+    expect(tabs().map(icon)).toEqual(['house', 'calendar', 'flame', 'chart', 'personCircle'])
+    expect(tabs().map(label)).toEqual(['Home', 'Plan', 'Food', 'Progress', 'You'])
   })
 })
 

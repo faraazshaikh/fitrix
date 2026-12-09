@@ -76,3 +76,32 @@ export const cmToFeetInches = cm => {
   const total = Math.round(num(cm) / CM_PER_IN)
   return { ft: Math.floor(total / 12), inch: total % 12 }
 }
+
+// BMI with the bands used for Asian Indians (Consensus guidelines for India; the India Obesity
+// Commission's 2025 revision keeps 23 as the start of the risk zone), and the waist checks that
+// matter more for South Asians than BMI does. Information, not a diagnosis.
+export const ASIAN_INDIAN_BMI_BANDS = [
+  { below: 18.5, label: 'Underweight' },
+  { below: 23, label: 'Healthy' },
+  { below: 25, label: 'Overweight' },
+  { below: Infinity, label: 'Obese' },
+]
+export const WAIST_RISK_CM = { male: 90, female: 80 }
+
+/** BMI to one decimal, or null when the numbers are missing or not sensible. */
+export function bmi(weightKg, heightCm) {
+  const w = Number(weightKg), h = Number(heightCm)
+  if (!(w >= 20 && w <= 350 && h >= 100 && h <= 250)) return null
+  return Math.round((w / ((h / 100) ** 2)) * 10) / 10
+}
+
+/** The Asian Indian band for a BMI ('Healthy', 'Overweight'…), or null. */
+export const bmiBand = b => (b == null ? null : ASIAN_INDIAN_BMI_BANDS.find(x => b < x.below).label)
+
+/** Waist-to-height (healthy under 0.5) and whether the waist is at or over the South Asian cut-off. */
+export function waistRisk({ sex, waistCm, heightCm }) {
+  const w = Number(waistCm), h = Number(heightCm)
+  if (!(w >= 40 && w <= 250)) return null
+  const ratio = h >= 100 && h <= 250 ? Math.round((w / h) * 100) / 100 : null
+  return { ratio, ratioHigh: ratio != null && ratio >= 0.5, waistHigh: w >= (sex === 'female' ? WAIST_RISK_CM.female : WAIST_RISK_CM.male) }
+}

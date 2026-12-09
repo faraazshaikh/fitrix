@@ -14,10 +14,8 @@ export const INDB_REPO = 'https://raw.githubusercontent.com/lindsayjaacks/Indian
 export const INDB_FILES = { indb: 'INDB.xlsx', usda: 'US_fct.xlsx', ukfct: 'UK_fct.xlsx' };
 export const CREDIT = 'Indian Nutrient Databank (Vijayakumar et al., 2024), with its USDA and UK tables';
 
-// Household measures anyone can pick, in grams. A food's own serving (a chapati, a bowl of dal, a
-// tea cup) comes from the data and is offered first.
-export const UNITS = { g: 1, ml: 1, katori: 150, tsp: 5, tbsp: 15, cup: 240 };
-export const UNIT_LABEL = { g: 'g', ml: 'ml', katori: 'katori (150 g)', tsp: 'tsp (5 g)', tbsp: 'tbsp (15 g)', cup: 'cup (240 g)', serving: 'serving' };
+import { UNITS, UNIT_LABEL, gramsFor, macrosFor } from './food-core.js';
+export { UNITS, UNIT_LABEL, gramsFor, macrosFor };
 
 // 'Tr' (trace) is zero; 'N', 'NA', blanks and anything else are "not known".
 export function num(v) {
@@ -109,8 +107,10 @@ export function score(name, q) {
   if (!ws.every(w => n.includes(w))) return 0;
   const whole = ws.join(' ');
   let s = 10;
+  const esc = whole.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   if (n.startsWith(whole)) s += 50;
-  else if (new RegExp('\\b' + whole.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(n)) s += 30;
+  else if (new RegExp('\\b' + esc).test(n)) s += 30;
+  if (new RegExp('\\b' + esc + '\\b').test(n)) s += 20; // "dal" in "Dal makhani", not in "Dalia"
   for (const w of ws) if (new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(n)) s += 5;
   return s - Math.min(n.length, 80) / 10;
 }
@@ -124,23 +124,4 @@ export function searchFoods(list, q, limit = 30) {
   }
   hits.sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name));
   return hits.slice(0, limit).map(h => h[1]);
-}
-
-/** Grams for an amount of a food: `qty` of `unit` ('serving' is the food's own). Null if not possible. */
-export function gramsFor(food, qty, unit) {
-  const q = Number(qty);
-  if (!Number.isFinite(q) || q <= 0 || q > 100) return null;
-  let per;
-  if (unit === 'serving') per = food.serving && food.serving.g;
-  else per = UNITS[unit];
-  if (!per) return null;
-  const g = q * per;
-  return g > 0 && g <= 5000 ? Math.round(g * 10) / 10 : null;
-}
-
-/** Energy and macros for `grams` of a food, rounded for display and storage. */
-export function macrosFor(food, grams) {
-  const k = grams / 100, p = food.per100 || {};
-  const m = v => (v == null ? null : Math.round(v * k * 10) / 10);
-  return { kcal: Math.round((p.kcal || 0) * k), p: m(p.p), c: m(p.c), f: m(p.f) };
 }
