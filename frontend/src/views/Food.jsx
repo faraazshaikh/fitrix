@@ -118,8 +118,9 @@ export default function Food() {
       <div className="row between"><h2 style={{ margin: 0 }}>Habits</h2>
         <Button size="sm" variant="ghost" onClick={() => openSheet(close => <HabitsSheet habits={d.habitList || []} done={() => load()} close={close} />)}>{d.habitList?.length ? 'Edit' : 'Add habits'}</Button></div>
       {!d.habitList?.length && <div className="muted small" style={{ marginTop: 6 }}>Pick a few small things, like 10k steps or no sugary drinks.</div>}
-      {(d.habitList || []).map(h => <div key={h.id} style={{ padding: '6px 2px' }}>
-        <Check checked={!!d.habits?.[h.id]} onChange={v => habit(h.id, v)} label={h.name} /></div>)}
+      {(d.habitList || []).map(h => <div key={h.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 2px' }}>
+        <Check checked={!!d.habits?.[h.id]} onChange={v => habit(h.id, v)} label={h.name} />
+        <span onClick={() => habit(h.id, !d.habits?.[h.id])} style={{ cursor: 'pointer', flex: 1 }}>{h.name}</span></div>)}
     </div>}
 
     <div className="card">

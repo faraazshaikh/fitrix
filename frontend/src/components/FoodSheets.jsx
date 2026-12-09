@@ -123,7 +123,7 @@ export function FoodAddSheet({ date, slot: startSlot, done, close }) {
 
   return <>
     <h3>Add food</h3>
-    <SearchField value={q} onChange={setQ} onClear={() => setQ('')} placeholder="Dal, roti, paneer…" autoFocus />
+    <SearchField value={q} onChange={e => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Dal, roti, paneer…" autoFocus />
     <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
       <Button size="sm" icon="bolt" onClick={() => setPick('quick')}>Quick add</Button>
       <Button size="sm" variant="ghost" icon="list" onClick={() => { close(); ourFoodsSheet() }}>Our foods & recipes</Button>
@@ -302,7 +302,7 @@ function NewRecipe({ back, saved }) {
       <NumberField value={i.g} onChange={v => setItems(items.map((x, j) => j === k ? { ...x, g: v } : x))} /><span className="muted small">g</span>
       <button type="button" className="iconbtn" aria-label={'Remove ' + i.name} onClick={() => setItems(items.filter((_, j) => j !== k))}><Icon name="xmark" /></button>
     </div>)}
-    <SearchField value={q} onChange={setQ} onClear={() => setQ('')} placeholder="Add an ingredient" />
+    <SearchField value={q} onChange={e => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Add an ingredient" />
     {hits.map(h => <FoodRow key={h.id} f={h} onPick={x => { setItems([...items, { ref: x.id, name: x.name, g: 100 }]); setQ('') }} />)}
     <div className="calc-form" style={{ marginTop: 12 }}>
       <label className="measure-field"><span>Cooked weight</span><NumberField nullable value={cookedG} onChange={setCookedG} placeholder={total ? String(Math.round(total)) : ''} /><span className="muted">g</span></label>

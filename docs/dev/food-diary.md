@@ -1,0 +1,68 @@
+# Food diary, water and habits, the week, partners (v1.7.0)
+
+Built 9 Dec 2026 for two people (Faraaz and his wife), ready for a few coaching clients later.
+English only, like the other Fitrix additions. The Project copy of this note is
+`claude/v1.7.0-food-week-partner-spec.md`.
+
+## Principles
+
+- Logging is quick: recent foods first, Indian household portions, one tap for water and habits.
+- No guilt: going over a target looks the same as staying under it. There are no streaks; habits
+  are a weekly %.
+- The server works out the numbers from the food and the grams (`api/food-core.js`, shared with
+  the phone so the preview matches). Only Quick add takes a typed number, on purpose.
+- Everything stays on the person's own server.
+
+## Where things live
+
+| What | Where | Code |
+|---|---|---|
+| Diary: targets, habits, days (food, water ml, habits done), check-ins | `DATA_DIR/diary/<uid>.json` | `api/diary.js` |
+| Our foods and recipes (owner + partner see them) | `DATA_DIR/diary/household.json` | `api/household.js` |
+| The INDB food list | `DATA_DIR/foods/indb.json` | `api/foods.js`, `api/xlsx-lite.js` |
+| Partner links, codes, weight sharing | `db.json` (`partners`, `partnerCodes`, `partnerShare`) | `api/partner.js` |
+| The week summary (phone and server) | | `api/week-core.js` |
+| Meal plan statuses (swapped, skipped) | `db.json` (`nutritionStatus`) | `api/nutrition.js` |
+
+A deleted profile takes its diary file, its foods and recipes and its partner link with it
+(`removeAccount` in `api/server.js`). The nightly backup already covers the whole data folder.
+
+## The food list (licence)
+
+The Indian Nutrient Databank (Vijayakumar et al., 2024; github.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-)
+has 1,014 Indian dishes with their usual serving, plus small USDA and UK gap-filler tables. Its
+repository has no licence file, so the data is **never committed here or built into an image**.
+An admin presses "Add the food list" on the Food screen; the server downloads the three
+spreadsheets and converts them (`importIndb`) for private use on that server. The app credits the
+source wherever the foods show. Before coaching clients use it, ask the INDB authors. IFCT 2017 is
+not used (NIN requires written permission). Open Food Facts (ODbL) would be the barcode source later.
+
+## Portions
+
+A food's own serving first (a chapati 36 g, a bowl of dal makhani 353 g, a tea cup), then grams,
+katori 150 g, tsp 5 g, tbsp 15 g and cup 240 g. Grams are typed as grams (up to 5,000), the rest as a
+count (up to 100, halves allowed).
+
+## Targets
+
+Own targets first, else the trainer's nutrition plan, else none (water defaults to 2,500 ml).
+"Work it out for me" uses `targetsFor` from `api/nutrition.js`, with the same floors (1,200 kcal
+women, 1,500 men, when cutting) and the 1% a week loss cap.
+
+## Partner
+
+One partner each, linked by an 8-letter code that works once for 24 hours. Each sees the other's
+week (workouts, days of food logged, average water, habits %) and their foods and recipes. Weight is
+shown only if its owner switches "Share my weight trend" on. Photos, measurements and the food
+entries themselves are never shared. Either side can unlink at once.
+
+## Indian BMI and waist bands
+
+The body calculators show BMI with Asian Indian bands (healthy 18.5 to 22.9, overweight 23 to 24.9,
+obese 25 and over), waist-to-height (aim under 0.5) and the waist cut-off (90 cm men, 80 cm women).
+Information, not a diagnosis (`lib/body-calc.js`).
+
+## Not yet
+
+Barcode scanning (Open Food Facts), typed or photo meal logging through the AI coach with a confirm
+step, meal and water reminders, and a Food card on Home.

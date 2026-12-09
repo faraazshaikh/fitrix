@@ -10,10 +10,19 @@ import { todayISO, fmtDate } from '../lib/format.js'
 import { kcalText, waterText, shiftDay } from '../lib/food-diary.js'
 import { mondayOf } from '../../../api/week-core.js'
 import Icon from '../components/Icon.jsx'
-import { Button, Segmented, TextArea } from '../components/ui.jsx'
+import { Button, TextArea } from '../components/ui.jsx'
 
 const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body) })
 const SCALE = [1, 2, 3, 4, 5].map(n => ({ value: n, label: String(n) }))
+
+// 1 to 5, nothing picked until tapped (a segmented control would look as if 1 were chosen). A
+// second tap on the same number clears it.
+function Scale({ value, onChange, label }) {
+  return <div role="group" aria-label={label} style={{ display: 'flex', gap: 6 }}>
+    {SCALE.map(o => <Button key={o.value} size="sm" variant={value === o.value ? 'primary' : 'plain'} aria-pressed={value === o.value}
+      onClick={() => onChange(value === o.value ? null : o.value)} style={{ flex: 1 }}>{o.label}</Button>)}
+  </div>
+}
 
 export function Stat({ label, value, sub }) {
   return <div className="week-stat" style={{ flex: '1 1 45%', minWidth: 130, padding: '8px 2px' }}>
@@ -94,7 +103,7 @@ export default function Week() {
       <div className="muted small" style={{ marginBottom: 8 }}>How the week felt, 1 (low) to 5 (high).</div>
       {[['energy', 'Energy'], ['sleep', 'Sleep'], ['hunger', 'Hunger']].map(([k, label]) => <div key={k} style={{ marginBottom: 10 }}>
         <div className="small" style={{ marginBottom: 4 }}>{label}</div>
-        <Segmented options={SCALE} value={ck[k]} onChange={v => setCk({ ...ck, [k]: v })} /></div>)}
+        <Scale value={ck[k]} label={label} onChange={v => setCk({ ...ck, [k]: v })} /></div>)}
       <TextArea value={ck.note} onChange={e => setCk({ ...ck, note: e.target.value })} placeholder="Anything worth remembering: a wedding, a cold, a new job…" maxLength={600} rows={3} />
       <div style={{ height: 10 }} />
       <Button variant="primary" disabled={busy} onClick={save}>Save check-in</Button>

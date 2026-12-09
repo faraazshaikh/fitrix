@@ -4,6 +4,31 @@ Newest first. Each release is a `## vX.Y.Z (YYYY-MM-DD)` section, and the releas
 GitHub and GitLab are that section, word for word. New work goes under `## Unreleased` until the
 tag. Write it for the people using the app: what changed for them, short, no em dashes.
 
+## v1.7.0 (2026-12-10)
+
+**Food.** A new Food tab, when you are signed in to your server. Log what you eat by the katori,
+the chapati, the teaspoon or the gram, from about 1,200 Indian dishes and ingredients (the Indian
+Nutrient Databank, which an admin adds to the server with one tap). See calories, protein, carbs and
+fat against your targets, in calm colours whether you are under or over. Quick add for a restaurant
+meal. Our foods (from a label) and our recipes (weigh what goes in and the pot when it is done) are
+shared with your partner.
+
+**Water and habits.** Add water a glass at a time. Pick up to eight small habits and tick them each
+day; the week shows how often as a %, with no streak to break.
+
+**This week.** On Progress: workouts, your average weight against last week, the days you logged
+food, average calories, protein and water, and your habits. A short check-in (energy, sleep, hunger,
+a note) for each week.
+
+**Partner.** Link with one person with a code, and see each other's week. Weight only if you switch
+it on; photos, measurements and what you ate are never shared.
+
+**Meal plans.** Each planned meal can now be marked swapped or skipped, as well as eaten.
+
+**Indian BMI and waist.** The calculators show BMI with the bands used for Asian Indians (healthy up
+to 22.9), waist to height, and the waist sizes where risk starts to rise (90 cm for men, 80 cm for
+women).
+
 ## v1.6.0 (2026-12-09)
 
 **Nutrition plans.** A trainer can give a trainee a nutrition plan: Fitrix works out the daily
