@@ -8,6 +8,7 @@ import { confirmSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
 import { Button, TextField } from '../components/ui.jsx'
 import { AssignedPlans } from '../components/AssignedPlans.jsx'
+import NutritionTrainer from '../components/NutritionTrainer.jsx'
 import { InviteCreatedSheet } from '../components/InviteShare.jsx'
 import '../admin.css'
 
@@ -64,6 +65,7 @@ function TraineeSheet({ id, onChanged, close }) {
     </>}
     <AssignedPlans user={u} assigned={d.assigned || []} reload={reloadAll}
       giveUrl="/api/trainer/trainee/plan" removeUrl="/api/trainer/trainee/plan/remove" />
+    <NutritionTrainer user={u} lastWeightKg={bw ? (bw.kg != null ? bw.kg : Math.round(bw.lb * 0.4536 * 10) / 10) : null} />
     <div style={{ height: 14 }} />
     <button className="btn danger" onClick={release}>Release {u.name}</button>
     <div className="adm-hint">You see their workouts, body weight and body measurements. Never their progress photos.</div>

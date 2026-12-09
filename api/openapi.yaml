@@ -3274,6 +3274,146 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: "not found" }
 
+  /api/trainer/trainee/nutrition:
+    get:
+      tags: [trainer]
+      operationId: trainerTraineeNutritionGet
+      summary: "Trainer: a trainee's nutrition plan and how much of it they ate"
+      parameters:
+        - { name: id, in: query, required: true, schema: { type: string }, description: The trainee's user id. }
+      responses:
+        '200':
+          description: |
+            The plan (null if none). `ticks` (14 days) and `adherence` show only once the trainee has
+            seen who their trainer is (`waiting` false).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plan: { type: [object, 'null'] }
+                  ticks: { type: object }
+                  adherence: { type: [object, 'null'] }
+                  waiting: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not a trainer, no such profile, or not the caller's trainee. One answer for all three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "not found" }
+    post:
+      tags: [trainer]
+      operationId: trainerTraineeNutritionSet
+      summary: "Trainer: give a trainee a nutrition plan, or replace theirs"
+      description: |
+        Send the `inputs` (sex, age, heightCm, weightKg, activity, goal, optional bodyFat and adjust),
+        a `note` and the `meals`. The daily targets are worked out by the server and any `targets` in
+        the body is ignored. A deficit under the safe minimum, or a loss over 1% of body weight a
+        week, is refused. Audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, inputs, meals]
+              properties:
+                id: { type: string, description: The trainee's user id. }
+                inputs: { type: object }
+                note: { type: string, maxLength: 600 }
+                meals: { type: array, maxItems: 8, items: { type: object } }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+                  plan: { type: object }
+        '400':
+          description: Not a usable plan. `code` says which part (`kcal-floor`, `loss-rate`, `meals`, `age`, ...).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not a trainer, no such profile, or not the caller's trainee. One answer for all three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "not found" }
+
+  /api/trainer/trainee/nutrition/remove:
+    post:
+      tags: [trainer]
+      operationId: trainerTraineeNutritionRemove
+      summary: "Trainer: take a nutrition plan back"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: The trainee's user id. }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not a trainer, no such profile, or not the caller's trainee. One answer for all three.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "not found" }
+
+  /api/trainer/nutrition/preview:
+    post:
+      tags: [trainer]
+      operationId: trainerNutritionPreview
+      summary: "Trainer: the daily targets for some inputs, nothing stored"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inputs]
+              properties:
+                inputs: { type: object }
+      responses:
+        '200':
+          description: The targets and what they came from.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  targets: { type: object }
+                  basis: { type: object }
+        '400':
+          description: Inputs that cannot give a safe target. `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: Not a trainer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: "not found" }
+
   /api/trainer/trainee/release:
     post:
       tags: [trainer]
@@ -3460,6 +3600,61 @@ paths:
                 type: object
                 properties:
                   plans: { type: array, items: { type: object } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/nutrition:
+    get:
+      tags: [data]
+      operationId: getNutrition
+      summary: My nutrition plan
+      description: |
+        The plan a trainer gave me (daily `targets`, `meals`, a `note`) and the meals I ticked in the
+        last 7 days (`ticks`, day to meal ids). `plan` is null when there is none.
+      responses:
+        '200':
+          description: The plan, or null.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plan: { type: [object, 'null'] }
+                  ticks: { type: object }
+                  now: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/nutrition/tick:
+    post:
+      tags: [data]
+      operationId: nutritionTick
+      summary: Tick or untick a meal for a day
+      description: Own plan only, a day in the last 7 days and not in the future, and a meal the plan has.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, mealId, eaten]
+              properties:
+                date: { type: string, description: 'YYYY-MM-DD.' }
+                mealId: { type: string }
+                eaten: { type: boolean }
+      responses:
+        '200':
+          description: Saved. `ticks` is the last 7 days as they are now.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+                  ticks: { type: object }
+        '400':
+          description: No plan, a day that cannot be changed, or an unknown meal. `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/admin/user/delete:

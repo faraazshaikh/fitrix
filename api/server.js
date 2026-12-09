@@ -37,6 +37,7 @@ import { startAdminSocket } from './admin-socket.js';
 import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from './media.js';
 import { effectiveRoutineId } from './queue.js';
 import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned } from './assigned-plan.js';
+import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, adherence, dropNutrition } from './nutrition.js';
 import {
   MAX_OPEN_INVITES, MAX_MOVE, isTrainer, canTrain, canSee, activeTrainer, effectiveTrainer, traineesOf, myTrainer, unassigned,
   setTrainer, ackTrainer, clearTrainer, trainerLeaves, ownInvite, inviteRole, inviteLive, inviteGrants, openInvitesOf, inviteForTrainer,
@@ -1460,6 +1461,7 @@ function removeAccount(u) {
   dropWatchCodes(watchCodes, u.id);
   presence.delete(u.id);
   dropAssigned(db, u.id);
+  dropNutrition(db, u.id);
   // The training history and any Coach credential of theirs, both outside db.json.
   try { fs.unlinkSync(stateFile(u.id)); } catch { /* already gone */ }
   try { fs.unlinkSync(watchFile(u.id)); } catch { /* never had a watch */ }
@@ -3111,6 +3113,25 @@ const routes = {
     json(res, 200, { plans: assignedFor(db, user.id) });
   },
 
+  // A nutrition plan from a trainer (nutrition.js): the plan, and the meals ticked in the last
+  // week. The trainee only ever reads and ticks their own.
+  'GET /api/nutrition': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const plan = getNutrition(db, user.id);
+    json(res, 200, { plan, ticks: plan ? ticksFor(db, user.id) : {}, now: Date.now() });
+  },
+
+  'POST /api/nutrition/tick': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const r = tickMeal(db, user.id, { date: body.date, mealId: body.mealId, eaten: body.eaten });
+    if (r.error) return json(res, 400, r);
+    saveDb();
+    json(res, 200, r);
+  },
+
   // Give a profile one of your routines, or send the same `aid` again to update what they have.
   'POST /api/admin/user/plan': async (req, res) => {
     const admin = requireAdmin(req, res); if (!admin) return;
@@ -3213,6 +3234,42 @@ const routes = {
     saveDb();
     audit(req, 'trainer.plan.remove', { user: p.trainer, target: p.trainee });
     json(res, 200, { ok: true });
+  },
+
+  // A trainee's nutrition plan (nutrition.js). Whoever trains them now may read, set and take
+  // back the plan; the meals they ticked show only once they have seen who their trainer is.
+  'GET /api/trainer/trainee/nutrition': async (req, res) => {
+    const pair = requireTrainee(req, res, new URL(req.url, 'http://x').searchParams.get('id')); if (!pair) return;
+    const { trainer, trainee } = pair;
+    const plan = getNutrition(db, trainee.id);
+    const waiting = !canSee(trainer, trainee);
+    json(res, 200, { plan, ticks: plan && !waiting ? ticksFor(db, trainee.id, Date.now(), 14) : {}, adherence: plan && !waiting ? adherence(db, trainee.id) : null, waiting });
+  },
+
+  'POST /api/trainer/trainee/nutrition': async (req, res) => {
+    const p = await traineeOfBody(req, res); if (!p) return;
+    const plan = setNutrition(db, p.trainee.id, text(p.trainer.name).slice(0, 40), { inputs: p.body.inputs, note: p.body.note, meals: p.body.meals });
+    if (plan.error) return json(res, 400, { error: plan.error, code: plan.code });
+    saveDb();
+    audit(req, 'trainer.nutrition.set', { user: p.trainer, target: p.trainee, msg: plan.targets.kcal + ' kcal' });
+    json(res, 200, { ok: true, plan });
+  },
+
+  'POST /api/trainer/trainee/nutrition/remove': async (req, res) => {
+    const p = await traineeOfBody(req, res); if (!p) return;
+    if (!removeNutrition(db, p.trainee.id)) return json(res, 404, { error: 'no nutrition plan' });
+    saveDb();
+    audit(req, 'trainer.nutrition.remove', { user: p.trainer, target: p.trainee });
+    json(res, 200, { ok: true });
+  },
+
+  // The numbers for a form that is still being filled in: the same maths as saving, nothing stored.
+  'POST /api/trainer/nutrition/preview': async (req, res) => {
+    if (!requireTrainer(req, res)) return;
+    const body = await readBody(req);
+    const r = targetsFor(body.inputs);
+    if (r.error) return json(res, 400, { error: r.error, code: r.code });
+    json(res, 200, { targets: r.targets, basis: r.basis });
   },
 
   // The trainer lets a trainee go. They keep the app and the plans they were given, and show on
