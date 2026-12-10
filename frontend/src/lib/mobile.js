@@ -18,6 +18,13 @@ import { stateJson } from './state-json.js'
 
 export const MOBILE = import.meta.env.VITE_MOBILE === '1'
 
+// Fitrix: the phone app as a shell that loads its screens from the user's own server
+// (capacitor.config.json server.url, the /app/ build in web/Dockerfile). Every server update then
+// reaches the phone by itself, the way a website does; only a change to the native shell (a new
+// plugin, the icon) still needs a new .apk. Data and the pairing stay in the app's own files, so
+// moving from the bundled screens to the served ones loses nothing.
+export const SHELL = MOBILE && import.meta.env.VITE_SHELL === '1'
+
 // Some features only make sense on Android. The in-app updater downloads an .apk and hands it
 // to the system package installer — there is no equivalent on iOS (App Store only) or on the
 // web build. On anything but a native Android shell this must stay off.

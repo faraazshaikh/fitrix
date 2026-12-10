@@ -27,6 +27,10 @@ COPY frontend/ ./
 # cannot be answered from the phone. Unset, the app reports package.json's version as before.
 ARG APP_BUILD=""
 RUN APP_BUILD="$APP_BUILD" npm run build
+# Fitrix: the phone app's screens, served from /app/ (frontend/capacitor.config.json server.url),
+# so a server update reaches the phones without a new .apk. The mobile build of the same code,
+# with the exercise media taken from the server's /exercise-media/ instead of the app's own copy.
+RUN APP_BUILD="$APP_BUILD" VITE_MOBILE=1 VITE_SHELL=1 VITE_IMG_BASE=/exercise-media/still/ VITE_GIF_BASE=/exercise-media/clip/ npx vite build --outDir dist-app
 
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine
 # Same reason as in api/Dockerfile: alpine fixes land faster than the nginx image is rebuilt.
@@ -77,6 +81,7 @@ COPY web/nginx.conf.template /etc/nginx/templates/default.conf.template
 # before the template rendering at 20.
 COPY --chmod=755 web/05-check-base-path.sh /docker-entrypoint.d/
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
+COPY --from=build /app/frontend/dist-app /usr/share/nginx/html/app
 # The exercise stills and animations, 180 px, licensed from Gym visual for openGym only: see
 # catalogue/media/NOTICE.md. They ship inside the image; nothing is downloaded at start-up.
 COPY catalogue/media/ /usr/share/nginx/html/exercise-media/

@@ -9,7 +9,7 @@
 // github.com's download redirect has no CORS headers for a WebView fetch anyway), checked
 // against its SHA-256 by the native Install plugin and handed to the system installer.
 
-import { MOBILE } from './mobile.js'
+import { MOBILE, SHELL } from './mobile.js'
 import { APK_VARIANTS, APK_VARIANT } from './apk-variant.js'
 
 const REPO = 'faraazshaikh/fitrix'
@@ -57,7 +57,23 @@ export async function checkForUpdate() {
   if (!cached) cached = fetchLatest().catch(e => { cached = null; throw e })
   return cached
 }
+// The served shell (lib/mobile.js SHELL) always runs the server's newest screens, so the app's
+// own version says nothing about the phone. What can be out of date is the native shell around
+// them: a change there (a new plugin, the icon) raises SHELL_MIN, and a phone with an older shell
+// is offered the new .apk once. Everything else arrives without a download.
+export const SHELL_MIN = '1.8.0'
+async function nativeVersion() {
+  try {
+    const { App } = await import('@capacitor/app')
+    return (await App.getInfo()).version || '0.0.0'
+  } catch { return '0.0.0' }
+}
+
 async function fetchLatest() {
+  if (SHELL) {
+    const installed = await nativeVersion()
+    if (compareSemver(SHELL_MIN, installed) <= 0) return { hasUpdate: false, latestVersion: installed, apkUrl: null, hashUrl: null }
+  }
   const res = await fetch(LATEST_URL, { headers: { Accept: 'application/vnd.github+json' } })
   // 404: the repository has no published release yet
   if (res.status === 404) return { hasUpdate: false, latestVersion: __APP_VERSION__, apkUrl: null, hashUrl: null }
@@ -65,7 +81,8 @@ async function fetchLatest() {
   const latest = await res.json()
   const latestVersion = String(latest.tag_name || '').replace(/^v/, '')
   if (!latestVersion) return { hasUpdate: false, latestVersion: __APP_VERSION__, apkUrl: null, hashUrl: null }
-  const hasUpdate = compareSemver(latestVersion, __APP_VERSION__) > 0
+  // A served shell only gets this far when its native part is older than SHELL_MIN.
+  const hasUpdate = SHELL ? true : compareSemver(latestVersion, __APP_VERSION__) > 0
   const { apk, hash } = pickApk(latest.assets || [])
   return { hasUpdate, latestVersion, apkUrl: apk?.browser_download_url || null, hashUrl: hash?.browser_download_url || null }
 }

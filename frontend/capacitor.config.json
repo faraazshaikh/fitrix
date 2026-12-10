@@ -17,5 +17,10 @@
       "backgroundColor": "#0c0e12",
       "showSpinner": false
     }
+  },
+  "server": {
+    "url": "https://fit.intellisenselabs.com/app/",
+    "errorPath": "offline.html",
+    "cleartext": false
   }
 }

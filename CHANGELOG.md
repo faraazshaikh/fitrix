@@ -4,6 +4,14 @@ Newest first. Each release is a `## vX.Y.Z (YYYY-MM-DD)` section, and the releas
 GitHub and GitLab are that section, word for word. New work goes under `## Unreleased` until the
 tag. Write it for the people using the app: what changed for them, short, no em dashes.
 
+## v1.8.0 (2026-12-10)
+
+**Updates arrive by themselves.** The phone app now opens its screens from your Fitrix server, the
+way a website does. When the server updates, both phones have the new version the next time the app
+opens: no download, no install. It still opens with no network once it has been opened online. A new
+app file is only needed again when the phone side itself changes (a new permission, the icon), and
+the app says so when that happens.
+
 ## v1.7.0 (2026-12-10)
 
 **Food.** A new Food tab, when you are signed in to your server. Log what you eat by the katori,
