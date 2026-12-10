@@ -181,7 +181,7 @@ test('7. asking for a draft: consent first, one at a time, and only the allow-li
   const sent = JSON.parse(call.text);
   assert.deepEqual(Object.keys(sent).sort(), ['callback', 'job', 'payload']);
   assert.equal(sent.callback, 'http://localhost:8080/api/automation/draft');
-  assert.deepEqual(Object.keys(sent.payload).sort(), ['ageBand', 'allergies', 'daysPerWeek', 'diet', 'equipment', 'experience', 'goal', 'gym', 'injuries', 'job', 'meals', 'minutes', 'sex', 'target', 'v']);
+  assert.deepEqual(Object.keys(sent.payload).sort(), ['ageBand', 'allergies', 'avoid', 'daysPerWeek', 'diet', 'equipment', 'experience', 'goal', 'gym', 'injuries', 'job', 'meals', 'minutes', 'sex', 'split', 'target', 'v']);
   for (const secret of ['Ann', 'ann@example.org', 'Annabelle', 'IGNORE', 'steroids', '1990', '165', 'u_aaa_i', 'Tara']) assert.ok(!call.text.includes(secret), `${secret} must not leave the server`);
   assert.deepEqual(sent.payload.injuries, ['knee']);
   assert.deepEqual(sent.payload.allergies, ['gluten']);
@@ -263,18 +263,24 @@ test('11. Send needs the draft opened, current, every flag ticked and every inju
   const view = await h.call('GET', `/api/trainer/trainee/draft?id=${A}`, undefined, as(T1));
   assert.equal(view.body.draft.opened, true, 'reading it is what opens it');
   assert.deepEqual(view.body.draft.flags.map(f => f.code), ['injury', 'allergy']);
-  assert.deepEqual(view.body.draft.conflicts.map(c => c.ex), ['2287'], 'the leg press loads a knee');
+  assert.ok(view.body.draft.frequency.length > 0, 'the small test plan leaves some groups short');
+  assert.deepEqual(view.body.draft.removed.map(c => c.ex), ['2287'], 'the leg press was taken out before the trainer saw the draft');
+  assert.deepEqual(view.body.draft.conflicts, [], 'nothing in the draft loads the knee');
+  // The trainer can still put it back, and then it needs a reason.
+  assert.equal((await h.call('POST', '/api/trainer/trainee/draft/save', { id: A, bundle: goodPlan() }, as(T1))).status, 200);
+  const back = await h.call('GET', `/api/trainer/trainee/draft?id=${A}`, undefined, as(T1));
+  assert.deepEqual(back.body.draft.conflicts.map(c => c.ex), ['2287'], 'the leg press loads a knee');
   const flags = await send({});
   assert.equal(flags.body.code, 'flags');
-  assert.deepEqual(flags.body.missing, ['injury', 'allergy']);
-  const conflict = await send({ acks: ['injury', 'allergy'] });
+  assert.deepEqual(flags.body.missing, ['injury', 'allergy', 'frequency']);
+  const conflict = await send({ acks: ['injury', 'allergy', 'frequency'] });
   assert.equal(conflict.body.code, 'conflict');
   assert.equal(conflict.body.conflicts[0].ex, '2287');
-  assert.equal((await send({ acks: ['injury', 'allergy'], overrides: [{ routine: 'r0', ex: '2287', reason: 'ok' }] })).body.code, 'conflict', 'a reason of two letters is not a reason');
+  assert.equal((await send({ acks: ['injury', 'allergy', 'frequency'], overrides: [{ routine: 'r0', ex: '2287', reason: 'ok' }] })).body.code, 'conflict', 'a reason of two letters is not a reason');
   assert.equal(h.db().assigned?.[A], undefined, 'nothing assigned by any refusal');
   // Someone else's trainer cannot send it.
-  assert.deepEqual(await h.raw('POST', '/api/trainer/trainee/draft/send', { id: A, acks: ['injury', 'allergy'], overrides: [{ routine: 'r0', ex: '2287', reason: 'physio cleared it' }] }, as(T2)), { status: 404, text: NOT_FOUND });
-  const sent = await send({ acks: ['injury', 'allergy'], overrides: [{ routine: 'r0', ex: '2287', reason: 'physio cleared light leg press' }] });
+  assert.deepEqual(await h.raw('POST', '/api/trainer/trainee/draft/send', { id: A, acks: ['injury', 'allergy', 'frequency'], overrides: [{ routine: 'r0', ex: '2287', reason: 'physio cleared it' }] }, as(T2)), { status: 404, text: NOT_FOUND });
+  const sent = await send({ acks: ['injury', 'allergy', 'frequency'], overrides: [{ routine: 'r0', ex: '2287', reason: 'physio cleared light leg press' }] });
   assert.equal(sent.status, 200);
   assert.equal(sent.body.aids.length, 3);
   const mine = await h.call('GET', '/api/assigned', undefined, as(A));
@@ -282,7 +288,7 @@ test('11. Send needs the draft opened, current, every flag ticked and every inju
   assert.equal(mine.body.plans[0].by, 'Tara');
   assert.equal(h.db().drafts[T1][A].status, 'sent');
   assert.equal(h.db().drafts[T1][A].overrides[0].reason, 'physio cleared light leg press', 'the reason is kept');
-  assert.equal((await send({ acks: ['injury', 'allergy'], overrides: [] })).body.code, 'sent', 'it cannot be sent twice');
+  assert.equal((await send({ acks: ['injury', 'allergy', 'frequency'], overrides: [] })).body.code, 'sent', 'it cannot be sent twice');
   const log = await h.call('GET', '/api/admin/audit', undefined, as(ADMIN));
   assert.ok((log.body.events || log.body.rows || []).some(e => e.ev === 'trainer.draft.send' && e.tgt === A && /1 overrides/.test(e.msg)), 'the send and its override count are logged');
 });

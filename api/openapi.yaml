@@ -3815,7 +3815,9 @@ paths:
       description: |
         Gives the trainee each routine as an assigned plan. Refused until the draft has been opened,
         is current, every flag is in `acks`, and every exercise that loads an injury they ticked is
-        replaced or has a typed reason in `overrides` (`code` conflict). Audited.
+        replaced or has a typed reason in `overrides` (`code` conflict). When the plan trains a main
+        muscle group (chest, back, shoulders, legs) fewer than twice a week on 2 or more training days,
+        the code `frequency` is also needed in `acks`. Audited.
       requestBody:
         required: true
         content:

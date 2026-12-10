@@ -153,6 +153,19 @@ food carrying a ticked allergen tag, from a curated food list with allergen tags
 AI meal plans because they cannot be checked.
 The calorie floor and gain/loss rate caps are enforced in code in Step 4, never by the prompt.
 
+### Days a week, muscles twice a week, injuries out of the plan
+
+- The split is chosen by the code from the days the person can train (`splitFor` in `api/intake.js`): 2 days full body
+  twice, 3 days full body three times, 4 days upper and lower twice each, 5 days upper, lower, push, pull, legs, 6 days
+  push, pull, legs twice. From 2 days up, each of chest, back, shoulders and legs is in two sessions. The split goes to
+  the AI in the payload; the AI only fills each session with exercises.
+- After the draft arrives, `frequencyGaps` counts the sessions that train each of those four groups. A group under two
+  sessions shows in the trainer's view (`frequency`) and needs the code `frequency` in `acks` before Send. One training
+  day is never held to it.
+- Ticked injuries go to the AI as an `avoid` word list. When the draft arrives, `stripConflicts` takes out every
+  exercise that loads a ticked area and keeps the list (`removed`) for the trainer. The Send check still runs against
+  the full rules, so an exercise the trainer puts back needs a typed reason.
+
 ## Trainee screens
 
 - First open under a trainer: consent line (shown at sign-up), then the intake, then "Your trainer is preparing your

@@ -184,6 +184,49 @@ export function intakeFlags(rec, now = Date.now()) {
   return codes.map(code => ({ code, text: FLAG_TEXT[code] }));
 }
 
+/* ---------- the split: chosen by the code, from the days a person can train ---------- */
+
+// Muscle groups the plan is held to, and the catalogue body parts that count towards each.
+export const MAIN_GROUPS = ['chest', 'back', 'shoulders', 'legs'];
+const GROUP_OF = { chest: 'chest', back: 'back', shoulders: 'shoulders', 'upper legs': 'legs', 'lower legs': 'legs', 'upper arms': 'arms', 'lower arms': 'arms', waist: 'core' };
+const FULL = { name: 'Full body', groups: ['chest', 'back', 'shoulders', 'legs', 'arms', 'core'] };
+const UPPER = { name: 'Upper body', groups: ['chest', 'back', 'shoulders', 'arms'] };
+const LOWER = { name: 'Lower body', groups: ['legs', 'core'] };
+const PUSH = { name: 'Push', groups: ['chest', 'shoulders', 'arms'] };
+const PULL = { name: 'Pull', groups: ['back', 'arms'] };
+const LEGS = { name: 'Legs', groups: ['legs', 'core'] };
+const SPLITS = {
+  1: { name: 'Full body once a week', sessions: [FULL] },
+  2: { name: 'Full body twice', sessions: [FULL, FULL] },
+  3: { name: 'Full body three times', sessions: [FULL, FULL, FULL] },
+  4: { name: 'Upper and lower, twice each', sessions: [UPPER, LOWER, UPPER, LOWER] },
+  5: { name: 'Upper, lower, push, pull, legs', sessions: [UPPER, LOWER, PUSH, PULL, LEGS] },
+  6: { name: 'Push, pull, legs, twice', sessions: [PUSH, PULL, LEGS, PUSH, PULL, LEGS] }
+};
+
+/** The split for a number of training days a week. Every split from 2 days up hits each main group twice. */
+export function splitFor(days) {
+  const s = SPLITS[days];
+  return s ? { name: s.name, sessions: s.sessions.map(x => ({ name: x.name, groups: [...x.groups] })) } : null;
+}
+
+/** Main groups a draft trains fewer than twice a week: [{ group, sessions }]. Nothing is asked of one training day. */
+export function frequencyGaps(bundle, days, lookup = LIB_BY_ID) {
+  if (!Number.isInteger(days) || days < 2 || !record(bundle) || !Array.isArray(bundle.routines)) return [];
+  const custom = new Map((Array.isArray(bundle.customEx) ? bundle.customEx : []).filter(c => c && typeof c.id === 'string').map(c => [c.id, c]));
+  const seen = Object.fromEntries(MAIN_GROUPS.map(g => [g, 0]));
+  for (const r of bundle.routines) {
+    const hit = new Set();
+    for (const e of Array.isArray(r.ex) ? r.ex : []) {
+      const lib = lookup.get(e.id) || custom.get(e.id) || null;
+      const g = lib && GROUP_OF[String(lib.bp || '')];
+      if (g) hit.add(g);
+    }
+    for (const g of hit) if (g in seen) seen[g] += 1;
+  }
+  return MAIN_GROUPS.filter(g => seen[g] < 2).map(g => ({ group: g, sessions: seen[g] }));
+}
+
 /* ---------- what goes to the AI ---------- */
 
 /**
@@ -198,12 +241,14 @@ export function draftPayload(rec, now = Date.now()) {
     goal: a.goal,
     target: a.target ? { kg: a.target.kg, weeks: a.target.weeks } : null,
     daysPerWeek: a.days,
+    split: splitFor(a.days),
     minutes: a.minutes,
     gym: a.gym,
     equipment: [...EQUIPMENT_FOR[a.gym]],
     experience: a.experience,
     job: a.job,
     injuries: [...a.injuries],
+    avoid: avoidFor(a.injuries),
     allergies: [...a.allergies],
     diet: a.diet,
     meals: a.meals,
@@ -244,6 +289,34 @@ export function exerciseConflicts(bundle, injuries, lookup = LIB_BY_ID) {
   return out;
 }
 export const conflictKey = c => `${c.routine}:${c.ex}`;
+
+// The words the AI is told to keep out of a plan, per ticked injury. The code still checks the draft against
+// the full rules above, so this list only has to steer the AI, not decide.
+const AVOID_WORDS = {
+  knee: ['squat', 'lunge', 'jump', 'leg press', 'leg extension', 'step-up', 'box', 'hop', 'sprint', 'run', 'burpee', 'pistol', 'sissy', 'hack', 'plyometric'],
+  shoulder: ['overhead press', 'shoulder press', 'military press', 'dip', 'upright row', 'snatch', 'jerk', 'handstand', 'behind the neck', 'arnold', 'push press', 'any exercise for the shoulders'],
+  'lower-back': ['deadlift', 'good morning', 'bent-over', 'back extension', 'hyperextension', 'clean', 'snatch', 'swing', 'superman', 'sit-up', 'russian twist', 'barbell row', 't-bar'],
+  neck: ['behind the neck', 'neck', 'shrug', 'headstand'],
+  wrist: ['wrist', 'push-up', 'handstand', 'plank', 'front squat', 'clean', 'dip', 'burpee'],
+  hip: ['lunge', 'squat', 'sumo', 'hip thrust', 'hip abduction', 'hip adduction', 'split', 'bridge', 'clam']
+};
+
+/** What to keep out of the plan, for the injuries ticked: { knee: [words], ... }. "other" is for the trainer only. */
+export function avoidFor(injuries) {
+  const out = {};
+  for (const i of Array.isArray(injuries) ? injuries : []) if (AVOID_WORDS[i]) out[i] = [...AVOID_WORDS[i]];
+  return out;
+}
+
+/** The plan without the exercises that load a ticked injury, and a list of what was taken out. */
+export function stripConflicts(bundle, injuries, lookup = LIB_BY_ID) {
+  const conflicts = exerciseConflicts(bundle, injuries, lookup);
+  if (!conflicts.length) return { bundle, removed: [] };
+  const drop = new Set(conflicts.map(conflictKey));
+  const next = structuredClone(bundle);
+  for (const r of next.routines) r.ex = (Array.isArray(r.ex) ? r.ex : []).filter(e => !drop.has(`${r.id}:${e.id}`));
+  return { bundle: next, removed: conflicts };
+}
 
 /** Which conflicts have no override with a typed reason. */
 export function unresolvedConflicts(conflicts, overrides) {
@@ -306,7 +379,7 @@ export function findJob(db, jobId) {
 }
 
 /** The job's answer arrives: the validated bundle becomes the draft. A second answer for the same job changes nothing. */
-export function fulfilJob(db, jobId, bundle, now = Date.now()) {
+export function fulfilJob(db, jobId, bundle, now = Date.now(), removed = []) {
   const f = findJob(db, jobId);
   if (!f) return { error: 'no such job', code: 'no-job' };
   const { draft } = f;
@@ -314,6 +387,7 @@ export function fulfilJob(db, jobId, bundle, now = Date.now()) {
   if (jobStatus(draft, now) !== 'queued') return { error: 'that job has run out of time', code: 'expired' };
   if (JSON.stringify(bundle).length > MAX_DRAFT_BYTES) return { error: 'the draft is too large', code: 'too-large' };
   draft.bundle = bundle;
+  draft.removed = Array.isArray(removed) ? removed.slice(0, 40) : [];
   draft.intakeV = draft.job.intakeV;
   draft.openedByTrainer = false;
   draft.updatedAt = now;
@@ -344,7 +418,9 @@ export function draftView(draft, rec, now = Date.now()) {
   return {
     id: draft.id, status: draft.status, job: { status: jobStatus(draft, now), at: draft.job ? draft.job.at : null },
     stale: isStale(draft, rec), opened: !!draft.openedByTrainer, createdAt: draft.createdAt, updatedAt: draft.updatedAt,
-    bundle: draft.bundle, flags, conflicts
+    bundle: draft.bundle, flags, conflicts,
+    frequency: draft.bundle && rec ? frequencyGaps(draft.bundle, rec.answers.days) : [],
+    removed: Array.isArray(draft.removed) ? draft.removed : []
   };
 }
 
@@ -359,7 +435,9 @@ export function checkSend(draft, rec, { acks, overrides, now = Date.now() } = {}
   if (!draft.openedByTrainer) return { error: 'open the draft and read it first', code: 'not-opened' };
   if (isStale(draft, rec)) return { error: 'the answers changed after this draft was written: ask for a new one', code: 'stale' };
   const have = new Set(Array.isArray(acks) ? acks.filter(x => typeof x === 'string') : []);
-  const missing = intakeFlags(rec, now).map(f => f.code).filter(c => !have.has(c));
+  const need = intakeFlags(rec, now).map(f => f.code);
+  if (frequencyGaps(draft.bundle, rec.answers.days).length) need.push('frequency');
+  const missing = need.filter(c => !have.has(c));
   if (missing.length) return { error: 'tick every flag to show you have read it', code: 'flags', missing };
   const conflicts = exerciseConflicts(draft.bundle, rec.answers.injuries);
   const open = unresolvedConflicts(conflicts, overrides);

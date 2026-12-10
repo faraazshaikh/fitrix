@@ -44,7 +44,7 @@ import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putIte
 import { partnerOf, sharesWeight, makeCode, useCode, unlink, setShare, dropPartner, partnerCard } from './partner.js';
 import { mondayOf, weekSummary, addDays } from './week-core.js';
 import {
-  cleanIntake, saveIntake, intakeOf, intakeForTrainee, intakeFlags, draftPayload, startJob, fulfilJob, failJob, findJob, getDraft,
+  cleanIntake, saveIntake, intakeOf, intakeForTrainee, intakeFlags, draftPayload, stripConflicts, startJob, fulfilJob, failJob, findJob, getDraft,
   saveEdit, draftView, checkSend, dropDraftsForTrainee, dropDraftsBetween, dropDraftsOfTrainer, dropIntakeData, jobStatus
 } from './intake.js';
 import { validatePlan } from './coach/core/validate.js';
@@ -3848,7 +3848,8 @@ const routes = {
     const pay = draftPayload(rec);
     const v = validatePlan(body.plan, { equipment: pay.equipment, daysPerWeek: pay.daysPerWeek });
     if (!v.ok) return json(res, 422, { error: 'the plan is not usable', code: 'invalid', errors: v.errors.slice(0, 10).map(e => String(e).slice(0, 200)) });
-    const done = fulfilJob(db, f.draft.job.id, v.bundle);
+    const cut = stripConflicts(v.bundle, rec.answers.injuries);
+    const done = fulfilJob(db, f.draft.job.id, cut.bundle, Date.now(), cut.removed);
     if (done.error) return json(res, done.code === 'expired' ? 410 : 400, { error: done.error, code: done.code });
     saveDb();
     if (!done.again) audit(req, 'trainer.draft.ready', { uid: f.trainerId, msg: 'job ' + f.draft.job.id.slice(0, 8) });
