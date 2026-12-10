@@ -3,6 +3,7 @@
    weekly summary (weight only if shared) and nothing else, and a deleted profile leaves nothing.
 
    Cast: Admin; A and B (who will be partners); C (a stranger on the same server). */
+import { allergensOf } from '../allergens.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -79,6 +80,9 @@ test('search, log by portion, the server does the maths, and the day adds up', a
   const h = await start(t);
   const s = await h.call('GET', '/api/foods/search?q=dal', undefined, as(A));
   assert.equal(s.body.foods[0].id, 'indb:T001');
+  assert.deepEqual(s.body.foods[0].allergens, allergensOf(s.body.foods[0].name), 'every food carries its allergen tags');
+  const all = await h.call('GET', '/api/foods/search?q=dal&avoid=gluten,dairy,nuts,eggs,shellfish,soy,other', undefined, as(A));
+  for (const f of all.body.foods) assert.deepEqual(f.allergens, [], f.name + ' has none of the ticked allergens');
   const r = await h.call('POST', '/api/diary/food', { date: today, slot: 'lunch', ref: 'indb:T001', qty: 1, unit: 'serving', kcal: 1 }, as(A));
   assert.equal(r.status, 200);
   assert.equal(r.body.entry.kcal, 300);

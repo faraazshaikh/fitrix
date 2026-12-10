@@ -4036,6 +4036,7 @@ paths:
       description: "Our foods and recipes first (mine and my partner's), then the INDB list. With no `q`, my recent foods."
       parameters:
         - { name: q, in: query, required: false, schema: { type: string }, description: "Words to look for." }
+        - { name: avoid, in: query, required: false, schema: { type: string }, description: "Comma-separated allergens to leave out (gluten, dairy, nuts, eggs, shellfish, soy). Worked out from the food name, so a safety net and not a guarantee. Every food in the answer carries an `allergens` list." }
       responses:
         '200':
           description: OK.

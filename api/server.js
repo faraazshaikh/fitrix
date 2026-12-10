@@ -39,6 +39,7 @@ import { effectiveRoutineId } from './queue.js';
 import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned, MAX_ASSIGNED } from './assigned-plan.js';
 import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
 import { loadFoods, importIndb, searchFoods, UNITS, UNIT_LABEL } from './foods.js';
+import { allergensOf, withoutAllergens, checkable } from './allergens.js';
 import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, setHabits, markHabit, saveCheckin, dayView } from './diary.js';
 import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
 import { partnerOf, sharesWeight, makeCode, useCode, unlink, setShare, dropPartner, partnerCard } from './partner.js';
@@ -3248,7 +3249,11 @@ const routes = {
       return json(res, 200, { recent: doc.recent || [], ours: ours.map(foodCard), foods: [] });
     }
     const f = loadFoods(DATA);
-    json(res, 200, { ours: searchFoods(ours, q, 15).map(foodCard), foods: f ? searchFoods(f.foods, q, 30) : [], imported: !!f });
+    // ?avoid=gluten,dairy leaves out foods whose name points to those allergens; every food carries its tags.
+    const avoid = checkable((new URL(req.url, 'http://x').searchParams.get('avoid') || '').split(','));
+    const tag = x => ({ ...x, allergens: allergensOf(x.name) });
+    const pick = list => withoutAllergens(list, avoid).map(tag);
+    json(res, 200, { ours: pick(searchFoods(ours, q, 60)).slice(0, 15).map(x => ({ ...foodCard(x), allergens: x.allergens })), foods: f ? pick(searchFoods(f.foods, q, 120)).slice(0, 30) : [], imported: !!f });
   },
 
   'GET /api/foods/item': async (req, res) => {
