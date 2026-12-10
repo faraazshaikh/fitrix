@@ -1352,6 +1352,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
       {!DEMO && user && (user.trainer || user.myTrainer) && <Section>
         {user.trainer && <Row icon="person" iconTint="var(--acc)" title={t('My trainees')} accessory="chevron" onClick={() => nav('/trainer')} />}
         {user.myTrainer && <Row icon="personCircle" iconTint="var(--blue)" title={t('Your trainer')} value={user.myTrainer.name} accessory="chevron" onClick={() => leaveTrainer(user.myTrainer.name)} />}
+        {user.myTrainer && <Row icon="list" iconTint="var(--teal)" title="Your answers for your trainer" accessory="chevron" onClick={() => nav('/intake')} />}
       </Section>}
       {/* Fitrix: the partner link and the week (api/partner.js, views/Week.jsx). English only. */}
       {!DEMO && user && <Section>

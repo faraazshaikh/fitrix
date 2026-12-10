@@ -110,7 +110,7 @@ describe('the root', () => {
     expect(titles().slice(0, 2)).toEqual(['Digi', 'My trainees'])
     mocks.user = { id: 'u2', name: 'Test', myTrainer: { name: 'Digital', ack: true } }
     mount()
-    expect(titles().slice(0, 2)).toEqual(['Test', 'Your trainer'])
+    expect(titles().slice(0, 3)).toEqual(['Test', 'Your trainer', 'Your answers for your trainer'])
     mocks.user = { id: 'u3', name: 'Plain' }
     mount()
     expect(titles().slice(0, 2)).toEqual(['Plain', 'Partner'])
