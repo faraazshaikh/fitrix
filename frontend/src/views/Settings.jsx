@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, forwardRef, useSyncExternalStore } from 'react'
 import { useNavigate, useParams, useLocation, Navigate } from 'react-router-dom'
 import { useStore, DEF, hasData } from '../store/useStore.js'
-import { healthStatus, loadHealth, enableHealth, disableHealth, openHealthConnect, onHealthChange, enableRead, disableRead } from '../lib/health-sync.js'
+import { healthStatus, loadHealth, enableHealth, disableHealth, openHealthConnect, onHealthChange, enableRead, disableRead, setShareWeekly } from '../lib/health-sync.js'
 import { phoneSessionSupported } from '../lib/phone-workout.js'
 import { workoutControls } from '../lib/workout-controls.js'
 import { speedUnitOf } from '../lib/speed.js'
@@ -1929,6 +1929,7 @@ function HealthLinkRow({ android, nav }) {
 
 function HealthConnectCard({ S, toast, android, page = false }) {
   const getState = () => useStore.getState().S
+  const user = useStore(s => s.user)
   const [st, setSt] = useState(null)
   const [h, setH] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -1989,6 +1990,16 @@ function HealthConnectCard({ S, toast, android, page = false }) {
     setBusy(false)
   }
   const reading = h.readHr || h.readWeight || h.readDaily
+  // The weekly averages on the owner's own server, for the Week screen and the coach.
+  const toggleShare = async v => {
+    setBusy(true)
+    try {
+      const out = await setShareWeekly(v, getState)
+      setH(out)
+      if (out.shareError) toast(v ? 'Could not reach your server. It will try again after the next read.' : 'Could not reach your server, so the weekly averages are still there. Try again when online.')
+    } catch { toast(c.failed) }
+    setBusy(false)
+  }
 
   // Off can mean two things for what is already there, so it asks; closing the sheet keeps it on.
   const askOff = () => menuSheet({
@@ -2020,6 +2031,12 @@ function HealthConnectCard({ S, toast, android, page = false }) {
       {!ios && <Row icon="steps" iconTint="var(--green)" title={t('Steps, sleep and resting heart rate')}
         subtitle={t('Mi Fitness, Zepp, Google Fit and others save these on your phone. Shown in the calendar, on this phone only.')}>
         <Switch checked={!!h.readDaily} disabled={busy} onChange={toggleRead('daily')} />
+      </Row>}
+      {!ios && h.readDaily && user && <Row icon="chart" iconTint="var(--blue)" title="Keep weekly averages on my Fitrix server"
+        subtitle={h.shareWeekly && h.shareError
+          ? 'Not sent yet: your server could not be reached. It tries again after the next read.'
+          : 'Only the week\u2019s average steps, sleep, resting heart rate and active calories, for your Week screen and coach. Never the day-by-day numbers. Not shown to your partner or trainer. Off removes them from the server.'}>
+        <Switch aria-label="Keep weekly averages on my Fitrix server" checked={!!h.shareWeekly} disabled={busy} onChange={toggleShare} />
       </Row>}
       {reading && h.readError === 'permission' && <Row icon="warning" iconTint="var(--orange)"
         title={t('Permission withdrawn. Tap to allow again')} accessory="chevron"

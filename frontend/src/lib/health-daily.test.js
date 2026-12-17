@@ -168,3 +168,25 @@ describe('mergeDaily and monthSummary', () => {
     expect(monthSummary(daily, 2026, 8)).toEqual({ steps: null, sleep: null, rhr: null, rhrEst: false, days: 0 })
   })
 })
+
+describe('weeklyFromDaily', () => {
+  it('averages each number over the days that have it, Monday to Sunday', async () => {
+    const { weeklyFromDaily } = await import('./health-daily.js')
+    const w = weeklyFromDaily({
+      '2026-12-07': { steps: 8000, sleep: 420, rhr: 60, cal: 400 },   // Monday
+      '2026-12-08': { steps: 6000, sleep: 360 },
+      '2026-12-13': { steps: 10000, rhr: 62, rhrEst: true },           // Sunday, same week
+      '2026-12-14': { steps: 5000 },                                    // next Monday
+      'junk': { steps: 1 }, '2026-12-09': null, '2026-12-10': { steps: -5, sleep: 'x' },
+    })
+    expect(Object.keys(w).sort()).toEqual(['2026-12-07', '2026-12-14'])
+    expect(w['2026-12-07']).toEqual({ steps: 8000, sleep: 390, rhr: 61, cal: 400, rhrEst: true, days: { steps: 3, sleep: 2, rhr: 2, cal: 1 } })
+    expect(w['2026-12-14']).toEqual({ steps: 5000, days: { steps: 1 } })
+  })
+
+  it('nothing kept, nothing to send', async () => {
+    const { weeklyFromDaily } = await import('./health-daily.js')
+    expect(weeklyFromDaily({})).toEqual({})
+    expect(weeklyFromDaily(null)).toEqual({})
+  })
+})

@@ -12,7 +12,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const mocks = vi.hoisted(() => {
   const state = { S: null, MOBILE: true, android: true, status: { status: 'available', granted: false }, health: { on: false, written: {}, error: null } }
   state.snapshot = () => ({
-    S: state.S, user: null, update: vi.fn(),
+    S: state.S, user: state.user || null, update: vi.fn(),
     replaceState: vi.fn(), setUser: vi.fn(), pullState: vi.fn(), pushState: vi.fn(),
     signOut: vi.fn(), signOutAll: vi.fn(), resetDemo: vi.fn(), disconnectServer: vi.fn(),
   })
@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => {
     return { ok: true, health: state.health }
   })
   state.disableRead = vi.fn(async kind => { state.health = { ...state.health, [{ hr: 'readHr', weight: 'readWeight', daily: 'readDaily' }[kind]]: false }; return state.health })
+  state.setShareWeekly = vi.fn(async on => { state.health = { ...state.health, shareWeekly: on, shareError: state.shareFail || null }; if (state.shareFail && !on) state.health.shareWeekly = true; return state.health })
   state.menuSheet = vi.fn()
   state.toast = vi.fn()
   return state
@@ -60,6 +61,7 @@ vi.mock('../lib/health-sync.js', () => ({
   onHealthChange: () => () => {},
   enableRead: (...a) => mocks.enableRead(...a),
   disableRead: (...a) => mocks.disableRead(...a),
+  setShareWeekly: (...a) => mocks.setShareWeekly(...a),
 }))
 vi.mock('./MobileOnboarding.jsx', () => ({ ConnectSheet: () => null }))
 vi.mock('../sheets.jsx', () => ({
@@ -252,5 +254,51 @@ describe('Settings — daily numbers', () => {
     mocks.status = { status: 'available', granted: false, platform: 'ios' }
     await mount()
     expect(row(TITLE)).toBeFalsy()
+  })
+})
+
+// The weekly averages on the owner's server: only with the daily read on and someone signed in.
+describe('Settings — weekly averages on my server', () => {
+  const sw = text => row(text)?.querySelector('[role="switch"]')
+  const TITLE = 'Keep weekly averages on my Fitrix server'
+  const reset = () => { mocks.user = null; mocks.shareFail = null }
+
+  it('is not offered without the daily read, or when not signed in to a server', async () => {
+    reset()
+    mocks.user = { id: 'u1' }
+    mocks.health = { on: false, written: {}, error: null, readDaily: false }
+    await mount()
+    expect(row(TITLE)).toBeFalsy()
+    act(() => root.unmount()); host.remove()
+    host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
+    mocks.user = null
+    mocks.health = { on: false, written: {}, error: null, readDaily: true }
+    await mount()
+    expect(row(TITLE)).toBeFalsy()
+  })
+
+  it('off by default; on sends, says what goes and who does not see it', async () => {
+    reset()
+    mocks.user = { id: 'u1' }
+    mocks.health = { on: false, written: {}, error: null, readDaily: true }
+    await mount()
+    expect(sw(TITLE).getAttribute('aria-checked')).toBe('false')
+    expect(row(TITLE).textContent).toContain('Never the day-by-day numbers')
+    expect(row(TITLE).textContent).toContain('Not shown to your partner or trainer')
+    await act(async () => { sw(TITLE).click() })
+    expect(mocks.setShareWeekly).toHaveBeenCalledWith(true, expect.any(Function))
+    expect(sw(TITLE).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('a server it cannot reach is said, not hidden', async () => {
+    reset()
+    mocks.user = { id: 'u1' }
+    mocks.shareFail = 'offline'
+    mocks.health = { on: false, written: {}, error: null, readDaily: true, shareWeekly: true }
+    await mount()
+    await act(async () => { sw(TITLE).click() })
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('still there'))
+    expect(sw(TITLE).getAttribute('aria-checked')).toBe('true')
+    mocks.shareFail = null
   })
 })

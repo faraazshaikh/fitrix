@@ -23,7 +23,8 @@
 //
 // The web build never gets here (MOBILE is a build-time flag).
 import { mergeHeartRate, mergeWeighIns, lacksHeartRate } from './health-read.js'
-import { dailyFromHub, firstFullDay, readSince, mergeDaily } from './health-daily.js'
+import { dailyFromHub, firstFullDay, readSince, mergeDaily, weeklyFromDaily } from './health-daily.js'
+import { api } from './api.js'
 import { isoOf } from './format.js'
 import { MOBILE, nativePlatform, readJsonFile, writeJsonFile } from './mobile.js'
 import { healthRecords, planSync, writtenIds, goneIds } from './health-connect.js'
@@ -33,7 +34,7 @@ import { EXIDX } from './exercises.js'
 import { speedUnitOf } from './speed.js'
 
 export const HEALTH_FILE = 'opengym-health.json'
-const OFF = { on: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readDaily: false, daily: {} }
+const OFF = { on: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readDaily: false, daily: {}, shareWeekly: false, shareError: null }
 
 // Wrapped in an object, as in rest-alert.js: a Capacitor plugin proxy answers `then`, so a
 // promise resolved with the bare proxy never settles.
@@ -294,13 +295,55 @@ export async function disableRead(kind) {
   if (readRunning) await readRunning.catch(() => {})
   const h = await loadHealth()
   const out = kind === 'hr' ? { ...h, readHr: false, hrTried: {} }
-    : kind === 'daily' ? { ...h, readDaily: false, daily: {} }
+    : kind === 'daily' ? { ...h, readDaily: false, daily: {}, shareWeekly: false, shareError: null }
     : { ...h, readWeight: false }
   if (!out.readHr && !out.readWeight && !out.readDaily) out.readError = null
-  if (kind === 'daily') lastDailyRead = 0
+  if (kind === 'daily') {
+    lastDailyRead = 0
+    // The weekly averages kept on the server go with the daily numbers they came from.
+    if (h.shareWeekly) await api('/api/diary/health/clear', { method: 'POST', body: '{}' }).catch(() => {})
+  }
   await saveHealth(out)
   told(out)
   return out
+}
+
+// The weekly averages of the kept days to the owner's own server (POST /api/diary/health): only
+// while "Keep weekly averages on my Fitrix server" is on. Every kept week is sent (90 days is 14
+// weeks at most, under the server's 60), so a week still filling in is replaced as it grows.
+// Answers null, or why it did not land ('not-paired', 'offline', ...) for the Settings row.
+async function sendWeekly(daily) {
+  const weeks = weeklyFromDaily(daily)
+  if (!Object.keys(weeks).length) return null
+  try { await api('/api/diary/health', { method: 'POST', body: JSON.stringify({ weeks }) }); return null }
+  catch (e) { return e?.code || 'failed' }
+}
+
+/**
+ * The "Keep weekly averages on my Fitrix server" switch. On: reads and sends the weeks the phone
+ * keeps. Off: removes every week the server keeps. Resolves with the health file, `shareError`
+ * saying why a send or removal did not land. (Older history from Health Connect needs a read in
+ * date windows on the native side, so a big first read cannot drop the newest days: not yet.)
+ */
+export async function setShareWeekly(on, getState, { apply = null } = {}) {
+  if (readRunning) await readRunning.catch(() => {})
+  const h = await loadHealth()
+  if (!on) {
+    let err = null
+    try { await api('/api/diary/health/clear', { method: 'POST', body: '{}' }) } catch (e) { err = e?.code || 'failed' }
+    // Still on when the server could not be told: switching it off must not pretend the copy is gone.
+    const out = { ...h, shareWeekly: !!err, shareError: err }
+    await saveHealth(out); told(out)
+    return out
+  }
+  if (!h.readDaily) return h
+  const out = { ...h, shareWeekly: true, shareError: null }
+  await saveHealth(out); told(out)
+  // Sent now from what is kept, then again after every read.
+  out.shareError = await sendWeekly(out.daily)
+  await saveHealth(out); told(out)
+  if (getState) await readHealth(getState, { force: true, apply }).catch(() => {})
+  return cached
 }
 
 /**
@@ -394,6 +437,7 @@ async function readOnce(getState, force, now, applyFn) {
       lastDailyRead = now
       h.daily = mergeDaily(h.daily, dailyFromHub(res, { fromDay }), { now })
     } catch (e) { fail(e) }
+    if (h.shareWeekly) h.shareError = await sendWeekly(h.daily)
   }
 
   h.readError = error

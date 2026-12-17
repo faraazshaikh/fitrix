@@ -16,6 +16,7 @@
 //     day's heart rate readings: the lowest 5 percent, with at least HR_EST_MIN readings behind it,
 //     and the day is marked `rhrEst` so the screen can say it is an estimate.
 import { isoOf } from './format.js'
+import { mondayOf } from '../../../api/week-core.js'
 
 // Health Connect's SleepSessionRecord stage types that are sleep: sleeping, light, deep, REM.
 const ASLEEP = new Set([2, 4, 5, 6])
@@ -152,4 +153,35 @@ export function monthSummary(daily, y, mo) {
   // An estimate when any day's resting heart rate was worked out from the readings, not saved by an app.
   const rhrEst = rows.some(r => r?.rhrEst && Number.isFinite(r.rhr))
   return { steps: avg('steps'), sleep: avg('sleep'), rhr: avg('rhr'), rhrEst, days: rows.length }
+}
+
+/**
+ * Weekly averages of the kept days, keyed by each week's Monday (weeks run Monday to Sunday, as on
+ * the Week screen and in api/week-core.js): { [monday]: { steps?, sleep?, rhr?, rhrEst?, cal?, days } }.
+ * Each average is over the days that have that number, and `days` says how many (1 to 7), so a
+ * week with two days of sleep is never read as a full week. `rhrEst` when any of its resting
+ * heart rates was estimated. What the "Keep weekly averages on my Fitrix server" switch sends.
+ */
+export function weeklyFromDaily(daily) {
+  const weeks = {}
+  for (const [d, v] of Object.entries(daily || {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !v || typeof v !== 'object') continue
+    const m = mondayOf(d)
+    const w = weeks[m] = weeks[m] || { sums: {}, days: {}, est: false }
+    for (const k of ['steps', 'sleep', 'rhr', 'cal']) {
+      const x = Number(v[k])
+      if (Number.isFinite(x) && x > 0) { w.sums[k] = (w.sums[k] || 0) + x; w.days[k] = (w.days[k] || 0) + 1 }
+    }
+    if (v.rhrEst && Number(v.rhr) > 0) w.est = true
+  }
+  const out = {}
+  for (const [m, w] of Object.entries(weeks)) {
+    const keys = Object.keys(w.days)
+    if (!keys.length) continue
+    const row = { days: { ...w.days } }
+    for (const k of keys) row[k] = Math.round(w.sums[k] / w.days[k])
+    if (w.est && row.rhr != null) row.rhrEst = true
+    out[m] = row
+  }
+  return out
 }

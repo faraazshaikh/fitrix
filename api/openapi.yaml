@@ -4004,6 +4004,48 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /api/diary/health:
+    post:
+      tags: [data]
+      operationId: diaryHealth
+      summary: Save my weekly health averages
+      description: "Weekly averages from the phone's Health Connect read, keyed by each week's Monday: steps, sleep (minutes), resting heart rate (`rhrEst` when estimated) and active kcal, with how many days each average covers (1 to 7). Up to 60 weeks a call; a week sent again replaces the kept one. Private to me: not in the partner or trainer views."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [weeks]
+              properties:
+                weeks: { type: object }
+      responses:
+        '200':
+          description: Saved; `saved` says how many weeks.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/health/clear:
+    post:
+      tags: [data]
+      operationId: diaryHealthClear
+      summary: Remove my weekly health averages
+      description: "Removes every kept week: the switch was turned off."
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /api/household:
     get:
       tags: [data]

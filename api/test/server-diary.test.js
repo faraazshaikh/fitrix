@@ -218,3 +218,40 @@ test('meal plan statuses: ate, swapped, skipped, and the old eaten flag still wo
   assert.equal(r.status, 400);
   assert.equal(r.body.code, 'no-plan');
 });
+
+test('weekly health averages: own only, checked, never in the partner view, cleared on request', async t => {
+  const h = await start(t);
+  const mon = (() => { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); })();
+  const week = { steps: 8123.4, sleep: 412, rhr: 61, rhrEst: true, cal: 420, days: { steps: 7, sleep: 6, rhr: 5, cal: 7 } };
+  assert.equal((await h.call('POST', '/api/diary/health', { weeks: { [mon]: week } })).status, 401, 'signed out');
+  const ok = await h.call('POST', '/api/diary/health', { weeks: { [mon]: week } }, as(A));
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.saved, 1);
+  let w = (await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body;
+  assert.equal(w.health.steps, 8123);
+  assert.equal(w.health.rhrEst, true);
+  assert.deepEqual(w.health.days, { steps: 7, sleep: 6, rhr: 5, cal: 7 });
+  // Someone else's week holds none of it.
+  assert.equal((await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(B))).body.health, null);
+  // Bad input is refused or dropped, never stored as nonsense.
+  const tue = (() => { const d = new Date(mon + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); })();
+  assert.equal((await h.call('POST', '/api/diary/health', { weeks: { [tue]: week } }, as(A))).body.code, 'week', 'not a Monday');
+  assert.equal((await h.call('POST', '/api/diary/health', { weeks: [] }, as(A))).status, 400);
+  assert.equal((await h.call('POST', '/api/diary/health', { weeks: {} }, as(A))).status, 400);
+  const silly = await h.call('POST', '/api/diary/health', { weeks: { [mon]: { steps: 999999, sleep: -5, rhr: 10, cal: 'x', days: { steps: 7, sleep: 7, rhr: 7, cal: 7 } } } }, as(A));
+  assert.equal(silly.body.saved, 0, 'nothing in range, nothing saved');
+  w = (await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body;
+  assert.equal(w.health.steps, 8123, 'the good week was not wiped by a bad one');
+  const tooMany = {};
+  for (let i = 0; i < 61; i++) { const d = new Date(mon + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 7 * i); tooMany[d.toISOString().slice(0, 10)] = week; }
+  assert.equal((await h.call('POST', '/api/diary/health', { weeks: tooMany }, as(A))).status, 400);
+  // A partner sees the week summary, never the health averages.
+  const code = (await h.call('POST', '/api/partner/code', {}, as(A))).body.code;
+  await h.call('POST', '/api/partner/join', { code }, as(B));
+  const p = (await h.call('GET', '/api/partner', undefined, as(B))).body.partner;
+  assert.equal(p.thisWeek.health, undefined);
+  assert.ok(!JSON.stringify(p).includes('8123'), 'no health number anywhere in the partner answer');
+  // Switching it off removes every kept week.
+  assert.equal((await h.call('POST', '/api/diary/health/clear', {}, as(A))).status, 200);
+  assert.equal((await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body.health, null);
+});

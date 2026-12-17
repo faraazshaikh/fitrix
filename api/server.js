@@ -39,7 +39,7 @@ import { effectiveRoutineId } from './queue.js';
 import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned } from './assigned-plan.js';
 import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
 import { loadFoods, importIndb, searchFoods, UNITS, UNIT_LABEL } from './foods.js';
-import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, setHabits, markHabit, saveCheckin, dayView } from './diary.js';
+import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks } from './diary.js';
 import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
 import { partnerOf, sharesWeight, makeCode, useCode, unlink, setShare, dropPartner, partnerCard } from './partner.js';
 import { mondayOf, weekSummary, addDays } from './week-core.js';
@@ -3316,7 +3316,8 @@ const routes = {
     const monday = mondayOf(m);
     const doc = loadDiary(DATA, user.id);
     const S = readStateCached(user.id);
-    json(res, 200, { ...weekSummary({ S, doc, monday }), checkin: (doc.checkins || {})[monday] || null, habitList: doc.habits || [], ...diaryTargets(user.id, doc) });
+    // health: the owner's own weekly Health Connect averages. Only here, never in the partner card.
+    json(res, 200, { ...weekSummary({ S, doc, monday }), checkin: (doc.checkins || {})[monday] || null, health: (doc.health || {})[monday] || null, habitList: doc.habits || [], ...diaryTargets(user.id, doc) });
   },
 
   'POST /api/diary/checkin': async (req, res) => {
@@ -3324,6 +3325,21 @@ const routes = {
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
     diaryWrite(req, res, user, doc => saveCheckin(doc, text(body.monday), body));
+  },
+
+  // Weekly averages from the phone's Health Connect read (steps, sleep, resting heart rate, active
+  // kcal), sent only while the owner's "Keep weekly averages on my Fitrix server" switch is on.
+  'POST /api/diary/health': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    diaryWrite(req, res, user, doc => saveHealthWeeks(doc, body && body.weeks));
+  },
+
+  'POST /api/diary/health/clear': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    diaryWrite(req, res, user, doc => clearHealthWeeks(doc));
   },
 
   'GET /api/household': async (req, res) => {

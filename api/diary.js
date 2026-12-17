@@ -24,7 +24,7 @@ const text = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().
 const newId = () => crypto.randomBytes(6).toString('base64url');
 const n1 = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 10) / 10);
 
-export const emptyDiary = () => ({ v: 1, targets: null, habits: [], days: {}, checkins: {}, recent: [] });
+export const emptyDiary = () => ({ v: 1, targets: null, habits: [], days: {}, checkins: {}, recent: [], health: {} });
 
 const fileOf = (dataDir, uid) => path.join(dataDir, 'diary', String(uid).replace(/[^a-zA-Z0-9_-]/g, '') + '.json');
 
@@ -75,6 +75,7 @@ export function prune(doc, now = Date.now()) {
   const from = isoOf(now - KEEP_DAYS * 86400000);
   for (const d of Object.keys(doc.days || {})) if (d < from) delete doc.days[d];
   for (const w of Object.keys(doc.checkins || {})) if (w < from) delete doc.checkins[w];
+  for (const w of Object.keys(doc.health || {})) if (w < from) delete doc.health[w];
   return doc;
 }
 
@@ -205,6 +206,53 @@ export function saveCheckin(doc, monday, raw, now = Date.now()) {
   doc.checkins = doc.checkins || {};
   doc.checkins[monday] = c;
   return { ok: true, checkin: c };
+}
+
+// Weekly averages of what the phone reads from Health Connect (Mi Fitness and others), sent by the
+// owner's own phone when they switch on "Keep weekly averages on my Fitrix server". Only averages,
+// never the day-by-day or minute-by-minute readings. Private: the partner and trainer views do not
+// get them (they read week-core.js weekSummary, which does not include them).
+export const HEALTH_WEEKS_MAX = 60;
+const HEALTH_RANGE = {
+  steps: [0, 200000],   // average steps a day
+  sleep: [0, 1200],     // average minutes asleep a night
+  rhr: [25, 250],       // average resting heart rate, bpm
+  cal: [0, 20000],      // average active kcal a day
+};
+function healthWeek(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = { days: {} };
+  for (const [k, [lo, hi]] of Object.entries(HEALTH_RANGE)) {
+    const v = Number(raw[k]);
+    const n = Math.round(Number(raw.days && raw.days[k]));
+    if (Number.isFinite(v) && v >= lo && v <= hi && n >= 1 && n <= 7) { out[k] = Math.round(v); out.days[k] = n; }
+  }
+  if (raw.rhrEst === true && out.rhr != null) out.rhrEst = true;
+  return Object.keys(out.days).length ? out : null;
+}
+
+/** Saves weekly health averages keyed by each week's Monday; a week sent again replaces the kept one. */
+export function saveHealthWeeks(doc, weeks, now = Date.now()) {
+  if (!weeks || typeof weeks !== 'object' || Array.isArray(weeks)) return { error: 'weeks must be an object', code: 'weeks' };
+  const keys = Object.keys(weeks);
+  if (!keys.length) return { error: 'nothing to save', code: 'empty' };
+  if (keys.length > HEALTH_WEEKS_MAX) return { error: 'too many weeks', code: 'weeks' };
+  const from = isoOf(now - KEEP_DAYS * 86400000);
+  const clean = {};
+  for (const m of keys) {
+    if (!okDay(m, now + 7 * 86400000) || new Date(m + 'T00:00:00Z').getUTCDay() !== 1 || m < from) return { error: 'each week must start on a Monday', code: 'week' };
+    const w = healthWeek(weeks[m]);
+    if (w) clean[m] = { ...w, t: now };
+  }
+  doc.health = doc.health || {};
+  Object.assign(doc.health, clean);
+  return { ok: true, saved: Object.keys(clean).length };
+}
+
+/** Removes every kept health week: the switch turned off. */
+export function clearHealthWeeks(doc) {
+  doc.health = {};
+  return { ok: true };
 }
 
 /** One day as the Food screen shows it. */
