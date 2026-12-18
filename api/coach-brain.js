@@ -83,7 +83,7 @@ export function brainFacts({ S = {}, doc = {}, targets = null, targetsFrom = 'ow
   const tNow = trend[yday] ?? null, t14 = trend[addDays(yday, -14)] ?? null, t28 = trend[addDays(yday, -28)] ?? null;
   const ratePerWeek = tNow != null && t14 != null ? (tNow - t14) / 2 : null;
   const weight = {
-    trend: round(tNow), weighIns14,
+    trend: round(tNow), weighIns14, lastOn: Object.keys(w).filter(d => d <= today).sort().pop() || null,
     ratePerWeek: round(ratePerWeek, 2),
     ratePct: tNow && ratePerWeek != null ? round((ratePerWeek / tNow) * 100, 2) : null,
     change28: tNow != null && t28 != null ? round(tNow - t28) : null,

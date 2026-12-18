@@ -41,6 +41,7 @@ import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, tick
 import { loadFoods, importIndb, searchFoods, UNITS, UNIT_LABEL } from './foods.js';
 import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
 import { brainFacts } from './coach-brain.js';
+import { checkinRoutes } from './coach-checkin-routes.js';
 import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
 import { partnerOf, sharesWeight, makeCode, useCode, unlink, setShare, dropPartner, partnerCard } from './partner.js';
 import { mondayOf, weekSummary, addDays } from './week-core.js';
@@ -3716,6 +3717,11 @@ const routes = {
   // them: they are closures over db and SECRET, and passing them in keeps that module free of
   // a cycle. Every one of them is inert while the feature is unconfigured.
   ...coachRoutes({ json, readBody, readSession, requireAdmin }),
+  // "Talk to Coach", the weekly check-in (api/coach-checkin-routes.js).
+  ...checkinRoutes({
+    json, readBody, readSession, readState: readStateCached, diaryTargets,
+    loadDiary: uid => loadDiary(DATA, uid), saveDiary: (uid, doc) => saveDiary(DATA, uid, pruneDiary(doc)),
+  }),
 
   /* ---------- integrations ---------- */
   // integrations/routes.js, handed the same helpers. With INTEGRATIONS unset they answer an empty

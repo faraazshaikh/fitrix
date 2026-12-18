@@ -4079,6 +4079,165 @@ paths:
               schema: { type: object }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /api/coach/checkin/start:
+    post:
+      tags: [coach]
+      operationId: coachCheckinStart
+      summary: Start the weekly check-in with Coach
+      description: "Starts a check-in, or returns today's open one. The first line is written by code from the week's facts. Needs Coach switched on, consent, and a provider reached over the web."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                today: { type: string, description: "The phone's own day, YYYY-MM-DD; within a day of the server's." }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: No consent or no provider account. }
+        '503': { description: Coach is off, or its provider runs a local program. }
+
+  /api/coach/checkin/turn:
+    post:
+      tags: [coach]
+      operationId: coachCheckinTurn
+      summary: Say something to Coach
+      description: "One turn of the check-in. A crisis in the message is answered with helplines and no model call. The answer is checked: numbers must come from the week's facts or the person's words, a calorie move must be one the week allows, and the verdict comes only when every topic is answered or skipped."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string }
+                text: { type: string }
+                today: { type: string, description: "The phone's own day, YYYY-MM-DD; within a day of the server's." }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400': { description: Bad input. }
+        '404': { description: No such check-in. }
+        '409': { description: Finished, or Coach is still answering. }
+        '429': { description: The daily limit. }
+        '403': { description: No consent or no provider account. }
+        '503': { description: Coach is off. }
+
+  /api/coach/checkin/apply:
+    post:
+      tags: [coach]
+      operationId: coachCheckinApply
+      summary: Apply the check-in's calorie or protein change
+      description: "Changes my own targets after a tap, worked out again now: refused for a trainer's targets, within a week of the last calorie change, after a medical or eating flag, or if the week no longer allows it."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string }
+                kind: { type: string, enum: [kcal, protein] }
+                today: { type: string, description: "The phone's own day, YYYY-MM-DD; within a day of the server's." }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400': { description: Bad input. }
+        '404': { description: No such check-in. }
+        '409': { description: Not allowed now. }
+
+  /api/coach/checkin/quick:
+    post:
+      tags: [coach]
+      operationId: coachCheckinQuick
+      summary: The 60-second check-in, no AI
+      description: "A rating and a note; the verdict is written by code from the week's facts."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 10 }
+                note: { type: string }
+                today: { type: string, description: "The phone's own day, YYYY-MM-DD; within a day of the server's." }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/coach/checkins:
+    get:
+      tags: [coach]
+      operationId: coachCheckins
+      summary: My check-ins
+      description: "Newest first, kept for 12 weeks (up to 15), with the memory and no-cut settings."
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/coach/checkin/delete:
+    post:
+      tags: [coach]
+      operationId: coachCheckinDelete
+      summary: Delete one check-in
+      description: "Removes it for good."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: No such check-in. }
+
+  /api/coach/checkin/settings:
+    post:
+      tags: [coach]
+      operationId: coachCheckinSettings
+      summary: Check-in settings
+      description: "memoryOff stops Coach being told about the last check-in; noCut false allows calorie cuts again after an eating flag."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                memoryOff: { type: boolean }
+                noCut: { type: boolean }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /api/diary/health/clear:
     post:
       tags: [data]
