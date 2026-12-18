@@ -2032,6 +2032,11 @@ function HealthConnectCard({ S, toast, android, page = false }) {
         subtitle={t('Mi Fitness, Zepp, Google Fit and others save these on your phone. Shown in the calendar, on this phone only.')}>
         <Switch checked={!!h.readDaily} disabled={busy} onChange={toggleRead('daily')} />
       </Row>}
+      {!ios && h.readDaily && Number(st.daily) >= 2 && st.read && ['distance', 'workouts', 'oxygen', ...(st.history ? ['history'] : [])].some(k => st.read[k] === false) && <Row icon="plus" iconTint="var(--green)"
+        title="Read more from Health Connect" subtitle="Distance, workouts from other apps, blood oxygen and up to 90 days back. Each is optional."
+        accessory="chevron" onClick={async () => { setBusy(true); try { const r = await enableRead('daily', getState); if (r.health) setH(r.health); setSt(await healthStatus()) } catch { toast(c.failed) } setBusy(false) }} />}
+      {!ios && h.readDaily && h.dailyCut && <Row icon="info" iconTint="var(--orange)" title="Some days may be incomplete"
+        subtitle="Health Connect held more than one read takes for a week, so a few numbers may be low. The rest are right." />}
       {!ios && h.readDaily && user && <Row icon="chart" iconTint="var(--blue)" title="Keep weekly averages on my Fitrix server"
         subtitle={h.shareWeekly && h.shareError
           ? 'Not sent yet: your server could not be reached. It tries again after the next read.'

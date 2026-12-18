@@ -218,6 +218,9 @@ const HEALTH_RANGE = {
   sleep: [0, 1200],     // average minutes asleep a night
   rhr: [25, 250],       // average resting heart rate, bpm
   cal: [0, 20000],      // average active kcal a day
+  dist: [0, 200000],    // average metres a day
+  spo2: [70, 100],      // average blood oxygen, percent
+  ex: [0, 10080],       // the week's total minutes of workouts other apps recorded
 };
 function healthWeek(raw) {
   if (!raw || typeof raw !== 'object') return null;
@@ -228,6 +231,9 @@ function healthWeek(raw) {
     if (Number.isFinite(v) && v >= lo && v <= hi && n >= 1 && n <= 7) { out[k] = Math.round(v); out.days[k] = n; }
   }
   if (raw.rhrEst === true && out.rhr != null) out.rhrEst = true;
+  // How many of those workouts: rides on the same days as the minutes.
+  const n = Math.round(Number(raw.exN));
+  if (out.ex != null && Number.isFinite(n) && n >= 1 && n <= 50) out.exN = n;
   return Object.keys(out.days).length ? out : null;
 }
 

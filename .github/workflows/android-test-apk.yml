@@ -19,6 +19,12 @@ name: Android test APK
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "release = replace the live v<version> app every phone updates to (main only); branch-test = only a test download for this branch, nothing else touched"
+        type: choice
+        options: [branch-test, release]
+        default: branch-test
 
 permissions:
   contents: write   # to publish the APK as a release, a link a phone can download directly
@@ -73,7 +79,26 @@ jobs:
           path: out/Fitrix-test.apk
           retention-days: 14
           if-no-files-found: error
+      # A branch build must never replace what phones update to: it gets its own prerelease tag,
+      # which the in-app updater ignores (it reads the latest normal release only), and "release"
+      # is refused anywhere but main.
+      - name: Publish a branch test build only
+        if: inputs.publish != 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="test-$(echo "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9.-' '-' | sed 's/-*$//')"
+          gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true
+          gh release create "$TAG" out/Fitrix-test.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --latest=false --title "Branch test: $GITHUB_REF_NAME" \
+            --notes "Test build of ${GITHUB_SHA::7} from branch $GITHUB_REF_NAME. Not a release: the app's updater does not offer it."
+      - name: Refuse a release from a branch
+        if: inputs.publish == 'release' && github.ref_name != 'main'
+        run: |
+          echo "A release is built from main only." >&2
+          exit 1
       - name: Publish as a prerelease
+        if: inputs.publish == 'release' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

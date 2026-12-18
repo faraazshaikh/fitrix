@@ -20,6 +20,9 @@ export function healthLines(h) {
   if (h?.sleep != null) out.push(['Sleep a night', `${Math.floor(h.sleep / 60)}h ${String(h.sleep % 60).padStart(2, '0')}m`, d.sleep])
   if (h?.rhr != null) out.push(['Resting heart rate', `${h.rhrEst ? '~' : ''}${h.rhr} bpm`, d.rhr])
   if (h?.cal != null) out.push(['Active calories a day', `${h.cal} kcal`, d.cal])
+  if (h?.dist != null) out.push(['Distance a day', `${(h.dist / 1000).toFixed(1)} km`, d.dist])
+  if (h?.ex != null) out.push(['Workouts in other apps', `${h.exN ? h.exN + ' \u00b7 ' : ''}${h.ex} min`, d.ex])
+  if (h?.spo2 != null) out.push(['Blood oxygen', `${h.spo2}%`, d.spo2])
   return out
 }
 

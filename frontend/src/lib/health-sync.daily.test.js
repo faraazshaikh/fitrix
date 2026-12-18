@@ -23,11 +23,12 @@ vi.mock('@capacitor/app', () => ({ App: { addListener: () => ({ remove() {} }) }
 vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => h.platform },
   registerPlugin: () => ({
-    status: async () => ({ status: 'available', granted: false, read: { ...h.read } }),
-    requestPermissions: async arg => { h.calls.push(['request', arg]); return { granted: false, read: { ...h.read } } },
+    status: async () => ({ status: 'available', granted: false, read: { ...h.read }, ...(h.v2 ? { daily: 2, history: true } : {}) }),
+    requestPermissions: async arg => { h.calls.push(['request', arg]); return { granted: false, read: { ...h.read, ...(h.v2 ? { history: h.grantHistory !== false } : {}) } } },
     readDaily: async arg => {
       h.calls.push(['readDaily', arg])
       if (h.fail) throw Object.assign(new Error('no'), { code: h.fail })
+      if (h.v2) return { origins: ['com.xiaomi.wearable'], ...h.raw, truncated: h.cut || [] }
       return { origins: ['com.xiaomi.wearable'], ...h.raw }
     },
     write: async () => {}, remove: async () => {}, openSettings: async () => {}, setEnabled: async () => {},
@@ -46,7 +47,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(NOW)
   vi.resetModules()
-  h.files.clear(); h.calls = []; h.platform = 'android'; h.read = { steps: true, sleep: true, restingHeartRate: true, heartRate: true, calories: true }; h.fail = null
+  h.files.clear(); h.calls = []; h.platform = 'android'; h.read = { steps: true, sleep: true, restingHeartRate: true, heartRate: true, calories: true }; h.fail = null; h.v2 = false; h.cut = null; h.grantHistory = true
   h.raw = {
     steps: [[at('2026-10-15', 8), at('2026-10-15', 9), 4200, 0], [at('2026-10-14', 8), at('2026-10-14', 20), 9100, 0]],
     sleep: [{ s: at('2026-10-14', 23), e: at('2026-10-15', 7), o: 0, st: [] }],
@@ -124,5 +125,43 @@ describe('daily numbers', () => {
     expect(file().daily).toEqual({})
     await hs.readHealth(getState, { force: true, now: NOW + 3 * 60e3 })
     expect(reads()).toHaveLength(1)
+  })
+})
+
+describe('daily numbers on a v1.9.0 app (reading in windows)', () => {
+  it('asks for the new numbers and the history too, then reads 90 days back in week windows', async () => {
+    h.v2 = true
+    await hs.enableRead('daily', getState)
+    const ask = h.calls.find(c => c[0] === 'request')[1].read
+    expect(ask).toEqual(expect.arrayContaining(['steps', 'distance', 'workouts', 'oxygen', 'history']))
+    const r = reads()
+    expect(r.length).toBeGreaterThanOrEqual(13)
+    expect(r[r.length - 1][1].until).toBeUndefined()
+    expect(r.slice(0, -1).every(c => c[1].until > c[1].since)).toBe(true)
+    const first = Math.min(...r.map(c => c[1].since))
+    expect(NOW - first).toBeGreaterThan(89 * 86400e3)
+    // The same records came back in every window, and each day is still counted once.
+    expect(file().daily['2026-10-14'].steps).toBe(9100)
+  })
+
+  it('without the history permission, 30 days as before', async () => {
+    h.v2 = true; h.grantHistory = false
+    await hs.enableRead('daily', getState)
+    const first = Math.min(...reads().map(c => c[1].since))
+    expect(NOW - first).toBeLessThan(32 * 86400e3)
+  })
+
+  it('a window that met a limit is said, not hidden', async () => {
+    h.v2 = true; h.cut = ['hr']
+    await hs.enableRead('daily', getState)
+    expect(file().dailyCut).toEqual(['hr'])
+  })
+
+  it('an older app (no daily version) is asked only for what it knows, in one read', async () => {
+    await hs.enableRead('daily', getState)
+    const ask = h.calls.find(c => c[0] === 'request')[1].read
+    expect(ask).toEqual(['steps', 'sleep', 'restingHeartRate', 'heartRate', 'calories'])
+    expect(reads().length).toBe(1)
+    expect(reads()[0][1].until).toBeUndefined()
   })
 })

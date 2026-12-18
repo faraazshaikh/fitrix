@@ -251,6 +251,17 @@ test('weekly health averages: own only, checked, never in the partner view, clea
   const p = (await h.call('GET', '/api/partner', undefined, as(B))).body.partner;
   assert.equal(p.thisWeek.health, undefined);
   assert.ok(!JSON.stringify(p).includes('8123'), 'no health number anywhere in the partner answer');
+  // v1.9.0 fields: distance, blood oxygen, and the week's workouts in other apps (total and count).
+  await h.call('POST', '/api/diary/health', { weeks: { [mon]: { ...week, dist: 5123, spo2: 97, ex: 75, exN: 3, days: { ...week.days, dist: 6, spo2: 4, ex: 2 } } } }, as(A))
+  w = (await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body
+  assert.equal(w.health.dist, 5123)
+  assert.equal(w.health.spo2, 97)
+  assert.equal(w.health.ex, 75)
+  assert.equal(w.health.exN, 3)
+  await h.call('POST', '/api/diary/health', { weeks: { [mon]: { ...week, spo2: 40, exN: 3, days: { ...week.days, spo2: 4 } } } }, as(A))
+  w = (await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body
+  assert.equal(w.health.spo2, undefined, 'blood oxygen out of range is dropped')
+  assert.equal(w.health.exN, undefined, 'a count without its minutes is dropped')
   // Switching it off removes every kept week.
   assert.equal((await h.call('POST', '/api/diary/health/clear', {}, as(A))).status, 200);
   assert.equal((await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body.health, null);

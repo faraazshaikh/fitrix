@@ -9,6 +9,8 @@ import androidx.health.connect.client.HealthConnectClient;
 import androidx.health.connect.client.HealthConnectFeatures;
 import androidx.health.connect.client.PermissionController;
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord;
+import androidx.health.connect.client.records.DistanceRecord;
+import androidx.health.connect.client.records.OxygenSaturationRecord;
 import androidx.health.connect.client.records.ExerciseSessionRecord;
 import androidx.health.connect.client.records.HeartRateRecord;
 import androidx.health.connect.client.records.Record;
@@ -93,6 +95,13 @@ public class HealthConnectPlugin extends Plugin {
     private static final String READ_RESTING_HR = "android.permission.health.READ_RESTING_HEART_RATE";
     private static final String READ_ACTIVE_CAL = "android.permission.health.READ_ACTIVE_CALORIES_BURNED";
     private static final String READ_HISTORY = "android.permission.health.READ_HEALTH_DATA_HISTORY";
+    private static final String READ_DISTANCE = "android.permission.health.READ_DISTANCE";
+    private static final String READ_EXERCISE = "android.permission.health.READ_EXERCISE";
+    private static final String READ_OXYGEN = "android.permission.health.READ_OXYGEN_SATURATION";
+    // What readDaily can do, told to JS by status() so a newer web bundle on an older app keeps to
+    // what that app has: 2 = an `until` for reading in windows, a `truncated` list, and the
+    // distance, workouts and oxygen arrays (v1.9.0). No key at all = the v1.8.0 read.
+    private static final int DAILY_VERSION = 2;
     // Records per page when reading, and pages at most: a few hours of heart rate fit easily.
     private static final int PAGE = 1000;
     private static final int MAX_PAGES = 50;
@@ -162,6 +171,7 @@ public class HealthConnectPlugin extends Plugin {
                 r.put("granted", got.containsAll(permissions()));
                 r.put("read", readState(got));
                 r.put("history", historyAvailable());
+                r.put("daily", DAILY_VERSION);
                 call.resolve(r);
             } catch (Exception e) {
                 call.reject(e.getMessage(), "failed");
@@ -341,27 +351,38 @@ public class HealthConnectPlugin extends Plugin {
             call.reject("since is needed", "failed");
             return;
         }
+        // Optional end of the window (v1.9.0): JS reads a long history in short windows, so no
+        // one call meets the page or sample limit and loses the newest days.
+        Long until = millis(call, "until");
+        if (until != null && until <= since) {
+            call.reject("until must be after since", "failed");
+            return;
+        }
         worker.execute(() -> {
             try {
                 Set<String> got = granted();
-                TimeRangeFilter range = TimeRangeFilter.after(Instant.ofEpochMilli(since));
+                TimeRangeFilter range = until == null
+                        ? TimeRangeFilter.after(Instant.ofEpochMilli(since))
+                        : TimeRangeFilter.between(Instant.ofEpochMilli(since), Instant.ofEpochMilli(until));
                 List<String> origins = new ArrayList<>();
+                List<String> cut = new ArrayList<>();
                 JSArray steps = new JSArray(), sleep = new JSArray(), rhr = new JSArray(), hr = new JSArray(), cal = new JSArray();
+                JSArray dist = new JSArray(), ex = new JSArray(), spo2 = new JSArray();
                 if (got.contains(READ_STEPS)) {
-                    for (StepsRecord r : read(StepsRecord.class, range)) {
+                    for (StepsRecord r : read(StepsRecord.class, range, cut, "steps")) {
                         steps.put(new JSArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli())
                                 .put(r.getCount()).put(HealthRead.originIndex(origins, r.getMetadata().getDataOrigin().getPackageName())));
                     }
                 }
                 // Active calories burned, as [start, end, kcal, origin] (lib/health-daily.js sums a day).
                 if (got.contains(READ_ACTIVE_CAL)) {
-                    for (ActiveCaloriesBurnedRecord r : read(ActiveCaloriesBurnedRecord.class, range)) {
+                    for (ActiveCaloriesBurnedRecord r : read(ActiveCaloriesBurnedRecord.class, range, cut, "cal")) {
                         cal.put(new JSArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli())
                                 .put(r.getEnergy().getKilocalories()).put(HealthRead.originIndex(origins, r.getMetadata().getDataOrigin().getPackageName())));
                     }
                 }
                 if (got.contains(READ_SLEEP)) {
-                    for (SleepSessionRecord r : read(SleepSessionRecord.class, range)) {
+                    for (SleepSessionRecord r : read(SleepSessionRecord.class, range, cut, "sleep")) {
                         JSObject o = new JSObject();
                         o.put("s", r.getStartTime().toEpochMilli());
                         o.put("e", r.getEndTime().toEpochMilli());
@@ -375,7 +396,7 @@ public class HealthConnectPlugin extends Plugin {
                     }
                 }
                 if (got.contains(READ_RESTING_HR)) {
-                    for (RestingHeartRateRecord r : read(RestingHeartRateRecord.class, range)) {
+                    for (RestingHeartRateRecord r : read(RestingHeartRateRecord.class, range, cut, "rhr")) {
                         rhr.put(new JSArray().put(r.getTime().toEpochMilli()).put(r.getBeatsPerMinute())
                                 .put(HealthRead.originIndex(origins, r.getMetadata().getDataOrigin().getPackageName())));
                     }
@@ -384,7 +405,7 @@ public class HealthConnectPlugin extends Plugin {
                 // (lib/health-daily.js estimates it): [time, bpm, origin], plausible values only.
                 if (got.contains(READ_HEART_RATE)) {
                     int count = 0;
-                    for (HeartRateRecord r : read(HeartRateRecord.class, range)) {
+                    for (HeartRateRecord r : read(HeartRateRecord.class, range, cut, "hr")) {
                         int origin = HealthRead.originIndex(origins, r.getMetadata().getDataOrigin().getPackageName());
                         for (HeartRateRecord.Sample s : r.getSamples()) {
                             long bpm = s.getBeatsPerMinute();
@@ -394,6 +415,29 @@ public class HealthConnectPlugin extends Plugin {
                         }
                         if (count >= HealthRead.MAX_SAMPLES) break;
                     }
+                    if (count >= HealthRead.MAX_SAMPLES && !cut.contains("hr")) cut.add("hr");
+                }
+                // Distance as [start, end, metres, origin] (lib/health-daily.js: one app's total a day).
+                if (got.contains(READ_DISTANCE)) {
+                    for (DistanceRecord r : read(DistanceRecord.class, range, cut, "dist")) {
+                        dist.put(new JSArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli())
+                                .put(r.getDistance().getMeters()).put(HealthRead.originIndex(origins, r.getMetadata().getDataOrigin().getPackageName())));
+                    }
+                }
+                // Workouts other apps recorded, as [start, end, type, origin]. Fitrix's own (it writes
+                // its workouts there) are told apart in JS by their origin and left out.
+                if (got.contains(READ_EXERCISE)) {
+                    for (ExerciseSessionRecord r : read(ExerciseSessionRecord.class, range, cut, "ex")) {
+                        ex.put(new JSArray().put(r.getStartTime().toEpochMilli()).put(r.getEndTime().toEpochMilli())
+                                .put(r.getExerciseType()).put(HealthRead.originIndex(origins, r.getMetadata().getDataOrigin().getPackageName())));
+                    }
+                }
+                // Blood oxygen as [time, percent, origin].
+                if (got.contains(READ_OXYGEN)) {
+                    for (OxygenSaturationRecord r : read(OxygenSaturationRecord.class, range, cut, "spo2")) {
+                        spo2.put(new JSArray().put(r.getTime().toEpochMilli()).put(r.getPercentage().getValue())
+                                .put(HealthRead.originIndex(origins, r.getMetadata().getDataOrigin().getPackageName())));
+                    }
                 }
                 JSObject out = new JSObject();
                 out.put("origins", new JSArray(origins));
@@ -402,6 +446,11 @@ public class HealthConnectPlugin extends Plugin {
                 out.put("sleep", sleep);
                 out.put("rhr", rhr);
                 out.put("cal", cal);
+                out.put("dist", dist);
+                out.put("ex", ex);
+                out.put("spo2", spo2);
+                // The types that met a limit, so JS knows this window is not complete.
+                out.put("truncated", new JSArray(cut));
                 call.resolve(out);
             } catch (SecurityException e) {
                 call.reject(e.getMessage(), "permission");
@@ -411,9 +460,21 @@ public class HealthConnectPlugin extends Plugin {
         });
     }
 
-    // Every page of one record type in the window, oldest first.
-    @SuppressWarnings("unchecked")
+    // As below, noting `name` in `cut` when the pages ran out before the records did.
+    private <T extends Record> List<T> read(Class<T> type, TimeRangeFilter range, List<String> cut, String name) throws InterruptedException {
+        boolean[] more = new boolean[1];
+        List<T> out = read(type, range, more);
+        if (more[0]) cut.add(name);
+        return out;
+    }
+
     private <T extends Record> List<T> read(Class<T> type, TimeRangeFilter range) throws InterruptedException {
+        return read(type, range, new boolean[1]);
+    }
+
+    // Every page of one record type in the window, oldest first; more[0] when some were left.
+    @SuppressWarnings("unchecked")
+    private <T extends Record> List<T> read(Class<T> type, TimeRangeFilter range, boolean[] more) throws InterruptedException {
         List<T> out = new ArrayList<>();
         String token = null;
         for (int page = 0; page < MAX_PAGES; page++) {
@@ -425,6 +486,7 @@ public class HealthConnectPlugin extends Plugin {
             token = res.getPageToken();
             if (token == null || token.isEmpty()) break;
         }
+        more[0] = token != null && !token.isEmpty();
         return out;
     }
 
@@ -460,6 +522,9 @@ public class HealthConnectPlugin extends Plugin {
         r.put("restingHeartRate", granted.contains(READ_RESTING_HR));
         r.put("calories", granted.contains(READ_ACTIVE_CAL));
         r.put("history", granted.contains(READ_HISTORY));
+        r.put("distance", granted.contains(READ_DISTANCE));
+        r.put("workouts", granted.contains(READ_EXERCISE));
+        r.put("oxygen", granted.contains(READ_OXYGEN));
         return r;
     }
 

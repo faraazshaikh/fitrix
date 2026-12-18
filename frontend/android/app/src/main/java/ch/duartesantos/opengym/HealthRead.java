@@ -78,6 +78,10 @@ final class HealthRead {
             case "sleep": return "android.permission.health.READ_SLEEP";
             case "restingHeartRate": return "android.permission.health.READ_RESTING_HEART_RATE";
             case "calories": return "android.permission.health.READ_ACTIVE_CALORIES_BURNED";
+            // v1.9.0: more of what Mi Fitness and others share, for the weekly averages.
+            case "distance": return "android.permission.health.READ_DISTANCE";
+            case "workouts": return "android.permission.health.READ_EXERCISE";
+            case "oxygen": return "android.permission.health.READ_OXYGEN_SATURATION";
             // Not a data type: data older than 30 days before the first grant (#801).
             case "history": return "android.permission.health.READ_HEALTH_DATA_HISTORY";
             default: return null;
