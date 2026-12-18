@@ -39,7 +39,8 @@ import { effectiveRoutineId } from './queue.js';
 import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned } from './assigned-plan.js';
 import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
 import { loadFoods, importIndb, searchFoods, UNITS, UNIT_LABEL } from './foods.js';
-import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks } from './diary.js';
+import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
+import { brainFacts } from './coach-brain.js';
 import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
 import { partnerOf, sharesWeight, makeCode, useCode, unlink, setShare, dropPartner, partnerCard } from './partner.js';
 import { mondayOf, weekSummary, addDays } from './week-core.js';
@@ -3334,6 +3335,29 @@ const routes = {
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
     diaryWrite(req, res, user, doc => saveHealthWeeks(doc, body && body.weeks));
+  },
+
+  // The coach's goal (lose, recomp, gain, maintain), the owner's own.
+  'POST /api/diary/goal': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    diaryWrite(req, res, user, doc => setGoal(doc, body && Object.prototype.hasOwnProperty.call(body, 'goal') ? body.goal : undefined));
+  },
+
+  // The coach's facts and the moves allowed this week (api/coach-brain.js), for the owner only.
+  // `today` is the phone's own day; anything more than a day from the server's is refused.
+  'GET /api/diary/brain': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const q = new URL(req.url, 'http://x').searchParams.get('today') || '';
+    const server = new Date().toISOString().slice(0, 10);
+    const ok = /^\d{4}-\d{2}-\d{2}$/.test(q) && Math.abs(Date.parse(q + 'T00:00:00Z') - Date.parse(server + 'T00:00:00Z')) <= 86400000;
+    const today = ok ? q : server;
+    const doc = loadDiary(DATA, user.id);
+    const S = readStateCached(user.id) || {};
+    const { targets } = diaryTargets(user.id, doc);
+    json(res, 200, brainFacts({ S, doc, targets: targets && targets.kcal ? targets : null, goal: doc.goal || null, today }));
   },
 
   'POST /api/diary/health/clear': async (req, res) => {

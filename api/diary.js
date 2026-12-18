@@ -255,6 +255,15 @@ export function saveHealthWeeks(doc, weeks, now = Date.now()) {
   return { ok: true, saved: Object.keys(clean).length };
 }
 
+/** The person's own goal for the coach: lose, recomp, gain or maintain (null clears it). */
+export const DIARY_GOALS = ['lose', 'recomp', 'gain', 'maintain'];
+export function setGoal(doc, goal) {
+  if (goal === null) { delete doc.goal; return { ok: true, goal: null }; }
+  if (!DIARY_GOALS.includes(goal)) return { error: 'goal must be lose, recomp, gain or maintain', code: 'goal' };
+  doc.goal = goal;
+  return { ok: true, goal };
+}
+
 /** Removes every kept health week: the switch turned off. */
 export function clearHealthWeeks(doc) {
   doc.health = {};

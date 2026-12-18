@@ -266,3 +266,22 @@ test('weekly health averages: own only, checked, never in the partner view, clea
   assert.equal((await h.call('POST', '/api/diary/health/clear', {}, as(A))).status, 200);
   assert.equal((await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body.health, null);
 });
+
+test('coach goal and brain: own only, checked, and the brain asks for a goal first', async t => {
+  const h = await start(t);
+  assert.equal((await h.call('GET', '/api/diary/brain?today=' + today)).status, 401);
+  assert.equal((await h.call('POST', '/api/diary/goal', { goal: 'recomp' })).status, 401);
+  let b = (await h.call('GET', '/api/diary/brain?today=' + today, undefined, as(A))).body;
+  assert.equal(b.situation, 'need-goal');
+  assert.equal((await h.call('POST', '/api/diary/goal', { goal: 'bulk forever' }, as(A))).body.code, 'goal');
+  assert.equal((await h.call('POST', '/api/diary/goal', { goal: 'recomp' }, as(A))).status, 200);
+  b = (await h.call('GET', '/api/diary/brain?today=' + today, undefined, as(A))).body;
+  assert.equal(b.goal, 'recomp');
+  assert.equal(b.situation, 'need-weigh-ins', 'no weigh-ins yet');
+  assert.ok(Array.isArray(b.moves) && b.moves.every(m => m.kcal === 0));
+  // Another profile's brain knows nothing of A's goal.
+  assert.equal((await h.call('GET', '/api/diary/brain?today=' + today, undefined, as(B))).body.goal, null);
+  // A far-off "today" is not believed.
+  assert.equal((await h.call('GET', '/api/diary/brain?today=2001-01-01', undefined, as(A))).body.today, new Date().toISOString().slice(0, 10));
+  assert.equal((await h.call('POST', '/api/diary/goal', { goal: null }, as(A))).body.goal, null);
+});

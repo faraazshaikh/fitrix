@@ -1,0 +1,199 @@
+// The coach's facts and rules (v1.9.0): what the week actually says, worked out in code, and
+// which changes are safe to suggest. The AI coach (the Sunday check-in) reads this and explains
+// it; it never invents a number and can only pick from `moves`. Pure, no I/O: the server hands
+// in the profile's state, diary and targets (GET /api/coach/brain), the tests hand in fixtures.
+//
+//   - Trend weight: a smoothed line through the weigh-ins (each day's weigh-in moves it 10% of the
+//     way, as in The Hacker's Diet), so water swings of a kilo do not read as fat gained or lost.
+//   - Real expenditure: what was eaten minus what the trend says was stored or lost, over the last
+//     three weeks (about 7,700 kcal a kilo). Only with enough logged days and weigh-ins, with a
+//     confidence that says how far to trust it. It replaces the formula's guess as it firms up.
+//   - Waist against two and four weeks ago, adherence of the last seven days, sleep and resting
+//     heart rate against the person's own baseline (the weekly Health Connect averages), and
+//     workouts a week.
+//   - A situation for the goal, and the calorie moves allowed for it, inside the same floors as
+//     api/nutrition.js (1,200 kcal women, 1,500 men, on a deficit).
+import { addDays, mondayOf, workoutsIn } from './week-core.js';
+
+export const GOALS = ['lose', 'recomp', 'gain', 'maintain'];
+export const KCAL_PER_KG = 7700;
+const TREND_ALPHA = 0.1;
+const WINDOW_DAYS = 21;
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const round = (n, k = 1) => (n == null || !Number.isFinite(n) ? null : Math.round(n * 10 ** k) / 10 ** k);
+const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+/** { day: kg } of the weigh-ins (a day's several weigh-ins averaged), valid ones only. */
+function weighIns(bodyweight) {
+  const by = {};
+  for (const e of Array.isArray(bodyweight) ? bodyweight : []) {
+    const w = Number(e && e.w);
+    if (!e || !ISO.test(e.d || '') || !(w > 20 && w < 400)) continue;
+    (by[e.d] = by[e.d] || []).push(w);
+  }
+  const out = {};
+  for (const [d, ws] of Object.entries(by)) out[d] = mean(ws);
+  return out;
+}
+
+/** The trend on every day from the first weigh-in to `today`: { day: kg }. */
+export function trendSeries(bodyweight, today) {
+  const w = weighIns(bodyweight);
+  const days = Object.keys(w).filter(d => d <= today).sort();
+  if (!days.length) return {};
+  const out = {};
+  let t = w[days[0]];
+  for (let d = days[0]; d <= today; d = addDays(d, 1)) {
+    if (w[d] != null) t += TREND_ALPHA * (w[d] - t);
+    out[d] = t;
+  }
+  return out;
+}
+
+/** The day's calories and protein when it has food logged, else null. */
+function dayFood(doc, d) {
+  const food = doc && doc.days && doc.days[d] && Array.isArray(doc.days[d].food) ? doc.days[d].food : [];
+  if (!food.length) return null;
+  return food.reduce((t, e) => ({ kcal: t.kcal + (Number(e.kcal) || 0), p: t.p + (Number(e.p) || 0) }), { kcal: 0, p: 0 });
+}
+
+/** The waist (cm) nearest `day` within [from, to] days before `today`, or null. */
+function waistNear(measurements, today, fromBack, toBack) {
+  const lo = addDays(today, -toBack), hi = addDays(today, -fromBack);
+  const rows = (Array.isArray(measurements) ? measurements : [])
+    .filter(m => m && ISO.test(m.d || '') && m.d >= lo && m.d <= hi && Number(m.waist) > 30 && Number(m.waist) < 300)
+    .sort((a, b) => (a.d < b.d ? 1 : -1));
+  return rows.length ? { d: rows[0].d, cm: Number(rows[0].waist) } : null;
+}
+
+/**
+ * Everything the coach needs, from the profile's state (`S`: bodyweight, measurements, workouts,
+ * sex), its diary (`doc`: days, health), its `targets` ({ kcal, p } or none), its `goal` and
+ * `today` ('YYYY-MM-DD', the person's day). The last complete day is yesterday.
+ */
+export function brainFacts({ S = {}, doc = {}, targets = null, goal = null, today }) {
+  const yday = addDays(today, -1);
+  const sex = S.sex === 'female' || S.sex === 'male' ? S.sex : null;
+
+  // Weight
+  const trend = trendSeries(S.bodyweight, yday);
+  const w = weighIns(S.bodyweight);
+  const weighIns14 = Object.keys(w).filter(d => d > addDays(yday, -14) && d <= yday).length;
+  const tNow = trend[yday] ?? null, t14 = trend[addDays(yday, -14)] ?? null, t28 = trend[addDays(yday, -28)] ?? null;
+  const ratePerWeek = tNow != null && t14 != null ? (tNow - t14) / 2 : null;
+  const weight = {
+    trend: round(tNow), weighIns14,
+    ratePerWeek: round(ratePerWeek, 2),
+    ratePct: tNow && ratePerWeek != null ? round((ratePerWeek / tNow) * 100, 2) : null,
+    change28: tNow != null && t28 != null ? round(tNow - t28) : null,
+  };
+
+  // Real expenditure over the last three weeks
+  const from = addDays(yday, -(WINDOW_DAYS - 1));
+  const eaten = [];
+  for (let d = from; d <= yday; d = addDays(d, 1)) { const f = dayFood(doc, d); if (f) eaten.push(f.kcal); }
+  const tStart = trend[addDays(from, -1)] ?? null;
+  const wIn = Object.keys(w).filter(d => d >= from && d <= yday).length;
+  let expenditure = null;
+  if (eaten.length >= 10 && wIn >= 4 && tStart != null && tNow != null) {
+    const kcal = mean(eaten) - ((tNow - tStart) * KCAL_PER_KG) / WINDOW_DAYS;
+    const confidence = eaten.length >= 18 && wIn >= 10 ? 'high' : eaten.length >= 14 && wIn >= 6 ? 'medium' : 'low';
+    if (kcal > 800 && kcal < 6000) expenditure = { kcal: Math.round(kcal / 10) * 10, confidence, daysLogged: eaten.length, weighIns: wIn, days: WINDOW_DAYS };
+  }
+
+  // Waist
+  const wNow = waistNear(S.measurements, today, 0, 10);
+  const w14 = wNow && waistNear(S.measurements, wNow.d, 10, 21);
+  const w28 = wNow && waistNear(S.measurements, wNow.d, 21, 42);
+  const waist = {
+    cm: wNow ? round(wNow.cm) : null, on: wNow ? wNow.d : null,
+    change14: wNow && w14 ? round(wNow.cm - w14.cm) : null,
+    change28: wNow && w28 ? round(wNow.cm - w28.cm) : null,
+  };
+
+  // The last seven complete days
+  const week = [];
+  for (let d = addDays(yday, -6); d <= yday; d = addDays(d, 1)) { const f = dayFood(doc, d); if (f) week.push(f); }
+  const kcalAvg = week.length ? mean(week.map(f => f.kcal)) : null;
+  const pAvg = week.length ? mean(week.map(f => f.p)) : null;
+  const tk = Number(targets && targets.kcal) || null, tp = Number(targets && targets.p) || null;
+  const adherence = {
+    daysLogged: week.length,
+    kcalAvg: kcalAvg == null ? null : Math.round(kcalAvg),
+    kcalVsTargetPct: kcalAvg != null && tk ? round(((kcalAvg - tk) / tk) * 100) : null,
+    proteinAvg: pAvg == null ? null : Math.round(pAvg),
+    proteinPerKg: pAvg != null && tNow ? round(pAvg / tNow, 2) : null,
+    proteinTarget: tp,
+  };
+
+  // Recovery: the latest kept health week against the up-to-four before it
+  const hw = doc && doc.health && typeof doc.health === 'object' ? doc.health : {};
+  const mondays = Object.keys(hw).filter(m => m <= mondayOf(yday)).sort().reverse();
+  const last = mondays.length ? hw[mondays[0]] : null;
+  const base = mondays.slice(1, 5).map(m => hw[m]).filter(Boolean);
+  const baseRhr = mean(base.map(b => b.rhr).filter(v => v > 0));
+  const recovery = {
+    week: mondays[0] || null,
+    sleep: last && last.sleep ? last.sleep : null,
+    rhr: last && last.rhr ? last.rhr : null,
+    rhrBaseline: base.filter(b => b.rhr > 0).length >= 2 ? round(baseRhr, 0) : null,
+    steps: last && last.steps ? last.steps : null,
+  };
+  recovery.sleepLow = recovery.sleep != null && recovery.sleep < 360;
+  recovery.rhrUp = recovery.rhr != null && recovery.rhrBaseline != null && recovery.rhr - recovery.rhrBaseline >= 4;
+
+  // Training: workouts in each of the last four weeks, this week first
+  const training = { perWeek: [0, 1, 2, 3].map(i => workoutsIn(S.workouts, mondayOf(addDays(yday, -7 * i)))) };
+
+  const facts = { today, goal: GOALS.includes(goal) ? goal : null, sex, weight, expenditure, waist, adherence, recovery, training, targets: tk ? { kcal: tk, p: tp } : null };
+  return { ...facts, ...situation(facts) };
+}
+
+// The floors and caps api/nutrition.js keeps for a deficit.
+const floorFor = sex => (sex === 'female' ? 1200 : 1500);
+
+/**
+ * What the week means for the goal, and the calorie changes allowed: { situation, reasons, moves,
+ * protein }. `moves` are kcal deltas on the current target, already inside the floors; the AI picks
+ * one and explains it, and nothing changes until the person taps Apply.
+ */
+export function situation(f) {
+  const reasons = [];
+  const rate = f.weight.ratePct, w14 = f.waist.change14, w28 = f.waist.change28;
+  let s, deltas;
+  if (!f.goal) { s = 'need-goal'; deltas = [0]; reasons.push('No goal set yet.'); }
+  else if (f.weight.weighIns14 < 4 || rate == null) { s = 'need-weigh-ins'; deltas = [0]; reasons.push('Fewer than 4 weigh-ins in two weeks, or under two weeks of them: the trend is not reliable yet.'); }
+  else if (f.adherence.daysLogged < 5) { s = 'need-logging'; deltas = [0]; reasons.push('Food logged on fewer than 5 of the last 7 days: changing calories would be guessing.'); }
+  else if (f.recovery.sleepLow || f.recovery.rhrUp) {
+    s = 'recover'; deltas = [0, 100];
+    if (f.recovery.sleepLow) reasons.push('Sleep averaged under 6 hours.');
+    if (f.recovery.rhrUp) reasons.push('Resting heart rate is 4+ bpm above your usual.');
+  } else if (f.goal === 'recomp') {
+    if (rate < -0.5) { s = 'losing-too-fast'; deltas = [100, 150]; reasons.push('Weight is falling faster than recomposition wants (over 0.5% a week).'); }
+    else if (rate > 0.35 && w14 != null && w14 >= 0.5) { s = 'gaining-fat'; deltas = [-100, -150]; reasons.push('Weight and waist are both going up.'); }
+    else if (Math.abs(rate) <= 0.35 && w14 != null && w14 <= -0.5) { s = 'on-track'; deltas = [0]; reasons.push('Waist is down while weight holds: recomposition is working.'); }
+    else if (Math.abs(rate) <= 0.35 && w28 != null && Math.abs(w28) < 0.5 && (f.adherence.kcalVsTargetPct == null || Math.abs(f.adherence.kcalVsTargetPct) <= 10)) {
+      s = 'stalled'; deltas = [0, -100]; reasons.push('Weight and waist have barely moved in four weeks with good adherence.');
+    } else { s = 'keep-going'; deltas = [0]; if (w14 == null) reasons.push('No waist reading to compare yet: measure it this Sunday.'); }
+  } else if (f.goal === 'lose') {
+    if (rate < -1) { s = 'losing-too-fast'; deltas = [100, 150]; reasons.push('Losing over 1% a week.'); }
+    else if (rate > -0.25) { s = 'stalled'; deltas = [0, -100, -150]; reasons.push('Losing under 0.25% a week.'); }
+    else { s = 'on-track'; deltas = [0]; }
+  } else if (f.goal === 'gain') {
+    if (rate > 0.5) { s = 'gaining-too-fast'; deltas = [-100, -150]; reasons.push('Gaining over 0.5% a week.'); }
+    else if (rate < 0.1) { s = 'stalled'; deltas = [0, 100, 150]; reasons.push('Gaining under 0.1% a week.'); }
+    else { s = 'on-track'; deltas = [0]; }
+  } else {
+    if (Math.abs(rate) <= 0.25) { s = 'on-track'; deltas = [0]; }
+    else { s = rate > 0 ? 'drifting-up' : 'drifting-down'; deltas = rate > 0 ? [0, -100] : [0, 100]; }
+  }
+
+  const tk = f.targets ? f.targets.kcal : null;
+  const moves = (tk ? deltas : [0]).filter(d => d >= 0 || tk + d >= floorFor(f.sex)).map(d => ({ kcal: d, to: tk ? tk + d : null }));
+  if (!moves.length) moves.push({ kcal: 0, to: tk });
+  if (!tk) reasons.push('No calorie target set: the coach can only suggest one once targets exist.');
+  // Protein for keeping or building muscle: 1.6 to 2.2 g per kg of trend weight.
+  const kg = f.weight.trend;
+  const protein = kg ? { min: Math.round(kg * 1.6), max: Math.round(kg * 2.2), suggested: Math.round(kg * (f.goal === 'recomp' || f.goal === 'lose' ? 1.8 : 1.6)) } : null;
+  return { situation: s, reasons, moves, protein };
+}

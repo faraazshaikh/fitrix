@@ -4032,6 +4032,53 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /api/diary/goal:
+    post:
+      tags: [data]
+      operationId: diaryGoal
+      summary: Set my goal for the coach
+      description: "lose, recomp, gain or maintain; null clears it."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                goal: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Not one of the four goals.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/brain:
+    get:
+      tags: [data]
+      operationId: diaryBrain
+      summary: The coach's facts and allowed moves
+      description: "Trend weight and its rate, real expenditure from food and the trend (with a confidence), waist against two and four weeks ago, the last seven days' adherence, sleep and resting heart rate against the usual, workouts a week, and the situation for the goal with the calorie moves allowed inside the floors. Worked out in code (api/coach-brain.js); mine only."
+      parameters:
+        - name: today
+          in: query
+          required: false
+          schema: { type: string }
+          description: "The phone's own day, YYYY-MM-DD; within a day of the server's."
+      responses:
+        '200':
+          description: The facts.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /api/diary/health/clear:
     post:
       tags: [data]
