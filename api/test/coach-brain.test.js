@@ -136,3 +136,12 @@ test('step target from the band\'s week, protein button when the target is under
   assert.equal(f.stepTarget, 8500);
   assert.equal(f.protein.move, 144);
 });
+
+test('an lb profile (weights stored in lb) gives the same kg facts as a kg one', () => {
+  const kg = brainFacts({ S: { bodyweight: weights(40, 84, -0.05), sex: 'male' }, doc: { days: food(21, 2000) }, targets: { kcal: 2000 }, goal: 'lose', today: TODAY });
+  const inLb = weights(40, 84, -0.05).map(e => ({ ...e, w: e.w * 2.2046226218 }));
+  const lb = brainFacts({ S: { unit: 'lb', bodyweight: inLb, sex: 'male' }, doc: { days: food(21, 2000) }, targets: { kcal: 2000 }, goal: 'lose', today: TODAY });
+  assert.equal(lb.weight.trend, kg.weight.trend);
+  assert.deepEqual(lb.expenditure, kg.expenditure);
+  assert.deepEqual(lb.moves, kg.moves);
+});

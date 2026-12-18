@@ -24,11 +24,14 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const round = (n, k = 1) => (n == null || !Number.isFinite(n) ? null : Math.round(n * 10 ** k) / 10 ** k);
 const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
-/** { day: kg } of the weigh-ins (a day's several weigh-ins averaged), valid ones only. */
-function weighIns(bodyweight) {
+/** { day: kg } of the weigh-ins (a day's several weigh-ins averaged), valid ones only. Body weight
+ *  is stored in the profile's unit (a kg/lb switch converts it, frontend lib/units.js), so an lb
+ *  profile's readings are turned into kg here, before any maths. */
+function weighIns(bodyweight, unit = 'kg') {
   const by = {};
+  const k = unit === 'lb' ? 1 / 2.2046226218 : 1;
   for (const e of Array.isArray(bodyweight) ? bodyweight : []) {
-    const w = Number(e && e.w);
+    const w = Number(e && e.w) * k;
     if (!e || !ISO.test(e.d || '') || !(w > 20 && w < 400)) continue;
     (by[e.d] = by[e.d] || []).push(w);
   }
@@ -38,8 +41,8 @@ function weighIns(bodyweight) {
 }
 
 /** The trend on every day from the first weigh-in to `today`: { day: kg }. */
-export function trendSeries(bodyweight, today) {
-  const w = weighIns(bodyweight);
+export function trendSeries(bodyweight, today, unit = 'kg') {
+  const w = weighIns(bodyweight, unit);
   const days = Object.keys(w).filter(d => d <= today).sort();
   if (!days.length) return {};
   const out = {};
@@ -77,8 +80,8 @@ export function brainFacts({ S = {}, doc = {}, targets = null, targetsFrom = 'ow
   const sex = S.sex === 'female' || S.sex === 'male' ? S.sex : null;
 
   // Weight
-  const trend = trendSeries(S.bodyweight, yday);
-  const w = weighIns(S.bodyweight);
+  const trend = trendSeries(S.bodyweight, yday, S.unit);
+  const w = weighIns(S.bodyweight, S.unit);
   const weighIns14 = Object.keys(w).filter(d => d > addDays(yday, -14) && d <= yday).length;
   const tNow = trend[yday] ?? null, t14 = trend[addDays(yday, -14)] ?? null, t28 = trend[addDays(yday, -28)] ?? null;
   const ratePerWeek = tNow != null && t14 != null ? (tNow - t14) / 2 : null;
