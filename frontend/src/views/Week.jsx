@@ -10,6 +10,7 @@ import { todayISO, fmtDate } from '../lib/format.js'
 import { kcalText, waterText, shiftDay } from '../lib/food-diary.js'
 import { mondayOf } from '../../../api/week-core.js'
 import Icon from '../components/Icon.jsx'
+import { isOn } from '../lib/modules.js'
 import { Button, TextArea } from '../components/ui.jsx'
 
 // The owner's weekly Health Connect averages (api/diary.js saveHealthWeeks): [label, value, days].
@@ -71,6 +72,7 @@ export function WeekStats({ w, unit, targets }) {
 export default function Week() {
   const user = useStore(s => s.user)
   const unit = useStore(s => (s.S.unit === 'lb' ? 'lb' : 'kg'))
+  const coachOn = useStore(s => isOn(s.S, 'coach'))
   const nav = useNavigate()
   const toast = useUI(s => s.toast)
   const thisMonday = mondayOf(todayISO())
@@ -117,6 +119,12 @@ export default function Week() {
       <div className="muted small" style={{ marginBottom: 8 }}>Weekly averages through Health Connect (Mi Fitness and others).</div>
       {healthLines(w.health).map(([label, value, days]) => <div key={label} className="row-line" style={{ display: 'flex', justifyContent: 'space-between', margin: '4px 0' }}>
         <span>{label}</span><span><b>{value}</b> <span className="muted small">{days === 7 ? '' : `(${days} of 7 days)`}</span></span></div>)}
+    </div>}
+
+    {coachOn && monday === thisMonday && <div className="card week-coach">
+      <h2 style={{ marginTop: 0 }}>Talk to Coach</h2>
+      <div className="muted small" style={{ marginBottom: 8 }}>Go through your week together, by voice or typing. Nothing changes until you tap Apply.</div>
+      <Button variant="primary" icon="sparkles" onClick={() => nav('/coach/checkin')}>Start</Button>
     </div>}
 
     {w && <div className="card week-checkin">
