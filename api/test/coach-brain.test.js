@@ -42,26 +42,26 @@ test('no expenditure without enough logged days or weigh-ins', () => {
 test('recomp on track: weight holds, waist down', () => {
   const f = brainFacts({ S: { bodyweight: weights(40, 80, 0, 0.3), measurements: waist([[0, 88], [14, 89]]), sex: 'male' }, doc: { days: food(7, 2400) }, targets: { kcal: 2400 }, goal: 'recomp', today: TODAY });
   assert.equal(f.situation, 'on-track');
-  assert.deepEqual(f.moves, [{ kcal: 0, to: 2400 }]);
+  assert.deepEqual(f.moves.map(m => [m.kcal, m.to]), [[0, 2400]]);
   assert.equal(f.waist.change14, -1);
 });
 
 test('recomp losing too fast: the coach may only add calories', () => {
   const f = brainFacts({ S: { bodyweight: weights(40, 84, -0.1), sex: 'male' }, doc: { days: food(7, 1800) }, targets: { kcal: 1800 }, goal: 'recomp', today: TODAY });
   assert.equal(f.situation, 'losing-too-fast');
-  assert.ok(f.moves.every(m => m.kcal > 0));
+  assert.ok(f.moves.every(m => m.kcal >= 0) && f.moves.some(m => m.kcal > 0), 'only additions, plus keep as is');
 });
 
 test('recomp gaining fat: weight and waist up, a small cut allowed', () => {
   const f = brainFacts({ S: { bodyweight: weights(40, 78, 0.05), measurements: waist([[1, 90], [15, 89]]), sex: 'male' }, doc: { days: food(7, 2800) }, targets: { kcal: 2800 }, goal: 'recomp', today: TODAY });
   assert.equal(f.situation, 'gaining-fat');
-  assert.deepEqual(f.moves.map(m => m.kcal), [-100, -150]);
+  assert.deepEqual(f.moves.map(m => m.kcal), [-100, -150, 0]);
 });
 
 test('no cut ever goes under the floor: 1,200 for a woman', () => {
   const s = situation({ goal: 'recomp', sex: 'female', targets: { kcal: 1250 }, weight: { weighIns14: 14, ratePct: 0.5, trend: 60 }, waist: { change14: 1, change28: 1 }, adherence: { daysLogged: 7, kcalVsTargetPct: 0 }, recovery: {} });
   assert.equal(s.situation, 'gaining-fat');
-  assert.deepEqual(s.moves, [{ kcal: 0, to: 1250 }], 'both cuts would go under 1,200, so only "no change" is left');
+  assert.deepEqual(s.moves.map(m => [m.kcal, m.to]), [[0, 1250]], 'both cuts would go under 1,200, so only "no change" is left');
 });
 
 test('poor recovery comes before any cut', () => {
@@ -83,7 +83,7 @@ test('not enough data: says what is missing and allows no change', () => {
 
 test('no target: the coach cannot move one, and says so', () => {
   const f = brainFacts({ S: { bodyweight: weights(40, 84, -0.1) }, doc: { days: food(7, 1800) }, goal: 'recomp', today: TODAY });
-  assert.deepEqual(f.moves, [{ kcal: 0, to: null }]);
+  assert.deepEqual(f.moves.map(m => [m.kcal, m.to]), [[0, null]]);
   assert.ok(f.reasons.some(r => r.includes('No calorie target')));
 });
 
@@ -91,7 +91,7 @@ test('protein range from the trend weight, today and yesterday ignored for food'
   const days = { ...food(7, 2000, 120), [TODAY]: { food: [{ kcal: 9999, p: 999 }] } };
   const f = brainFacts({ S: { bodyweight: weights(30, 80) }, doc: { days }, targets: { kcal: 2000, p: 140 }, goal: 'recomp', today: TODAY });
   assert.equal(f.adherence.kcalAvg, 2000, "today's half-logged day is not counted");
-  assert.deepEqual(f.protein, { min: 128, max: 176, suggested: 144 });
+  assert.deepEqual(f.protein, { min: 128, max: 176, suggested: 144, move: null }, 'target 140 is in range: no protein button');
   assert.equal(f.adherence.proteinPerKg, 1.5);
 });
 
@@ -100,4 +100,39 @@ test('junk in the data is skipped, never thrown on', () => {
   assert.equal(f.goal, null);
   assert.equal(f.weight.trend, null);
   assert.equal(f.waist.cm, null);
+});
+
+// v4: adherence-neutral targets and the gates no conversation can talk round.
+const steady = (extra = {}) => brainFacts({ S: { bodyweight: weights(40, 80), sex: 'male', ...extra.S }, doc: { days: food(21, 2400), ...extra.doc }, targets: { kcal: 2800, p: 150 }, targetsFrom: extra.from || 'own', goal: 'recomp', today: TODAY });
+
+test('adherence-neutral: target 2,800 but real burn 2,400 -> recommend -150 (the smoothing cap), not -400', () => {
+  const f = steady();
+  const rec = f.moves.find(m => m.recommended);
+  assert.equal(rec.kcal, -150);
+  assert.ok(f.moves.some(m => m.kcal === 0), 'keep as is is always there');
+  assert.ok(f.reasons.some(r => r.includes('2400 kcal')), 'the reason names the real burn');
+});
+
+test('a trainer\'s targets are never changed by the coach', () => {
+  const f = steady({ from: 'plan' });
+  assert.deepEqual(f.moves.map(m => m.kcal), [0]);
+  assert.equal(f.protein.move, null);
+  assert.ok(f.reasons.some(r => r.includes('trainer')));
+});
+
+test('one calorie change a week: a change 3 days ago blocks another until day 7', () => {
+  assert.deepEqual(steady({ doc: { coach: { lastMoveOn: addDays(TODAY, -3) } } }).moves.map(m => m.kcal), [0]);
+  assert.ok(steady({ doc: { coach: { lastMoveOn: addDays(TODAY, -7) } } }).moves.some(m => m.kcal === -150), 'seven days on, allowed again');
+});
+
+test('after an eating red flag, no cut is offered until the date passes', () => {
+  const f = steady({ doc: { coach: { noCutUntil: addDays(TODAY, 20) } } });
+  assert.ok(f.moves.every(m => m.kcal >= 0));
+  assert.ok(steady({ doc: { coach: { noCutUntil: addDays(TODAY, -1) } } }).moves.some(m => m.kcal < 0));
+});
+
+test('step target from the band\'s week, protein button when the target is under the range', () => {
+  const f = brainFacts({ S: { bodyweight: weights(30, 80) }, doc: { days: food(7, 2000), health: { [addDays(TODAY, -6)]: { steps: 6300 } } }, targets: { kcal: 2000, p: 90 }, goal: 'recomp', today: TODAY });
+  assert.equal(f.stepTarget, 8500);
+  assert.equal(f.protein.move, 144);
 });

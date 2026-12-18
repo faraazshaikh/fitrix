@@ -3356,8 +3356,8 @@ const routes = {
     const today = ok ? q : server;
     const doc = loadDiary(DATA, user.id);
     const S = readStateCached(user.id) || {};
-    const { targets } = diaryTargets(user.id, doc);
-    json(res, 200, brainFacts({ S, doc, targets: targets && targets.kcal ? targets : null, goal: doc.goal || null, today }));
+    const { targets, targetsFrom } = diaryTargets(user.id, doc);
+    json(res, 200, brainFacts({ S, doc, targets: targets && targets.kcal ? targets : null, targetsFrom: targetsFrom || 'own', goal: doc.goal || null, today }));
   },
 
   'POST /api/diary/health/clear': async (req, res) => {
