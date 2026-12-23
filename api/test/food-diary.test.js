@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { readXlsx, unzip, sheetRows, sharedStrings } from '../xlsx-lite.js';
 import { num, foodFromRow, buildFoods, searchFoods, gramsFor, macrosFor, importIndb, loadFoods, INDB_FILES } from '../foods.js';
 import { emptyDiary, okDay, addFood, removeFood, addWater, setHabits, markHabit, setTargets, saveCheckin, dayView, prune, loadDiary, saveDiary, deleteDiary, KEEP_DAYS, MAX_FOOD_PER_DAY } from '../diary.js';
-import { cleanFood, cleanRecipe, putItem, removeItem, visibleTo, dropOwner } from '../household.js';
+import { cleanFood, cleanRecipe, putItem, removeItem, visibleTo, dropOwner, loadHousehold, saveHousehold } from '../household.js';
 import { makeCode, useCode, unlink, setShare, sharesWeight, partnerOf, dropPartner, partnerCard, CODE_TTL_MS } from '../partner.js';
 import { mondayOf, weekDays, weightWeek, workoutsIn, diaryWeek, weekSummary } from '../week-core.js';
 
@@ -337,3 +337,39 @@ test('the diary\'s week averages only the logged days, and habits are a weekly %
   assert.equal(s.kcalAvg, 1900);
   assert.equal(weekSummary({ S: null, doc: null, monday: '2026-12-07' }).workouts, 0);
 });
+
+// ── a damaged file (audit 2026-12-23, H5): never read as an empty one
+const inDir = fn => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diary-')); const err = console.error; console.error = () => {}; try { fn(dir); } finally { console.error = err; fs.rmSync(dir, { recursive: true, force: true }); } };
+const KINDS = [
+  ['diary', 'u_1.json', d => saveDiary(d, 'u_1', { ...emptyDiary(), days: { [TODAY]: { water: 200 } } }), d => loadDiary(d, 'u_1'), v => assert.equal(v.days[TODAY].water, 200)],
+  ['household', 'household.json', d => saveHousehold(d, { items: [{ id: 'our:1', owner: 'u_1', name: 'Dal' }] }), d => loadHousehold(d), v => assert.equal(v.items[0].name, 'Dal')],
+];
+for (const [kind, name, save, load, check] of KINDS) {
+  for (const [what, bytes] of [['cut short', '{"v":1,"da'], ['empty', ''], ['not an object', '[]']]) {
+    test(`H5: a ${kind} file ${what} is read from the copy of the last save, and the damaged one kept aside`, () => inDir(dir => {
+      save(dir);
+      const f = path.join(dir, 'diary', name);
+      fs.writeFileSync(f, bytes);
+      check(load(dir)); check(load(dir));
+      const aside = fs.readdirSync(path.join(dir, 'diary')).filter(x => x.includes('.unreadable-'));
+      assert.equal(aside.length, 1, 'one copy, however often it is read');
+      assert.equal(fs.readFileSync(path.join(dir, 'diary', aside[0]), 'utf8'), bytes);
+    }));
+  }
+  test(`H5: a ${kind} file damaged with no copy is refused, and left as it is`, () => inDir(dir => {
+    save(dir);
+    const f = path.join(dir, 'diary', name);
+    fs.rmSync(f + '.bak');
+    fs.writeFileSync(f, '{"v":1,"da');
+    assert.throws(() => load(dir), e => e.code === 'damaged');
+    assert.equal(fs.readFileSync(f, 'utf8'), '{"v":1,"da');
+  }));
+}
+test('H5: no file yet is simply empty', () => inDir(dir => { assert.deepEqual(loadDiary(dir, 'u_9'), emptyDiary()); assert.deepEqual(loadHousehold(dir), { items: [] }); }));
+test('H8: deleting a diary leaves no copy of it behind', () => inDir(dir => {
+  saveDiary(dir, 'u_1', emptyDiary()); saveDiary(dir, 'u_12', emptyDiary());
+  fs.writeFileSync(path.join(dir, 'diary', 'u_1.json'), '{');
+  loadDiary(dir, 'u_1');
+  deleteDiary(dir, 'u_1');
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'diary')).sort(), ['u_12.json', 'u_12.json.bak']);
+}));

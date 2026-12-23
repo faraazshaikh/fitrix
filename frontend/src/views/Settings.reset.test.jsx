@@ -109,7 +109,7 @@ describe('Settings — reset everything', () => {
     mocks.user = { uid: 'u1', name: 'Ana' }
     mount()
     const dialog = openDialog()
-    expect(dialog.message).toBe('Deletes your plan, workouts, body weight, photos and videos from your profile on this server and on every signed-in device. This cannot be undone.')
+    expect(dialog.message).toBe('Deletes your plan, workouts, body weight, photos and videos from your profile on this server and on every signed-in device. This cannot be undone. Your food diary, targets, habits and Coach check-ins go too. Foods and recipes you added stay.')
     act(() => { dialog.onConfirm() })
     expect(serverForgetCalls()).toHaveLength(1)
     expect(serverForgetCalls()[0][1]).toEqual({ method: 'POST', body: '{}' })
@@ -118,9 +118,21 @@ describe('Settings — reset everything', () => {
     expect(mocks.toast).toHaveBeenCalledWith('All data reset')
   })
 
+  // Audit 2026-12-23, H8: food, targets, habits and the check-in chats used to survive it.
+  it('signed in: clears the food diary on the server, and says so when it could not', async () => {
+    mocks.user = { uid: 'u1', name: 'Ana' }
+    mocks.api.mockImplementation(p => (p === '/api/diary/reset' ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: true })))
+    mount()
+    const dialog = openDialog()
+    await act(async () => { dialog.onConfirm(); await Promise.resolve(); await Promise.resolve() })
+    expect(mocks.api.mock.calls.filter(([p]) => p === '/api/diary/reset')).toHaveLength(1)
+    expect(mocks.toast).toHaveBeenCalledWith('Could not reach your server, so your food diary is still there. Reset again when online.')
+    mocks.api.mockImplementation(() => Promise.resolve({ ok: true }))
+  })
+
   it('signed in: a failing Coach call does not block the reset', async () => {
     mocks.user = { uid: 'u1', name: 'Ana' }
-    mocks.api.mockRejectedValueOnce(new Error('offline'))
+    mocks.api.mockImplementation(p => (p === '/api/coach/forget' ? Promise.reject(new Error('offline')) : Promise.resolve({ ok: true })))
     mount()
     const dialog = openDialog()
     await act(async () => { dialog.onConfirm(); await Promise.resolve() })

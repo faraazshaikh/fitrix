@@ -46,6 +46,7 @@ import { APK_VARIANT, VARIANT_NAMES } from '../lib/apk-variant.js'
 import { BUILTIN_PX } from '../lib/anim-quality.js'
 import { getChannel, gymReminderBuilt } from '../lib/channel.js'
 import { forgetCoach } from '../lib/coach-api.js'
+import CoachMemory from '../components/CoachMemory.jsx'
 import { coachAvailable } from '../lib/coach.js'
 import { REST_MAX, REST_PAUSE_MIN, REST_PAUSE_MAX, fmtRest, fmtDuration } from '../lib/duration.js'
 import { starterPlanSheet, confirmSheet, importFromApp, importFromHevy, equipmentProfileSheet, plateInventorySheet, dumbbellInventorySheet, barDefaultsSheet, menuSheet } from '../sheets.jsx'
@@ -451,11 +452,15 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const resetEverything = () => confirmSheet({
     title: t('Reset everything?'),
     message: user
-      ? t('Deletes your plan, workouts, body weight, photos and videos from your profile on this server and on every signed-in device. This cannot be undone.')
+      ? t('Deletes your plan, workouts, body weight, photos and videos from your profile on this server and on every signed-in device. This cannot be undone.') + ' Your food diary, targets, habits and Coach check-ins go too. Foods and recipes you added stay.'
       : t('Deletes your plan, workouts, body weight, photos and videos on this device. This cannot be undone.'),
     confirmText: t('Delete everything'), danger: true,
     onConfirm: () => {
-      if (user) api('/api/coach/forget', { method: 'POST', body: '{}' }).catch(() => {})
+      if (user) {
+        api('/api/coach/forget', { method: 'POST', body: '{}' }).catch(() => {})
+        // The diary is only on the server, so a failed call leaves it whole: that is said, not hidden.
+        api('/api/diary/reset', { method: 'POST', body: '{}' }).catch(() => toast('Could not reach your server, so your food diary is still there. Reset again when online.'))
+      }
       if (coachLocal?.mode === 'byok') forgetCoach().catch(() => {})
       resetAll()
       nav('/home'); toast(t('All data reset'))
@@ -1111,6 +1116,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           accessory="chevron" onClick={importFromHevy} />
       </Section>
       {hasMedia && <Section><MediaRow /></Section>}
+      {user && !DEMO && <CoachMemory />}
       <Section>
         <Row icon="trash" iconTint="var(--red)" title={t('Reset everything')} danger onClick={resetEverything} />
       </Section>

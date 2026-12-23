@@ -11,6 +11,7 @@ import { todayISO } from '../lib/format.js'
 import { speak, hush, speechSupported } from '../lib/speech.js'
 import { listen, listenSupported } from '../lib/listen.js'
 import { saveChip, chipLabel } from '../lib/checkin-chips.js'
+import { crisisScreen, CRISIS_MESSAGE } from '../../../api/crisis-core.js'
 import Icon from '../components/Icon.jsx'
 import { Button, TextArea, Switch } from '../components/ui.jsx'
 
@@ -45,11 +46,16 @@ export default function CoachCheckin() {
   const say = line => { if (voice && line) speak(line, { queue: false }) }
   const take = (r, { spoken = true } = {}) => {
     if (r.convo) setConvo(r.convo)
+    // An answer with no conversation is still an answer: never leave what Coach said off the screen.
+    else if (r.say) setConvo(c => ({ applied: [], topics: {}, verdict: null, ...c, status: r.done ? 'done' : c?.status || 'done', turns: [...(c?.turns || []), { role: 'coach', text: r.say }] }))
     if (r.moves) setMoves(r.moves)
     if ('protein' in r) setProtein(r.protein)
     setChips(r.numbers || [])
     if (spoken) say(r.say || (r.convo && r.convo.turns.at(-1)?.text))
   }
+  // The server screens every message first. When it cannot be reached the phone does, so the
+  // helplines come up with no connection too.
+  const inDanger = words => { if (!crisisScreen(words)) return false; setText(''); setQuick(null); take({ say: CRISIS_MESSAGE, done: true }); return true }
   const fail = e => setError({ message: e.message || 'Something went wrong', code: e.data?.code || e.code })
 
   const pickGoal = async g => {
@@ -65,7 +71,7 @@ export default function CoachCheckin() {
     hush()
     setText(''); setBusy(true); setError(null)
     setConvo(c => ({ ...c, turns: [...c.turns, { role: 'me', text: msg }] }))
-    try { take(await post('/api/coach/checkin/turn', { id: convo.id, text: msg }, 150000)) } catch (e) { fail(e); setText(msg) } finally { setBusy(false) }
+    try { take(await post('/api/coach/checkin/turn', { id: convo.id, text: msg }, 150000)) } catch (e) { if (!inDanger(msg)) { fail(e); setText(msg) } } finally { setBusy(false) }
   }
   const talk = async () => {
     if (hearing) return
@@ -87,7 +93,7 @@ export default function CoachCheckin() {
   }
   const sendQuick = async () => {
     setBusy(true); setError(null)
-    try { const r = await post('/api/coach/checkin/quick', { rating: quick.rating || undefined, note: quick.note || '' }); setQuick(null); take(r, { spoken: false }) } catch (e) { fail(e) } finally { setBusy(false) }
+    try { const r = await post('/api/coach/checkin/quick', { rating: quick.rating || undefined, note: quick.note || '' }); setQuick(null); take(r, { spoken: false }) } catch (e) { if (!inDanger(quick.note)) fail(e) } finally { setBusy(false) }
   }
   const toggleVoice = on => { setVoice(on); try { localStorage.setItem(VOICE_KEY, on ? '1' : '0') } catch { /* private mode */ } if (!on) hush() }
 

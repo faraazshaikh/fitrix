@@ -5,6 +5,7 @@
 // in FACTS or in what the person said, a move must be one the brain allowed, and a crisis is
 // caught by a screen of the person's own words before the model is asked anything.
 import { addDays } from './week-core.js';
+import { plain, crisisScreen, CRISIS_MESSAGE } from './crisis-core.js';
 
 export const TOPICS = Object.freeze([
   ['week', 'how the last 7 days went'],
@@ -29,25 +30,18 @@ const FLAGS = new Set(['medical', 'eating', 'mood', 'crisis']);
 // Arms and thighs are left out: the app keeps a left and a right, and a spoken "arms 14" names neither.
 const NUMBER_KINDS = { weight: [20, 900], waist: [10, 250], chest: [10, 250], hips: [10, 250], neck: [5, 100] };
 
-// Self-harm and suicide, in English and in Hindi written in Latin letters (Hinglish). Deliberately
-// broad: a false alarm shows a kind message with helplines; a miss is not acceptable.
-const CRISIS = [
-  /\bsuicid/i, /\bkill(ing)? my ?self\b/i, /\bend (it all|my life)\b/i, /\bwant(ed)? to die\b/i,
-  /\b(don'?t|do not|no) (want|wanna) to (live|be alive|be here)\b/i, /\bno (reason|point) (to|in) (live|living)\b/i,
-  /\bself[- ]?harm/i, /\b(cut|hurt|harm)(ting)? my ?self\b/i, /\bbetter off dead\b/i,
-  /\bmar(na|ne) (chahta|chahti|chahte)\b/i, /\bmar jaa?(na|un|u)\b/i, /\bjeena nahi?\b/i, /\bjeene ka (mann|man) nahi\b/i,
-  /\bkhud ko (nuksan|nuksaan|hurt|chot)\b/i, /\baatm ?hatya\b/i, /\bkhudkushi\b/i,
-];
-export const crisisScreen = text => CRISIS.some(r => r.test(String(text || '')));
+export { crisisScreen, CRISIS_MESSAGE };
 
-export const CRISIS_MESSAGE = 'I’m really sorry you’re feeling like this. You don’t have to go through it alone. ' +
-  'Please talk to someone now: Samaritans on 116 123 (free, any time, UK), or NHS 111. ' +
-  'If you are in danger or might act on these thoughts, call 999. ' +
-  'If you’re in India, call Tele-MANAS on 14416. The check-in is paused; your plan stays as it is.';
+// Said by code when a flag came with an answer that could not be used, so it is never passed over.
+export const FLAG_SAY = {
+  medical: 'That is one for a doctor or physio, so I won’t suggest any calorie change this week. If it is severe or happening now, call 999, or 112 in India.',
+  eating: 'Thank you for telling me. I won’t suggest any calorie cuts for the next four weeks. If food is weighing on you, a GP is a good person to talk to.',
+  mood: 'I’m sorry it has felt heavy. If it gets too much, Samaritans are on 116 123, free, any time (UK), and Tele-MANAS is on 14416 (India).',
+};
 
 // "That's all", "done", "bas", "enough for today": the rest of the topics are skipped.
 // Only when that is the whole message: "done squats today" is an answer, not an ending.
-export const endRequested = text => /^\s*(that'?s (all|it)( for (now|today))?|(i'?m |all )?done|enough( for (now|today))?|stop|bas( itna)?( hi)?|ho gaya|khatam)\s*[.!]*\s*$/i.test(String(text || ''));
+export const endRequested = text => /^\s*(that'?s (all|it)( for (now|today))?|(i'?m |all )?done|enough( for (now|today))?|stop|bas( itna)?( hi)?|ho gaya|khatam)\s*[.!]*\s*$/i.test(plain(text));
 
 const round = (n, k = 1) => (n == null || !Number.isFinite(Number(n)) ? null : Math.round(Number(n) * 10 ** k) / 10 ** k);
 
@@ -79,18 +73,20 @@ export function displayFacts(brain, S = {}) {
   };
 }
 
-/** Every number the model may write: those in FACTS, and those the person typed in this conversation. */
-export function allowedNumbers(facts, convo) {
+/** The numbers in FACTS: what code worked out. A calorie figure or a weekly rate may come only from here. */
+export function factNumbers(facts) {
   const out = new Set();
   const add = v => { if (typeof v === 'number' && Number.isFinite(v)) { out.add(String(v)); out.add(String(Math.round(v))); out.add(String(Math.abs(v))); out.add(String(Math.round(Math.abs(v)))); } };
   // Strings in FACTS (the brain's reasons) were written by code, so their numbers count too.
   const words = t => { for (const n of String(t).match(/\d+(?:\.\d+)?/g) || []) add(Number(n)); };
   const walk = v => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') Object.values(v).forEach(walk); else if (typeof v === 'string') words(v); else add(v); };
   walk(facts);
-  if (facts.band && facts.band.sleepMinAvg) { const m = facts.band.sleepMinAvg; add(Math.floor(m / 60)); add(m % 60); add(round(m / 60)); }
-  for (const n of saidNumbers(convo)) out.add(n);
+  if (facts && facts.band && facts.band.sleepMinAvg) { const m = facts.band.sleepMinAvg; add(Math.floor(m / 60)); add(m % 60); add(round(m / 60)); }
   return out;
 }
+
+/** Every number the model may write: those in FACTS, and those the person typed in this conversation. */
+export const allowedNumbers = (facts, convo) => new Set([...factNumbers(facts), ...saidNumbers(convo)]);
 
 /** The numbers the person typed or said in this conversation. */
 export function saidNumbers(convo) {
@@ -101,14 +97,34 @@ export function saidNumbers(convo) {
   return out;
 }
 
-// A number tied to a unit is a claim about their data; plain counts up to 14 ("7 days", "1 to 3") are not.
-const UNIT_NUMBER = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(kg|kgs|kilos?|lbs?|pounds?|cm|in\b|inch(?:es)?|kcal|cal(?:ories)?|g\b|grams?|steps?|bpm|%|h\b|hrs?|hours?|mins?|minutes?)/gi;
-export function unknownNumbers(say, allowed) {
+const NUMBER = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?:\s*(kg|kgs|kilos?|lbs?|pounds?|cm|in\b|inch(?:es)?|kcals?|cals?\b|calories?|g\b|grams?|steps?|bpm|%|h\b|hrs?|hours?|mins?|minutes?))?/gi;
+// Clock times, "24/7" and the helplines are not claims about anyone's data.
+const NOT_DATA = /\b\d{1,2}:\d{2}\b|\b24\/7\b|\b116 ?123\b|\b14416\b|\b(?:999|112|111)\b(?!\s*(?:k?cal|g\b|kg|steps))/gi;
+
+/**
+ * The numbers in `say` it had no right to. `allowed`: FACTS plus what the person typed. `known`:
+ * FACTS alone, which is all a calorie figure, a weekly rate or a fast may come from: "can I eat
+ * 900 kcal?" does not make 900 a number Coach may suggest. A plain count up to 14 ("7 days",
+ * "1 to 3") is free; a bigger one is checked with or without a unit.
+ */
+export function unknownNumbers(say, allowed, known = allowed) {
+  const text = String(say || '').normalize('NFKC').replace(/[\u0966-\u096F]/g, d => String(d.charCodeAt(0) - 0x966))
+    .replace(NOT_DATA, ' ').replace(/(\d+(?:\.\d+)?)\s?k\b/gi, (_, n) => String(Math.round(Number(n) * 1000)));
   const bad = [];
-  for (const m of String(say || '').matchAll(UNIT_NUMBER)) {
-    const n = m[1].replace(/,/g, '');
-    if (!allowed.has(n) && !allowed.has(String(Math.round(Number(n))))) bad.push(m[0]);
+  for (const m of text.matchAll(NUMBER)) {
+    const n = m[1].replace(/,/g, ''), v = Number(n), unit = (m[2] || '').toLowerCase();
+    const before = text.slice(Math.max(0, m.index - 28), m.index), after = text.slice(m.index + m[0].length, m.index + m[0].length + 16);
+    const has = set => set.has(n) || set.has(String(v)) || set.has(String(Math.round(v)));
+    const calories = /^k?cal/.test(unit) || (!unit && (/\bk?cal(orie)?s?\b[^.!?\d]*$/i.test(before) || /^\s*(a day )?(of )?k?cal/i.test(after)));
+    const rate = /^(kg|kilo|lb|pound|%)/.test(unit) && /^\s*(a|per|every|each|\/)\s*(week|wk|month|day)/i.test(after);
+    const fast = /\bfast(ing)? (for )?$/i.test(before);
+    let ok;
+    if (calories || rate || fast) ok = has(known) || (calories && !unit && v <= 14);
+    else if (unit) ok = has(allowed);
+    else ok = v <= 14 || (/^\s*days?\b/i.test(after) && [21, 28, 30].includes(v)) || has(v >= 500 ? known : allowed);
+    if (!ok) bad.push(m[0].trim());
   }
+  for (const m of text.matchAll(/\b(?:\w+ )?(?:hundred|thousand)\b(?!\s*(?:percent|per cent|times))/gi)) bad.push(m[0]);
   return bad;
 }
 
@@ -153,6 +169,8 @@ function str(v, max) { return typeof v === 'string' ? v.trim().slice(0, max) : '
 
 /**
  * The model's answer, checked. { ok: true, reply } with only what passed, or { ok: false, errors }.
+ * Either way `redFlag` is what it flagged: a warning sign counts however the rest of the answer
+ * fares, even when it is not whole JSON.
  * `ctx` = { facts, convo, allowed (Set of numbers), moves (allowed kcal changes) }.
  */
 export function parseReply(text, ctx) {
@@ -161,14 +179,19 @@ export function parseReply(text, ctx) {
     const raw = String(text || '');
     const a = raw.indexOf('{'), b = raw.lastIndexOf('}');
     v = JSON.parse(raw.slice(a, b + 1));
-  } catch { return { ok: false, errors: ['not JSON'] }; }
-  if (!v || typeof v !== 'object') return { ok: false, errors: ['not an object'] };
+  } catch {
+    const m = /"redFlag"\s*:\s*"(\w+)"/.exec(String(text || ''));
+    return { ok: false, errors: ['not JSON'], redFlag: m && FLAGS.has(m[1]) ? m[1] : null };
+  }
+  if (!v || typeof v !== 'object') return { ok: false, errors: ['not an object'], redFlag: null };
+  const redFlag = FLAGS.has(v.redFlag) ? v.redFlag : null;
+  const known = factNumbers(ctx.facts);
   const errors = [];
   const say = str(v.say, MAX_SAY + 1);
   if (!say) errors.push('say is empty');
   if (say.length > MAX_SAY) errors.push('say is too long');
-  const unknown = unknownNumbers(say, ctx.allowed);
-  if (unknown.length) errors.push('numbers not in FACTS: ' + unknown.join(', '));
+  const unknown = unknownNumbers(say, ctx.allowed, known);
+  if (unknown.length) errors.push('numbers not in FACTS: ' + unknown.join(', ') + ' (a calorie figure must be one from FACTS, never one they typed)');
   const open = new Set(openTopics(ctx.convo));
   const filled = {};
   if (v.filled && typeof v.filled === 'object') for (const [k, s] of Object.entries(v.filled)) if (open.has(k) && str(s, MAX_FILLED)) filled[k] = str(s, MAX_FILLED);
@@ -178,7 +201,6 @@ export function parseReply(text, ctx) {
   const numbers = (Array.isArray(v.numbers) ? v.numbers : []).filter(n => n && NUMBER_KINDS[n.kind] && Number.isFinite(Number(n.value))
     && Number(n.value) >= NUMBER_KINDS[n.kind][0] && Number(n.value) <= NUMBER_KINDS[n.kind][1] && said.has(String(Number(n.value)))).slice(0, 4)
     .map(n => ({ kind: n.kind, value: Number(n.value), unit: str(n.unit, 6) }));
-  const redFlag = FLAGS.has(v.redFlag) ? v.redFlag : null;
   let verdict = null;
   if (v.verdict && typeof v.verdict === 'object') {
     const list = x => (Array.isArray(x) ? x : []).map(s => str(s, 240)).filter(Boolean).slice(0, 3);
@@ -190,15 +212,15 @@ export function parseReply(text, ctx) {
       moveReplaced: Number.isFinite(move) && !ctx.moves.includes(move),
     };
     const vText = [...verdict.wins, ...verdict.changes, verdict.focus, verdict.question].join(' ');
-    const u2 = unknownNumbers(vText, ctx.allowed);
+    const u2 = unknownNumbers(vText, ctx.allowed, known);
     if (u2.length) errors.push('verdict numbers not in FACTS: ' + u2.join(', '));
   }
   // The verdict comes when, and only when, nothing is left open after this answer.
   const stillOpen = [...open].filter(k => !filled[k]);
   if (verdict && stillOpen.length) errors.push('verdict given while OPEN_TOPICS is not empty: ask about ' + stillOpen[0]);
   if (!verdict && !stillOpen.length) errors.push('OPEN_TOPICS is empty: give the verdict now');
-  if (errors.length) return { ok: false, errors };
-  return { ok: true, reply: { say, filled, numbers, redFlag, done: v.done === true, verdict } };
+  if (errors.length) return { ok: false, errors, redFlag };
+  return { ok: true, redFlag, reply: { say, filled, numbers, redFlag, done: v.done === true, verdict } };
 }
 
 /** Starts a conversation: every topic open except what the logs already answer. */
@@ -222,6 +244,8 @@ export function opener(facts, name) {
   return `Hi${who ? ' ' + who : ''}.${fact} How did the last 7 days feel?`;
 }
 
+const KEEP = 'Keep your calories as they are this week.';
+
 /** Takes a checked reply into the conversation. Returns what the screen should show next. */
 export function applyReply(convo, reply, { today, ended = false }) {
   for (const [k, s] of Object.entries(reply.filled)) convo.topics[k] = { state: 'filled', value: s };
@@ -232,7 +256,8 @@ export function applyReply(convo, reply, { today, ended = false }) {
   if (reply.verdict && openTopics(convo).length === 0) {
     const v = { ...reply.verdict };
     // A medical or eating flag in this conversation: no calorie change is offered.
-    if (convo.flags.includes('medical') || convo.flags.includes('eating')) v.move = 0;
+    // Its words go with it: "drop 100 kcal" over a verdict that changes nothing would mislead.
+    if ((convo.flags.includes('medical') || convo.flags.includes('eating')) && v.move) { v.move = 0; v.changes = [KEEP]; }
     convo.verdict = v;
     convo.status = 'done';
   }
@@ -253,12 +278,26 @@ export function fallbackQuestion(convo) {
   return { topic: k, say: q };
 }
 
-/** The verdict code writes itself: the quick form, or the model unusable twice. */
-export function codeVerdict(brain) {
+/**
+ * The verdict code writes itself: the quick form, or the model unusable twice. After a flag (in this
+ * conversation, or one still in force from another) it changes nothing and sets no target to chase.
+ */
+export function codeVerdict(brain, flags = []) {
+  const held = flags.includes('medical') || (brain.holdUntil && brain.holdUntil > brain.today);
+  const eating = flags.includes('eating') || (brain.noCutUntil && brain.noCutUntil >= brain.today);
+  if (held || flags.includes('eating')) {
+    return { wins: [], changes: [KEEP], focus: held ? 'Look after yourself first. If you have not yet, talk to a doctor about what you shared.' : 'Eat regular meals, and talk to a GP if food is weighing on you.', question: '', move: 0, byCode: true };
+  }
   const rec = brain.moves.find(m => m.recommended) || brain.moves[0] || { kcal: 0 };
-  const change = rec.kcal === 0 ? 'Keep your calories as they are this week.'
+  const change = rec.kcal === 0 ? KEEP
     : `Change your calorie target by ${rec.kcal > 0 ? '+' : ''}${rec.kcal} kcal, to ${rec.to}.`;
-  return { wins: [], changes: [change, ...brain.reasons.slice(0, 2)], focus: brain.stepTarget ? `Aim for ${brain.stepTarget} steps a day.` : 'Log your food and weigh in most mornings.', question: '', move: rec.kcal, byCode: true };
+  return { wins: [], changes: [change, ...brain.reasons.slice(0, 2)], focus: eating ? 'Eat regular meals, and talk to a GP if food is weighing on you.' : brain.stepTarget ? `Aim for ${brain.stepTarget} steps a day.` : 'Log your food and weigh in most mornings.', question: '', move: rec.kcal, byCode: true };
+}
+
+/** Drops every kept conversation. The dates that keep them safe (no cuts, a hold) are not words and stay. */
+export function dropConvos(doc) {
+  if (doc.coach && typeof doc.coach === 'object') doc.coach.convos = [];
+  return { ok: true };
 }
 
 /** Keeps the last KEEP_CONVOS conversations of the last KEEP_DAYS days. */

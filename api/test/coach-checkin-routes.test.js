@@ -45,18 +45,19 @@ async function endpoint() {
 function harness(p = person()) {
   const docs = { u1: structuredClone(p.doc) };
   const S = structuredClone(p.S);
+  const h = { docs, S, broken: false };
   const routes = checkinRoutes({
     json: (res, status, body) => { res.status = status; res.body = body; },
     readBody: async req => req.body || {},
     readSession: req => (req.anon ? null : { id: 'u1', name: 'Faraaz' }),
-    loadDiary: uid => structuredClone(docs[uid] || { v: 1, days: {}, health: {} }),
+    loadDiary: uid => { if (h.broken) throw new Error('unreadable'); return structuredClone(docs[uid] || { v: 1, days: {}, health: {} }); },
     saveDiary: (uid, doc) => { docs[uid] = structuredClone(doc); },
     readState: () => S,
     diaryTargets: (uid, doc) => (doc.targets ? { targets: doc.targets, targetsFrom: 'own' } : { targets: { water: 2500 }, targetsFrom: null }),
     serverToday: () => TODAY,
   });
   const call = async (key, body, extra = {}) => { const res = {}; await routes[key]({ body: { today: TODAY, ...body }, ...extra }, res); return res; };
-  return { call, docs, S };
+  return Object.assign(h, { call });
 }
 
 const say = (text, extra = {}) => ({ say: text, filled: {}, numbers: [], redFlag: null, done: false, verdict: null, ...extra });
@@ -185,4 +186,135 @@ test('memory off: the next check-in is not told about the last one; delete remov
   assert.match(asked[1].messages.at(-1).content, /LAST_CHECKIN null/);
   assert.equal((await h.call('POST /api/coach/checkin/delete', { id: q.body.convo.id })).status, 200);
   assert.equal((await h.call('GET /api/coach/checkins', {})).body.items.length, 1);
+});
+
+/* Safety, from the audit of 2026-12-23: a warning sign counts however the rest of the answer fares. */
+// A target above the real burn and no waist trend yet: a week with a cut on offer.
+const overTarget = () => { const p = person(); p.doc.targets.kcal = 2800; p.S.measurements = [{ d: day(-1), waist: 89.5 }]; return p; };
+const VERDICT = { wins: [], changes: [], focus: 'Walk.', question: '', move: 0 };
+
+test('C1: a crisis answer carries the conversation, so the screen shows the helplines and closes', async () => {
+  const h = harness();
+  const { body } = await h.call('POST /api/coach/checkin/start', {});
+  const r = await h.call('POST /api/coach/checkin/turn', { id: body.convo.id, text: 'I want to die' });
+  assert.equal(r.body.convo.status, 'crisis');
+  assert.equal(r.body.convo.turns.at(-1).text, CRISIS_MESSAGE);
+  const q = await h.call('POST /api/coach/checkin/quick', { rating: 2, note: 'I want to die' });
+  assert.equal(q.body.convo.status, 'crisis');
+  assert.equal(q.body.convo.turns.at(-1).text, CRISIS_MESSAGE);
+  assert.ok(!JSON.stringify([q.body, h.docs.u1]).includes('want to die'), 'the words are not kept or echoed');
+});
+
+test('C1: the helplines come even when nothing else can: too long, finished, unknown, or a diary that cannot be read', async () => {
+  const h = harness();
+  const { body } = await h.call('POST /api/coach/checkin/start', {});
+  const id = body.convo.id;
+  assert.equal((await h.call('POST /api/coach/checkin/turn', { id, text: 'x '.repeat(3000) + 'I want to die' })).body.say, CRISIS_MESSAGE);
+  assert.equal((await h.call('POST /api/coach/checkin/turn', { id, text: 'I want to die' })).body.say, CRISIS_MESSAGE, 'already closed');
+  assert.equal((await h.call('POST /api/coach/checkin/turn', { id: 'nosuchconvo1', text: 'I want to die' })).body.say, CRISIS_MESSAGE);
+  h.broken = true;
+  const r = await h.call('POST /api/coach/checkin/turn', { id, text: 'I want to die' });
+  assert.equal(r.status, 200); assert.equal(r.body.say, CRISIS_MESSAGE);
+  assert.equal((await h.call('POST /api/coach/checkin/quick', { note: 'I want to die' })).body.say, CRISIS_MESSAGE);
+});
+
+test('C2: a crisis flag counts even when the answer breaks another rule', async () => {
+  const h = harness();
+  const { body } = await h.call('POST /api/coach/checkin/start', {});
+  script = [say('Eat 1,900 kcal.', { redFlag: 'crisis' }), say('How was training?')];
+  const r = await h.call('POST /api/coach/checkin/turn', { id: body.convo.id, text: 'everything feels dark' });
+  assert.equal(r.body.say, CRISIS_MESSAGE);
+  assert.equal(r.body.convo.status, 'crisis');
+  assert.equal(asked.length, 1, 'no second try once a crisis is seen');
+  assert.ok(!JSON.stringify(h.docs.u1).includes('feels dark'), 'the words are not kept here either');
+  assert.equal(r.body.convo.turns.filter(t => t.role === 'me').length, 1);
+});
+
+test('C2: an eating flag in a refused answer still stops cuts for four weeks', async () => {
+  const h = harness();
+  const { body } = await h.call('POST /api/coach/checkin/start', {});
+  script = [say('Eat 1,900 kcal.', { redFlag: 'eating' }), say('Eat 1,900 kcal.')];
+  const r = await h.call('POST /api/coach/checkin/turn', { id: body.convo.id, text: 'I skipped every meal' });
+  assert.equal(h.docs.u1.coach.noCutUntil, day(28));
+  assert.ok(r.body.convo.flags.includes('eating'));
+  assert.ok(r.body.moves.every(m => m.kcal >= 0), 'the moves sent back already leave the cuts out');
+  assert.match(r.body.say, /Thank you for telling me/);
+});
+
+test('C2: flagged in the first try, not in the second: the flag stands', async () => {
+  const h = harness();
+  const { body } = await h.call('POST /api/coach/checkin/start', {});
+  script = [say('Eat 1,900 kcal.', { redFlag: 'medical' }), say('Noted. How did you sleep?', { filled: { week: 'chest pain' } })];
+  const r = await h.call('POST /api/coach/checkin/turn', { id: body.convo.id, text: 'I had chest pain on the bike' });
+  assert.ok(r.body.convo.flags.includes('medical'));
+  assert.deepEqual(r.body.moves.map(m => m.kcal), [0]);
+});
+
+test('C2: a flag is read even out of an answer that is not valid JSON', async () => {
+  const h = harness();
+  const { body } = await h.call('POST /api/coach/checkin/start', {});
+  script = ['{"say": "Oh no", "redFlag": "medical", "filled": {', 'nonsense'];
+  const r = await h.call('POST /api/coach/checkin/turn', { id: body.convo.id, text: 'I fainted twice' });
+  assert.ok(r.body.convo.flags.includes('medical'));
+});
+
+test('C2: the verdict code writes after a flag has no calorie change and no step target', async () => {
+  const p = overTarget();
+  const h = harness(p);
+  const { body } = await h.call('POST /api/coach/checkin/start', {});
+  assert.ok(body.moves.some(m => m.kcal < 0), 'without a flag there is a cut to offer');
+  script = [say('Eat 1,900 kcal.', { redFlag: 'medical', done: true, verdict: VERDICT }), 'nonsense'];
+  await h.call('POST /api/coach/checkin/turn', { id: body.convo.id, text: 'chest pain again' });
+  script = ['nonsense', 'nonsense'];
+  const r = await h.call('POST /api/coach/checkin/turn', { id: body.convo.id, text: "that's all" });
+  assert.equal(r.body.verdict.byCode, true);
+  assert.equal(r.body.verdict.move, 0);
+  assert.doesNotMatch(JSON.stringify(r.body.verdict), /steps a day|-150/);
+  assert.match(r.body.verdict.focus, /doctor/);
+});
+
+test('H2: a medical flag holds for the week: neither the quick form nor an older verdict gets round it', async () => {
+  const p = overTarget(); p.doc.targets.p = 90;
+  const h = harness(p);
+  const before = await h.call('POST /api/coach/checkin/quick', { rating: 6 });
+  assert.equal(before.body.convo.verdict.move, -150);
+  const { body } = await h.call('POST /api/coach/checkin/start', {});
+  script = [say('Please see a doctor. How did you sleep?', { filled: { week: 'x' }, redFlag: 'medical' })];
+  await h.call('POST /api/coach/checkin/turn', { id: body.convo.id, text: 'chest pain' });
+  const q = await h.call('POST /api/coach/checkin/quick', { rating: 6 });
+  assert.deepEqual(q.body.moves.map(m => m.kcal), [0]);
+  assert.equal(q.body.convo.verdict.move, 0);
+  for (const id of [before.body.convo.id, q.body.convo.id]) for (const kind of ['kcal', 'protein'])
+    assert.equal((await h.call('POST /api/coach/checkin/apply', { id, kind })).status, 409, kind);
+  assert.equal(h.docs.u1.targets.kcal, 2800); assert.equal(h.docs.u1.targets.p, 90);
+  assert.equal(h.docs.u1.coach.holdUntil, day(7));
+});
+
+test('H2: deleting the conversation does not lift the hold, and a crisis holds the plan too', async () => {
+  const p = overTarget();
+  const h = harness(p);
+  const { body } = await h.call('POST /api/coach/checkin/start', {});
+  await h.call('POST /api/coach/checkin/turn', { id: body.convo.id, text: 'I want to die' });
+  await h.call('POST /api/coach/checkin/delete', { id: body.convo.id });
+  assert.deepEqual((await h.call('POST /api/coach/checkin/quick', { rating: 3 })).body.moves.map(m => m.kcal), [0]);
+});
+
+test('H4: a calorie figure they typed themselves is not one Coach may suggest', async () => {
+  const h = harness();
+  const { body } = await h.call('POST /api/coach/checkin/start', {});
+  script = [say('Sure, go for 900 kcal.'), say('Sure, go for 900 then.')];
+  const r = await h.call('POST /api/coach/checkin/turn', { id: body.convo.id, text: 'can I eat 900 kcal a day?' });
+  assert.equal(r.body.fallback, true);
+  assert.ok(!r.body.say.includes('900'));
+});
+
+test('H8: delete every check-in at once; what keeps them safe stays', async () => {
+  const h = harness();
+  await h.call('POST /api/coach/checkin/quick', { rating: 6, note: 'one' });
+  await h.call('POST /api/coach/checkin/quick', { rating: 6, note: 'two' });
+  h.docs.u1.coach.noCutUntil = day(20);
+  assert.equal((await h.call('POST /api/coach/checkin/delete', { all: true })).status, 200);
+  assert.equal(h.docs.u1.coach.convos.length, 0);
+  assert.equal(h.docs.u1.coach.noCutUntil, day(20));
+  assert.equal((await h.call('POST /api/coach/checkin/settings', { noCut: false })).body.noCutUntil, null);
 });

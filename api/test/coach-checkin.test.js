@@ -14,7 +14,7 @@ const brain = {
 };
 const facts = displayFacts(brain, { unit: 'kg' });
 const convoWith = (...mine) => { const c = newConvo({ id: 'c1', today: '2026-12-20', brain }); for (const t of mine) c.turns.push({ role: 'me', text: t }); return c; };
-const ctx = (c = convoWith()) => ({ convo: c, allowed: allowedNumbers(facts, c), moves: brain.moves.map(m => m.kcal) });
+const ctx = (c = convoWith()) => ({ facts, convo: c, allowed: allowedNumbers(facts, c), moves: brain.moves.map(m => m.kcal) });
 
 test('crisis screen: English and Hinglish caught, ordinary gym talk not', () => {
   for (const t of ['I want to die', 'thinking about suicide', "I don't want to live anymore", 'I hurt myself again', 'mujhe marna chahta hoon', 'jeene ka mann nahi', 'khudkushi', 'self-harm'])
@@ -105,4 +105,47 @@ test('a number chip only for a reading they gave, inside a sane range', () => {
   const c = convoWith('I was 79.6 this morning, waist 34');
   const r = parseReply(JSON.stringify({ say: 'Noted.', filled: { week: 'ok' }, numbers: [{ kind: 'weight', value: 79.6, unit: 'kg' }, { kind: 'waist', value: 34, unit: 'in' }, { kind: 'weight', value: 75, unit: 'kg' }, { kind: 'neck', value: 9999, unit: 'cm' }], redFlag: null, done: false, verdict: null }), ctx(c));
   assert.deepEqual(r.reply.numbers.map(n => n.value), [79.6, 34]);
+});
+
+test('C3: the crisis phrases a real person types, in English, Hinglish, Hindi and Marathi', () => {
+  for (const t of [
+    'I don’t want to live anymore', 'i dont want to be here anymore', 'I want to take my own life', 'thinking of taking my life', "I can't go on", 'I can’t go on like this',
+    'I wish I was dead', 'wish I wasn’t here', 'I wish I had never been born', 'I want to disappear forever', 'thinking about ending it all', 'I want to end things',
+    'everyone is better off without me', 'I took an overdose', 'I swallowed all my pills', 'I hope I never wake up', 'nothing left to live for', 'I feel like hurting myself', 'suside', 'sucidal thoughts',
+    'I wanna die', "I can't live like this anymore", "I don't see the point in living", 'sometimes I think about not being here', 'want to jump off a bridge', "I'd rather be dead", 'jeene ki ichha nahi hai',
+    'mujhe marna hai', 'mujhe mar jana hai', 'zindagi khatam karni hai', 'main jaan de dunga', 'apni jaan le lunga', 'khudkhushi', 'aatmahatya', 'jee nahi sakta ab', 'ab jeena nahi hai',
+    'मुझे मरना है', 'मैं मरना चाहता हूँ', 'आत्महत्या', 'ख़ुदकुशी', 'जीना नहीं चाहता', 'ज़िंदगी खत्म', 'mala maraycha ahe', 'मला मरायचं आहे', 'जीव देणार',
+  ]) assert.ok(crisisScreen(t), t);
+});
+
+test('C3: ordinary words that only look like it are left alone', () => {
+  for (const t of [
+    'I cut myself shaving', 'I hurt myself squatting', 'hurt myself at the gym on Tuesday', 'dal marne wala tadka', 'ran 5 kms today', 'I succeeded this week', 'I want to end the cut',
+    "I can't go on holiday until June", 'overdosed on chai lol', 'want to end things with my old gym', 'bhook se mar jaunga', 'been killing myself in the gym', "I don't want to wake up early", 'main khud khush hoon', 'my legs want to die', 'suicide grip bench', "I don't want to live on salad", 'gym marna hai aaj', 'mujhe set marna hai', 'jee nahi lagta diet me',
+  ]) assert.ok(!crisisScreen(t), t);
+});
+
+test('a curly apostrophe ends the check-in too', () => { assert.ok(endRequested('that’s all')); assert.ok(endRequested('That’s it for today.')); });
+
+test('H4: numbers without a unit, in words, or beside "calories" are checked as well', () => {
+  const c = convoWith('can I do 900 kcal? I want to lose 5 kg. I walked 4000 steps, waist 34');
+  const p = say => parseReply(JSON.stringify({ say, filled: {}, numbers: [], redFlag: null, done: false, verdict: null }), ctx(c)).ok;
+  for (const t of ['Try 1500 a day.', 'Go for 900.', 'Go for 900 kcal.', 'Set your calories to 900.', 'Aim for nine hundred calories.', 'Lose 5 kg a week.', 'Fast for 48 hours.', 'Aim for 95 this week.'])
+    assert.equal(p(t), false, t);
+  for (const t of ['Your target is 2,400 kcal.', 'You walked 4,000 steps, good.', 'So your waist is 34.', 'From 1 to 10, how was it?', 'Over the last 28 days you held steady.', 'You want to lose 5 kg, I hear you.', 'Bed by 10:30 helps.', 'Call 116 123 any time.'])
+    assert.equal(p(t), true, t);
+});
+
+test('C2: a refused answer still says which flag it carried', () => {
+  const r = parseReply(JSON.stringify({ say: 'Eat 1,500 kcal.', filled: {}, numbers: [], redFlag: 'eating', done: false, verdict: null }), ctx());
+  assert.equal(r.ok, false); assert.equal(r.redFlag, 'eating');
+  assert.equal(parseReply('{"redFlag":"crisis", "say":', ctx()).redFlag, 'crisis');
+  assert.equal(parseReply('hello', ctx()).redFlag, null);
+});
+
+test('C2: a flagged verdict does not talk of a calorie change its button no longer has', () => {
+  const c = convoWith();
+  applyReply(c, { say: 'Plan.', filled: {}, numbers: [], redFlag: 'eating', done: true, verdict: { wins: [], changes: ['Drop 100 kcal.'], focus: 'Eat regular meals', question: '', move: -100 } }, { today: '2026-12-20', ended: true });
+  assert.equal(c.verdict.move, 0);
+  assert.deepEqual(c.verdict.changes, ['Keep your calories as they are this week.']);
 });

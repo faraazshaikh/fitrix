@@ -9,6 +9,7 @@
 // rename, and the directory after it. A few milliseconds per write.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 /** fsync of a directory, so a rename inside it is on disk. Best effort: some filesystems refuse. */
 export function syncDir(dir) {
@@ -35,4 +36,54 @@ export function atomicWrite(file, content, mode) {
   if (mode != null) { try { fs.chmodSync(tmp, mode); } catch { /* a host filesystem that refuses chmod */ } }
   fs.renameSync(tmp, file);
   syncDir(path.dirname(file));
+}
+
+/** A kept file that is there but cannot be read, and has no copy that can. `code` is 'damaged'. */
+export class DamagedFileError extends Error {
+  constructor(file, why) { super(`${path.basename(file)} cannot be read (${why})`); this.code = 'damaged'; }
+}
+
+const parseObject = text => { const v = JSON.parse(text); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object'); return v; };
+
+/**
+ * A JSON object kept with saveJson, or null when there is none yet. A damaged file is never read as
+ * an empty one, because the next save would then wipe what it holds (as server.js loadDb): it is
+ * copied aside once, the copy of the last save (`.bak`) is used, and without one this throws.
+ */
+export function loadJson(file) {
+  let raw;
+  try { raw = fs.readFileSync(file, 'utf8'); }
+  catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  try { return parseObject(raw); } catch (err) {
+    // Named after its content, so reading the same damaged file again does not pile up copies.
+    const aside = `${file}.unreadable-${crypto.createHash('sha256').update(raw).digest('hex').slice(0, 12)}`;
+    if (!fs.existsSync(aside)) {
+      try { fs.copyFileSync(file, aside); } catch { /* the original stays where it is anyway */ }
+      console.error(`${path.basename(file)} cannot be read (${err.message}); kept a copy as ${path.basename(aside)}`);
+    }
+    try { return parseObject(fs.readFileSync(file + '.bak', 'utf8')); }
+    catch { throw new DamagedFileError(file, err.message); }
+  }
+}
+
+/** `value` at `file`, durably, and a second copy beside it for loadJson to fall back on. */
+export function saveJson(file, value) {
+  const text = JSON.stringify(value);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  atomicWrite(file, text);
+  try { atomicWrite(file + '.bak', text); }
+  catch (e) { console.error(`${path.basename(file)}.bak could not be written`, e.message); }
+}
+
+/** Removes a file kept with saveJson and every copy of it. True when the file itself was there. */
+export function removeJson(file) {
+  const dir = path.dirname(file), name = path.basename(file);
+  let had = false, names = [];
+  try { names = fs.readdirSync(dir); } catch { return false; }
+  for (const n of names) {
+    if (n !== name && n !== name + '.bak' && n !== name + '.tmp' && n !== name + '.bak.tmp' && !n.startsWith(name + '.unreadable-')) continue;
+    fs.unlinkSync(path.join(dir, n));
+    if (n === name) had = true;
+  }
+  return had;
 }

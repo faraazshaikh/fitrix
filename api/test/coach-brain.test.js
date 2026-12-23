@@ -145,3 +145,37 @@ test('an lb profile (weights stored in lb) gives the same kg facts as a kg one',
   assert.deepEqual(lb.expenditure, kg.expenditure);
   assert.deepEqual(lb.moves, kg.moves);
 });
+
+/* C4 (audit 2026-12-23): the burn sets the size of a change, the week sets its direction. */
+const week3 = ({ goal, perDay = 0, start = 80, ate, target, waists = [], doc = {} }) => brainFacts({ S: { bodyweight: weights(60, start, perDay), measurements: waist(waists), sex: 'male' }, doc: { days: food(21, ate), ...doc }, targets: { kcal: target, p: 150 }, goal, today: TODAY });
+
+test('C4: losing too fast never gets a cut, even when the target sits above the real burn', () => {
+  for (const goal of ['recomp', 'lose']) {
+    const f = week3({ goal, perDay: -0.14, start: 88, ate: 1600, target: 3200 });
+    assert.equal(f.situation, 'losing-too-fast', goal);
+    assert.equal(f.expenditure.confidence, 'high');
+    assert.ok(f.moves.every(m => m.kcal >= 0), JSON.stringify(f.moves));
+    assert.ok(f.reasons.some(r => /under your target/.test(r)), 'says why: they eat under the target');
+  }
+});
+
+test('C4: gaining too fast never gets more calories, even when the target sits under the real burn', () => {
+  const f = week3({ goal: 'gain', perDay: 0.1, start: 74, ate: 3200, target: 2200 });
+  assert.equal(f.situation, 'gaining-too-fast');
+  assert.ok(f.moves.every(m => m.kcal <= 0), JSON.stringify(f.moves));
+});
+
+test('C4: on track means no change', () => {
+  const f = week3({ goal: 'recomp', ate: 2400, target: 2800, waists: [[0, 88], [14, 89]] });
+  assert.equal(f.situation, 'on-track');
+  assert.deepEqual(f.moves.map(m => [m.kcal, m.recommended]), [[0, true]]);
+});
+
+test('H2: a hold leaves "no change" only, with no protein or step target, until its day', () => {
+  const held = week3({ goal: 'recomp', ate: 2400, target: 2800, doc: { coach: { holdUntil: addDays(TODAY, 1) } } });
+  assert.deepEqual(held.moves.map(m => m.kcal), [0]);
+  assert.equal(held.protein.move, null);
+  assert.equal(held.stepTarget, null);
+  const after = week3({ goal: 'recomp', ate: 2400, target: 2800, doc: { coach: { holdUntil: TODAY } } });
+  assert.ok(after.moves.some(m => m.kcal === -150));
+});

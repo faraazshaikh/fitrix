@@ -12,4 +12,11 @@ describe('the tab bar', () => {
     expect(cond).toContain('needsMobileOnboarding')
     expect(app).toMatch(/\{!noTabs && <TabBar /)
   })
+
+  // Audit 2026-12-23, H1: the tab bar lay over the check-in's Send button and took its taps.
+  it('stays away from both chats, whose composer sits where the tabs would be', () => {
+    const cond = app.match(/const noTabs = ([^\n]+)/)?.[1] || ''
+    expect(cond).toContain("'/coach'")
+    expect(cond).toContain("'/coach/checkin'")
+  })
 })

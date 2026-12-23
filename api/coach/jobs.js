@@ -83,6 +83,12 @@ export function clearUser(uid) {
   invalidateCohort();
 }
 
+/** The profile itself is gone: not even today's count is left (there is no cap to keep any more). */
+export function removeUser(uid) {
+  clearUser(uid);
+  try { fs.unlinkSync(userFile(uid)); } catch { /* nothing left */ }
+}
+
 /** Every profile with a state file — the population a cohort is drawn from. */
 export function listUserIds() {
   try {

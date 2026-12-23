@@ -285,3 +285,45 @@ test('coach goal and brain: own only, checked, and the brain asks for a goal fir
   assert.equal((await h.call('GET', '/api/diary/brain?today=2001-01-01', undefined, as(A))).body.today, new Date().toISOString().slice(0, 10));
   assert.equal((await h.call('POST', '/api/diary/goal', { goal: null }, as(A))).body.goal, null);
 });
+
+test('H5: a damaged diary answers an error, never an empty day, and a tap does not overwrite it', async t => {
+  const h = await start(t);
+  const f = path.join(h.dataDir, 'diary', A + '.json');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, '{"v":1,"days":{');
+  const r = await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A));
+  assert.equal(r.status, 503); assert.equal(r.body.code, 'damaged');
+  const w = await h.call('POST', '/api/diary/water', { date: today, ml: 250 }, as(A));
+  assert.equal(w.status, 503); assert.equal(w.body.code, 'damaged');
+  assert.equal(fs.readFileSync(f, 'utf8'), '{"v":1,"days":{');
+});
+
+test('H8: "Reset everything" clears my diary and Coach chats, and nobody else\'s', async t => {
+  const h = await start(t);
+  for (const u of [A, B]) await h.call('POST', '/api/diary/water', { date: today, ml: 250 }, as(u));
+  assert.equal((await h.call('POST', '/api/diary/reset', {})).status, 401);
+  assert.equal((await h.call('POST', '/api/diary/reset', {}, as(A))).status, 200);
+  assert.equal((await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A))).body.water, 0);
+  assert.equal((await h.call('GET', '/api/diary/day?date=' + today, undefined, as(B))).body.water, 250);
+  assert.deepEqual(fs.readdirSync(path.join(h.dataDir, 'diary')).filter(x => x.startsWith(A)), []);
+});
+
+test('H8: "forget" clears the check-in chats, keeps the food and the no-cuts date; a deleted account leaves no Coach file', async t => {
+  const h = await start(t);
+  await h.call('POST', '/api/diary/water', { date: today, ml: 250 }, as(A));
+  assert.equal((await h.call('POST', '/api/coach/checkin/quick', { rating: 6, note: 'private words' }, as(A))).status, 200);
+  const f = path.join(h.dataDir, 'diary', A + '.json');
+  const doc = JSON.parse(fs.readFileSync(f, 'utf8')); doc.coach.noCutUntil = '2099-01-01'; fs.writeFileSync(f, JSON.stringify(doc));
+  assert.equal((await h.call('POST', '/api/coach/forget', {}, as(A))).status, 200);
+  const kept = fs.readFileSync(f, 'utf8') + fs.readFileSync(f + '.bak', 'utf8');
+  assert.ok(!kept.includes('private words'));
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).coach.noCutUntil, '2099-01-01');
+  assert.equal((await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A))).body.water, 250);
+  // Today's job count is what "forget" leaves behind; an account's own delete must not.
+  const cf = path.join(h.dataDir, 'coach', A + '.json');
+  fs.mkdirSync(path.dirname(cf), { recursive: true });
+  fs.writeFileSync(cf, JSON.stringify({ daily: { date: today, count: 1 }, history: [] }));
+  const del = await h.call('POST', '/api/admin/user/delete', { id: A }, as(ADMIN));
+  assert.equal(del.status, 200, JSON.stringify(del.body));
+  assert.ok(!fs.existsSync(cf), 'data/coach/<uid>.json is gone');
+});

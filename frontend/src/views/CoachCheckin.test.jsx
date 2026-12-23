@@ -94,4 +94,41 @@ describe('Talk to Coach', () => {
     expect(calls.find(c => c[0] === '/api/coach/checkin/quick')[1].rating).toBe(7)
     expect(host.textContent).toContain('Worked out from your logs.')
   })
+
+  // Audit 2026-12-23, C1: the helplines are on screen whatever shape the answer has.
+  it('a crisis answer shows the helplines and closes the box to type in', async () => {
+    await mount(); await click('Start check-in')
+    server.turn = { say: 'Please talk to someone now: Samaritans on 116 123.', crisis: true, done: true, convo: convo({ status: 'crisis', turns: [{ role: 'coach', text: 'Please talk to someone now: Samaritans on 116 123.' }] }) }
+    await type('a dark message')
+    expect(host.textContent).toContain('116 123')
+    expect(host.querySelector('.composer')).toBeNull()
+  })
+
+  it('an answer without a conversation (an older server) is still shown', async () => {
+    await mount(); await click('Start check-in')
+    server.turn = { say: 'Samaritans on 116 123.', crisis: true, done: true }
+    await type('a dark message')
+    expect(host.textContent).toContain('Samaritans on 116 123.')
+    expect(host.querySelector('.composer')).toBeNull()
+  })
+
+  it('no connection: a message that says they may be in danger still gets the helplines', async () => {
+    await mount(); await click('Start check-in')
+    server.fail = { path: '/api/coach/checkin/turn', message: 'offline' }
+    await type('I don’t want to live anymore')
+    expect(host.textContent).toContain('116 123')
+    expect(host.textContent).not.toContain('offline')
+  })
+
+  it('the quick form shows them too, with or without a connection', async () => {
+    const { crisisScreen } = await import('../../../api/crisis-core.js')
+    expect(crisisScreen('I want to die')).toBe(true)
+    server.fail = { path: '/api/coach/checkin/quick', message: 'offline' }
+    await mount(); await click('Quick 60-second check-in')
+    const ta = host.querySelector('textarea')
+    const set = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set
+    await act(async () => { set.call(ta, 'I want to die'); ta.dispatchEvent(new Event('input', { bubbles: true })) })
+    await click('Get my plan')
+    expect(host.textContent).toContain('116 123')
+  })
 })

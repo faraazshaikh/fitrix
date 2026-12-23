@@ -4107,7 +4107,7 @@ paths:
       tags: [coach]
       operationId: coachCheckinTurn
       summary: Say something to Coach
-      description: "One turn of the check-in. A crisis in the message is answered with helplines and no model call. The answer is checked: numbers must come from the week's facts or the person's words, a calorie move must be one the week allows, and the verdict comes only when every topic is answered or skipped."
+      description: "One turn of the check-in. A crisis in the message is answered with helplines and no model call, before anything else is checked. A medical flag or a crisis stops every change for 7 days, an eating flag stops cuts for 28. The answer is checked: numbers must come from the week's facts or the person's words, a calorie move must be one the week allows, and the verdict comes only when every topic is answered or skipped."
       requestBody:
         content:
           application/json:
@@ -4198,8 +4198,8 @@ paths:
     post:
       tags: [coach]
       operationId: coachCheckinDelete
-      summary: Delete one check-in
-      description: "Removes it for good."
+      summary: Delete one check-in, or all of them
+      description: "Removes it for good. `all` true removes every one; the no-cuts and hold dates stay."
       requestBody:
         content:
           application/json:
@@ -4207,6 +4207,7 @@ paths:
               type: object
               properties:
                 id: { type: string }
+                all: { type: boolean }
       responses:
         '200':
           description: Done.
@@ -4233,6 +4234,20 @@ paths:
       responses:
         '200':
           description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/reset:
+    post:
+      tags: [data]
+      operationId: diaryReset
+      summary: Delete my food diary
+      description: "Food, water, targets, habits, check-ins, weekly health averages and Coach check-in chats, with every copy of them. Foods and recipes I added stay. Part of \"Reset everything\"."
+      responses:
+        '200':
+          description: Deleted.
           content:
             application/json:
               schema: { type: object }
@@ -5183,7 +5198,7 @@ paths:
       summary: Drop everything the server holds for this profile
       description: |
         Consent withdrawn, or the Coach switched off for this profile: the job record,
-        the waiting proposal, the history and the sharing flag go at once, without waiting
+        the waiting proposal, the history, the weekly check-in chats and the sharing flag go at once, without waiting
         for a sync to carry the news. A job already running is cancelled where the adapter
         allows it and writes nothing back either way.
 

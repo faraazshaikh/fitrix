@@ -13,13 +13,14 @@ import { fetchFor } from './coach/node-fetch.js';
 import { addDays } from './week-core.js';
 import { brainFacts } from './coach-brain.js';
 import {
-  SYSTEM, CRISIS_MESSAGE, MAX_TURNS, crisisScreen, endRequested, displayFacts, allowedNumbers,
-  buildPrompt, parseReply, newConvo, opener, applyReply, fallbackQuestion, codeVerdict, pruneConvos, memoryOf,
+  SYSTEM, CRISIS_MESSAGE, FLAG_SAY, MAX_TURNS, crisisScreen, endRequested, displayFacts, allowedNumbers,
+  buildPrompt, parseReply, newConvo, opener, applyReply, fallbackQuestion, codeVerdict, pruneConvos, memoryOf, dropConvos,
 } from './coach-checkin.js';
 
 export const DAILY_TURNS = 80;
 const TIMEOUT_MS = 60000;
 const NO_CUT_DAYS = 28;
+const HOLD_DAYS = 7;
 const ID = /^[a-z0-9]{8,24}$/;
 
 const coachOf = doc => {
@@ -32,6 +33,13 @@ const view = c => ({
   topics: Object.fromEntries(Object.entries(c.topics || {}).map(([k, t]) => [k, t.state])),
   turns: c.turns.map(t => ({ role: t.role, text: t.text })),
 });
+// A warning sign, written where it outlives the conversation: a medical flag or a crisis stops every
+// change for a week, food worries stop cuts for four, whatever form or chat comes next.
+const later = (a, b) => (a && a > b ? a : b);
+function keepSafe(co, flag, today) {
+  if (flag === 'medical' || flag === 'crisis') co.holdUntil = later(co.holdUntil, addDays(today, HOLD_DAYS));
+  if (flag === 'eating') co.noCutUntil = later(co.noCutUntil, addDays(today, NO_CUT_DAYS));
+}
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
 export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiary, readState, diaryTargets, serverToday = () => new Date().toISOString().slice(0, 10) }) {
@@ -50,6 +58,31 @@ export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiar
   };
   // Write one change into the diary as it is now on disk.
   const write = (uid, change) => { const doc = loadDiary(uid); const r = change(doc); if (r && !r.error) saveDiary(uid, doc); return r; };
+
+  // Their own words say they may be in danger. The helplines go out whatever else is wrong: the
+  // record is best effort, and never holds the answer up. The words themselves are not kept. The
+  // answer carries a conversation, because that is what the screen draws.
+  function crisis(res, uid, today, id = null) {
+    let convo = null;
+    try {
+      write(uid, d => {
+        const co = coachOf(d);
+        keepSafe(co, 'crisis', today);
+        const c = id && co.convos.find(x => x.id === id && x.status === 'open');
+        if (c) {
+          // Seen by the model rather than by the screen: their message is saved already, so it is blanked.
+          const last = c.turns.at(-1);
+          if (last && last.role === 'me') last.text = '(not kept)'; else c.turns.push({ role: 'me', text: '(not kept)', at: today });
+          c.turns.push({ role: 'coach', text: CRISIS_MESSAGE, at: today });
+          c.status = 'crisis'; if (!c.flags.includes('crisis')) c.flags.push('crisis');
+          convo = view(c);
+        }
+        return { ok: true };
+      });
+    } catch (e) { console.error('coach check-in: a crisis answer could not be recorded for', uid, e.message); convo = null; }
+    if (!convo) convo = { id: id || newId(), startedOn: today, status: 'crisis', quick: !id, flags: ['crisis'], verdict: null, applied: [], topics: {}, turns: [{ role: 'coach', text: CRISIS_MESSAGE }] };
+    return json(res, 200, { say: CRISIS_MESSAGE, crisis: true, done: true, convo });
+  }
 
   // Can this person's check-in reach a model? Only an HTTP provider: one that spawns a runtime
   // needs the job sandbox, which a live conversation does not go through.
@@ -99,6 +132,8 @@ export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiar
       const body = await readBody(req);
       const id = String(body && body.id || '');
       const text = typeof (body && body.text) === 'string' ? body.text.trim() : '';
+      // First of all, before any check that could refuse the message and before any model sees it.
+      if (crisisScreen(text)) return crisis(res, user.id, dayFrom(body.today), id);
       const max = cfgStore.load().maxMessageLen || 1000;
       if (!ID.test(id)) return json(res, 400, { error: 'id missing', code: 'id' });
       if (!text) return json(res, 400, { error: 'say something first', code: 'text' });
@@ -111,18 +146,6 @@ export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiar
         let convo = coachOf(doc).convos.find(c => c.id === id);
         if (!convo) return json(res, 404, { error: 'check-in not found', code: 'id' });
         if (convo.status !== 'open') return json(res, 409, { error: 'this check-in is finished', code: 'closed' });
-
-        // A crisis is caught here, from their own words, before any model is asked anything. The
-        // words themselves are not kept.
-        if (crisisScreen(text)) {
-          write(user.id, d => {
-            const c = coachOf(d).convos.find(x => x.id === id);
-            c.turns.push({ role: 'me', text: '(not kept)', at: today }, { role: 'coach', text: CRISIS_MESSAGE, at: today });
-            c.status = 'crisis'; if (!c.flags.includes('crisis')) c.flags.push('crisis');
-            return { ok: true };
-          });
-          return json(res, 200, { say: CRISIS_MESSAGE, crisis: true, done: true });
-        }
 
         const { S, brain, facts } = brainFor(user.id, doc, today);
         const g = gate(user.id, S);
@@ -147,44 +170,50 @@ export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiar
         convo = coachOf(doc).convos.find(c => c.id === id);
         const memOff = !!coachOf(doc).memoryOff;
         const last = memOff ? null : memoryOf([...coachOf(doc).convos].reverse().find(c => c.id !== id && c.status === 'done'));
-        const ctx = { convo, allowed: allowedNumbers(facts, convo), moves: brain.moves.map(m => m.kcal) };
+        const ctx = { facts, convo, allowed: allowedNumbers(facts, convo), moves: brain.moves.map(m => m.kcal) };
 
         // Two tries; the second is told exactly what was refused.
+        // A flag counts from either try, also one whose answer was refused for something else.
         let reply = null, errors = [];
+        const flags = new Set();
         for (let i = 0; i < 2 && !reply; i++) {
           const prompt = buildPrompt(convo, facts, last) + (errors.length ? '\n\nYOUR LAST ANSWER WAS REFUSED: ' + errors.join('; ') + '. Answer again.' : '');
           const r = await ask(g, user.id, prompt);
           if (r.error) { errors = [r.error]; continue; }
           const p = parseReply(r.text, ctx);
+          if (p.redFlag) flags.add(p.redFlag);
+          if (p.redFlag === 'crisis') break;
           if (p.ok) reply = p.reply; else errors = p.errors;
         }
+        if (flags.has('crisis')) return crisis(res, user.id, today, id);
+        // Seen, but not in the answer that is shown: code says it.
+        const missed = ['medical', 'eating', 'mood'].filter(f => flags.has(f) && !(reply && reply.redFlag === f)).map(f => FLAG_SAY[f]).join(' ');
+        const lead = missed ? missed + ' ' : '';
 
         let out;
         write(user.id, d => {
           const c = coachOf(d);
           const x = c.convos.find(y => y.id === id);
+          for (const f of flags) { keepSafe(c, f, today); if (!x.flags.includes(f)) x.flags.push(f); }
           if (!reply) {
             // The model could not be used: a plain question from code, or the code-written verdict.
             x.aiFailures = (x.aiFailures || 0) + 1;
             const q = fallbackQuestion(x);
-            if (q) { x.turns.push({ role: 'coach', text: q.say, at: today }); out = { say: q.say, fallback: true, done: false }; }
-            else { x.verdict = codeVerdict(brain); x.status = 'done'; x.turns.push({ role: 'coach', text: 'Here is your plan for the week.', at: today }); out = { say: 'Here is your plan for the week.', fallback: true, done: true, verdict: x.verdict }; }
+            const line = lead + (q ? q.say : 'Here is your plan for the week.');
+            x.turns.push({ role: 'coach', text: line, at: today });
+            // The week is read again: a flag from this very answer already counts.
+            if (!q) { x.verdict = codeVerdict(brainFor(user.id, d, today).brain, x.flags); x.status = 'done'; }
+            out = { say: line, fallback: true, done: !q, ...(q ? {} : { verdict: x.verdict }) };
             return { ok: true };
           }
-          if (reply.redFlag === 'crisis') {
-            x.turns.push({ role: 'coach', text: CRISIS_MESSAGE, at: today });
-            x.status = 'crisis'; if (!x.flags.includes('crisis')) x.flags.push('crisis');
-            out = { say: CRISIS_MESSAGE, crisis: true, done: true };
-            return { ok: true };
-          }
-          // Food worries: no calorie cut for four weeks, whatever is said later.
-          if (reply.redFlag === 'eating') c.noCutUntil = addDays(today, NO_CUT_DAYS);
-          out = { ...applyReply(x, reply, { today }), flag: reply.redFlag };
+          out = { ...applyReply(x, { ...reply, say: lead + reply.say }, { today }), flag: reply.redFlag };
           return { ok: true };
         });
-        const fresh = coachOf(loadDiary(user.id)).convos.find(c => c.id === id);
-        json(res, 200, { ...out, convo: view(fresh), moves: brain.moves, protein: brain.protein });
+        const now = loadDiary(user.id);
+        const after = brainFor(user.id, now, today).brain;
+        json(res, 200, { ...out, convo: view(coachOf(now).convos.find(c => c.id === id)), moves: after.moves, protein: after.protein });
       } catch (e) {
+        if (e.code === 'damaged') throw e;   // server.js says what happened to the file
         console.error('coach check-in: turn failed for', user.id, e.message);
         json(res, 500, { error: 'Coach could not answer', code: 'error' });
       } finally {
@@ -209,6 +238,7 @@ export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiar
         if (x.status !== 'done' || !x.verdict) return { error: 'finish the check-in first', code: 'open' };
         if (x.startedOn < addDays(today, -7)) return { error: 'this check-in is more than a week old', code: 'old' };
         if (x.applied.some(a => a.kind === kind)) return { error: 'already applied', code: 'done' };
+        if (brain.holdUntil && brain.holdUntil > today) return { error: 'your plan stays as it is this week, after what you shared: talk to a doctor first', code: 'flag' };
         if (brain.targetsFrom === 'plan' || !d.targets) return { error: 'your targets come from your trainer: ask them', code: 'plan' };
         const t = { ...d.targets };
         let from, to;
@@ -248,7 +278,7 @@ export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiar
       const today = dayFrom(body.today);
       const note = typeof body.note === 'string' ? body.note.trim().slice(0, 600) : '';
       const rating = Number.isInteger(body.rating) && body.rating >= 1 && body.rating <= 10 ? body.rating : null;
-      if (note && crisisScreen(note)) return json(res, 200, { say: CRISIS_MESSAGE, crisis: true, done: true });
+      if (note && crisisScreen(note)) return crisis(res, user.id, today);
       const doc = loadDiary(user.id);
       const { brain } = brainFor(user.id, doc, today);
       const convo = newConvo({ id: newId(), today, brain });
@@ -274,6 +304,7 @@ export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiar
       const body = await readBody(req);
       const id = String(body && body.id || '');
       const r = write(user.id, d => {
+        if (body && body.all === true) return dropConvos(d);
         const co = coachOf(d);
         const n = co.convos.length;
         co.convos = co.convos.filter(c => c.id !== id);

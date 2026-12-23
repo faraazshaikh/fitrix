@@ -153,14 +153,25 @@ export function brainFacts({ S = {}, doc = {}, targets = null, targetsFrom = 'ow
   // until when cuts are off after an eating red flag.
   const log = doc && doc.coach && typeof doc.coach === 'object' ? doc.coach : {};
   const lastMoveOn = typeof log.lastMoveOn === 'string' && ISO.test(log.lastMoveOn) ? log.lastMoveOn : null;
+  // No change at all until this day: a medical flag, or a crisis, whichever conversation it was in.
+  const holdUntil = typeof log.holdUntil === 'string' && ISO.test(log.holdUntil) ? log.holdUntil : null;
   const noCutUntil = typeof log.noCutUntil === 'string' && ISO.test(log.noCutUntil) ? log.noCutUntil : null;
   const facts = {
     today, goal: GOALS.includes(goal) ? goal : null, sex, weight, expenditure, waist, adherence, recovery, training,
     targets: tk ? { kcal: tk, p: tp } : null, targetsFrom: targetsFrom === 'plan' ? 'plan' : 'own',
-    lastMoveOn, noCutUntil,
+    lastMoveOn, noCutUntil, holdUntil,
   };
   return { ...facts, ...situation(facts) };
 }
+
+// Which way the week lets the target move, whatever the real burn works out to: the burn sets the
+// size of a change, never its direction. Losing too fast is never answered with a cut, nor gaining
+// too fast with more food, and "on track" is left alone.
+const DIRECTION = {
+  'on-track': [0, 0], 'losing-too-fast': [0, 150], 'drifting-down': [0, 150], recover: [0, 150],
+  'gaining-fat': [-150, 0], 'gaining-too-fast': [-150, 0], 'drifting-up': [-150, 0],
+};
+const directionOf = (s, goal) => DIRECTION[s] || (s === 'stalled' ? (goal === 'gain' ? [0, 150] : [-150, 0]) : [-150, 150]);
 
 // The floors and caps api/nutrition.js keeps for a deficit.
 const floorFor = sex => (sex === 'female' ? 1200 : 1500);
@@ -214,19 +225,24 @@ export function situation(f) {
     // A loss never faster than 1% of body weight a week.
     if (f.weight.trend && f.goal === 'lose') want = Math.max(want, ex - (0.01 * f.weight.trend * KCAL_PER_KG_DAY));
     if (s === 'recover') want = Math.max(want, tk);
-    const step = Math.max(-150, Math.min(150, Math.round((want - tk) / 50) * 50));
+    const [lo, hi] = directionOf(s, f.goal);
+    const step = Math.max(lo, Math.min(hi, Math.round((want - tk) / 50) * 50)) || 0;
     recommended = step;
     if (!deltas.includes(step)) deltas = [step, 0];
     else deltas = [step, ...deltas.filter(d => d !== step)];
+    if (s === 'losing-too-fast' && want < tk) reasons.push('You are eating under your target: reaching it comes first.');
+    if (s === 'gaining-too-fast' && want > tk) reasons.push('You are eating over your target: keeping to it comes first.');
     reasons.push(`Your real burn is about ${Math.round(ex)} kcal a day (${f.expenditure.confidence} confidence).`);
   }
   // Guards that no answer can talk round: a trainer's targets, one change a week, no cut after an
   // eating red flag, and the floors.
+  const held = !!(f.holdUntil && f.holdUntil > f.today);
   let gated = null;
-  if (f.targetsFrom === 'plan') gated = 'Your targets come from your trainer\'s plan: ask them about any change.';
+  if (held) gated = 'Your plan stays as it is for now, after what you shared.';
+  else if (f.targetsFrom === 'plan') gated = 'Your targets come from your trainer\'s plan: ask them about any change.';
   else if (f.lastMoveOn && f.lastMoveOn > addDays(f.today, -7)) gated = `A change was applied on ${f.lastMoveOn}; the next one is possible from ${addDays(f.lastMoveOn, 7)}, so this one can be measured first.`;
   if (gated) { deltas = [0]; reasons.push(gated); }
-  if (f.noCutUntil && f.noCutUntil >= f.today) { deltas = deltas.filter(d => d >= 0); reasons.push('No calorie cuts for now, after what you shared about eating. That can be changed in Settings.'); }
+  if (f.noCutUntil && f.noCutUntil >= f.today) { deltas = deltas.filter(d => d >= 0); reasons.push('No calorie cuts for now, after what you shared about eating. You can change that in Settings, under Data & backup.'); }
   const moves = (tk ? deltas : [0]).filter(d => d >= 0 || tk + d >= floorFor(f.sex)).map(d => ({ kcal: d, to: tk ? tk + d : null, recommended: d === recommended }));
   if (!moves.some(m => m.kcal === 0)) moves.push({ kcal: 0, to: tk, recommended: false });
   if (!tk) reasons.push('No calorie target set: the coach can only suggest one once targets exist.');
@@ -234,9 +250,9 @@ export function situation(f) {
   // when the target is missing or under the range.
   const kg = f.weight.trend;
   const protein = kg ? { min: Math.round(kg * 1.6), max: Math.round(kg * 2.2), suggested: Math.round(kg * (f.goal === 'recomp' || f.goal === 'lose' ? 1.8 : 1.6)) } : null;
-  if (protein) protein.move = f.targetsFrom !== 'plan' && (!f.targets || !f.targets.p || f.targets.p < protein.min) ? protein.suggested : null;
+  if (protein) protein.move = !held && f.targetsFrom !== 'plan' && (!f.targets || !f.targets.p || f.targets.p < protein.min) ? protein.suggested : null;
   // Steps: the week's average a day plus 2,000, in 500s, up to 15,000.
   const st = f.recovery && f.recovery.steps;
-  const stepTarget = st ? Math.min(15000, Math.round((st + 2000) / 500) * 500) : null;
+  const stepTarget = st && !held ? Math.min(15000, Math.round((st + 2000) / 500) * 500) : null;
   return { situation: s, reasons, moves, protein, stepTarget };
 }

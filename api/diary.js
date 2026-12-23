@@ -4,10 +4,9 @@
 //
 // Calories and macros are worked out here from the food and the grams (foods.js), never taken
 // from the phone, except for a Quick add, which is the person typing a number on purpose.
-import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { atomicWrite } from './durable.js';
+import { loadJson, saveJson, removeJson } from './durable.js';
 import { gramsFor, macrosFor, UNITS } from './foods.js';
 
 export const SLOTS = ['breakfast', 'lunch', 'snacks', 'dinner'];
@@ -28,21 +27,17 @@ export const emptyDiary = () => ({ v: 1, targets: null, habits: [], days: {}, ch
 
 const fileOf = (dataDir, uid) => path.join(dataDir, 'diary', String(uid).replace(/[^a-zA-Z0-9_-]/g, '') + '.json');
 
+/** Empty when there is none yet. A damaged one comes from its copy, or throws (durable.js loadJson). */
 export function loadDiary(dataDir, uid) {
-  try {
-    const d = JSON.parse(fs.readFileSync(fileOf(dataDir, uid), 'utf8'));
-    return d && typeof d === 'object' ? { ...emptyDiary(), ...d } : emptyDiary();
-  } catch { return emptyDiary(); }
+  return { ...emptyDiary(), ...loadJson(fileOf(dataDir, uid)) };
 }
 
 export function saveDiary(dataDir, uid, doc) {
-  const f = fileOf(dataDir, uid);
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  atomicWrite(f, JSON.stringify(doc));
+  saveJson(fileOf(dataDir, uid), doc);
 }
 
 export function deleteDiary(dataDir, uid) {
-  try { fs.unlinkSync(fileOf(dataDir, uid)); return true; } catch { return false; }
+  return removeJson(fileOf(dataDir, uid));
 }
 
 /**
