@@ -23,7 +23,7 @@ test('the trend smooths a one-day water swing: 1.5 kg up for one day moves it 0.
 });
 
 test('real expenditure: steady weight on 2,400 kcal means burning about 2,400', () => {
-  const f = brainFacts({ S: { bodyweight: weights(40, 80), sex: 'male' }, doc: { days: food(21, 2400) }, targets: { kcal: 2400, p: 150 }, goal: 'recomp', today: TODAY });
+  const f = brainFacts({ S: { bodyweight: weights(40, 80), sex: 'male' }, doc: { days: food(28, 2400) }, targets: { kcal: 2400, p: 150 }, goal: 'recomp', today: TODAY });
   assert.equal(f.expenditure.kcal, 2400);
   assert.equal(f.expenditure.confidence, 'high');
 });
@@ -147,7 +147,7 @@ test('an lb profile (weights stored in lb) gives the same kg facts as a kg one',
 });
 
 /* C4 (audit 2026-12-23): the burn sets the size of a change, the week sets its direction. */
-const week3 = ({ goal, perDay = 0, start = 80, ate, target, waists = [], doc = {} }) => brainFacts({ S: { bodyweight: weights(60, start, perDay), measurements: waist(waists), sex: 'male' }, doc: { days: food(21, ate), ...doc }, targets: { kcal: target, p: 150 }, goal, today: TODAY });
+const week3 = ({ goal, perDay = 0, start = 80, ate, target, waists = [], doc = {} }) => brainFacts({ S: { bodyweight: weights(60, start, perDay), measurements: waist(waists), sex: 'male' }, doc: { days: food(28, ate), ...doc }, targets: { kcal: target, p: 150 }, goal, today: TODAY });
 
 test('C4: losing too fast never gets a cut, even when the target sits above the real burn', () => {
   for (const goal of ['recomp', 'lose']) {
@@ -178,4 +178,157 @@ test('H2: a hold leaves "no change" only, with no protein or step target, until 
   assert.equal(held.stepTarget, null);
   const after = week3({ goal: 'recomp', ate: 2400, target: 2800, doc: { coach: { holdUntil: TODAY } } });
   assert.ok(after.moves.some(m => m.kcal === -150));
+});
+
+/* H3 and M1 (audit 2026-12-23): half-logged days, too few weigh-ins, one bad night. Every person
+   below is made up from a known true burn, so the answer can be checked against it. */
+// Repeatable "random" water weight: about `sd` kg either way.
+const jitter = (i, sd) => sd * 1.4 * Math.sin(i * 12.9898) * Math.cos(i * 4.1414 + 1);
+// Someone who burns `burn` and eats `ate(back)` on each day; weight follows. `weighFrom`: days back
+// of the first weigh-in. `logged(back)`: what they wrote down that day (null: nothing).
+function human({ burn, ate, weighFrom = 60, logged = ate, sd = 0.3, every = 1, start = 80, foodDays = 28, ...rest }) {
+  const bodyweight = [], days = {};
+  let w = start;
+  for (let back = 60; back >= 1; back--) {
+    if (back <= weighFrom && back % every === 0) bodyweight.push({ d: addDays(TODAY, -back), w: w + jitter(back, sd) });
+    const l = back <= foodDays ? logged(back) : null;
+    if (l != null) days[addDays(TODAY, -back)] = { food: Array.isArray(l) ? l : [{ kcal: l, p: 140 }] };
+    w += (ate(back) - burn) / KCAL_PER_KG;
+  }
+  return brainFacts({ S: { bodyweight, sex: 'male', measurements: rest.measurements }, doc: { days, health: rest.health || {}, coach: rest.coach }, targets: { kcal: rest.target || 2300, p: 150 }, goal: rest.goal || 'maintain', today: TODAY });
+}
+const near = (got, want, by, what) => assert.ok(Math.abs(got - want) <= by, `${what || 'burn'}: ${got}, true ${want}`);
+
+test('H3: breakfast-only days are left out, the burn is right, and it is not called sure', () => {
+  const f = human({ burn: 2300, ate: () => 2300, logged: b => (b % 3 === 0 ? 500 : 2300) });
+  near(f.expenditure.kcal, 2300, 120);
+  assert.equal(f.expenditure.confidence, 'low');
+  assert.ok(f.expenditure.daysHalfLogged >= 8);
+  assert.ok(f.moves.every(m => m.kcal >= 0), 'no cut out of missing food: ' + JSON.stringify(f.moves));
+  assert.ok(f.reasons.some(r => /half logged/.test(r)), JSON.stringify(f.reasons));
+  assert.equal(f.adherence.kcalAvg, 2300, 'the week\'s average leaves them out too');
+  assert.equal(f.adherence.daysLogged + f.adherence.daysHalfLogged, 7);
+});
+
+test('H3: one or two half-logged days in four weeks do not spoil the burn or its use', () => {
+  const f = human({ burn: 2400, ate: () => 2400, logged: b => (b === 12 || b === 20 ? 400 : 2400) });
+  near(f.expenditure.kcal, 2400, 120);
+  assert.notEqual(f.expenditure.confidence, 'low');
+});
+
+test('H3: a day without the dinner they always log is half logged, a light day with every meal is not', () => {
+  const meals = (b, l, d) => [['breakfast', b], ['lunch', l], ['dinner', d]].filter(m => m[1]).map(([slot, kcal]) => ({ slot, kcal, p: 40 }));
+  const f = human({ burn: 2200, ate: () => 2200, logged: b => (b === 3 ? meals(500, 900, 0) : b === 5 ? meals(400, 600, 600) : meals(500, 800, 900)) });
+  assert.equal(f.adherence.daysHalfLogged, 1);
+  assert.equal(f.adherence.daysLogged, 6);
+});
+
+test('H3: weighing for three weeks reads the burn as well as weighing for two months', () => {
+  for (const weighFrom of [22, 30, 60]) {
+    const f = human({ burn: 2670, ate: () => 1900, weighFrom, goal: 'lose' });
+    near(f.expenditure.kcal, 2670, 130, 'weighing for ' + weighFrom + ' days');
+  }
+});
+
+test('H3: a diet begun three weeks ago is seen, not smoothed away', () => {
+  const f = human({ burn: 2670, ate: b => (b > 21 ? 2670 : 1900), foodDays: 21, goal: 'lose' });
+  near(f.expenditure.kcal, 2670, 130);
+  assert.ok(f.weight.ratePerWeek < -0.55, String(f.weight.ratePerWeek));
+});
+
+test('H3: losing too fast is caught in the first weeks of weighing', () => {
+  const f = human({ burn: 2500, ate: () => 1700, weighFrom: 18, goal: 'recomp', target: 1700 });
+  assert.equal(f.situation, 'losing-too-fast');
+  assert.ok(f.moves.every(m => m.kcal >= 0));
+});
+
+test('H3: under three weeks of weigh-ins the burn is not used for a change, and Coach says so', () => {
+  const f = human({ burn: 2300, ate: () => 2300, weighFrom: 17, target: 2800 });
+  assert.equal(f.expenditure.confidence, 'low');
+  assert.ok(!f.moves.some(m => m.recommended), JSON.stringify(f.moves));
+  assert.ok(f.reasons.some(r => /not sure enough/.test(r) && /weigh-ins/.test(r)), JSON.stringify(f.reasons));
+});
+
+test('H3: weigh-ins that jump about lower the confidence', () => {
+  const calm = human({ burn: 2300, ate: () => 2300, sd: 0.2 }), wild = human({ burn: 2300, ate: () => 2300, sd: 2.2 });
+  assert.notEqual(calm.expenditure.confidence, 'low');
+  assert.ok(!wild.expenditure || wild.expenditure.confidence === 'low');
+});
+
+test('H3: a mistyped weigh-in does not turn into a sure number', () => {
+  const S = { bodyweight: weights(60, 80).map(e => (e.d === addDays(yday, -2) ? { ...e, w: 90 } : e)), sex: 'male' };
+  const f = brainFacts({ S, doc: { days: food(28, 2300) }, targets: { kcal: 2300 }, goal: 'maintain', today: TODAY });
+  assert.ok(!f.expenditure || f.expenditure.confidence === 'low', JSON.stringify(f.expenditure));
+});
+
+test('H3: a burn too low for their size means food is missing, whatever the days look like', () => {
+  const f = human({ burn: 2500, ate: () => 2500, logged: () => 1300, target: 2500 });
+  assert.ok(!f.expenditure || f.expenditure.confidence === 'low', JSON.stringify(f.expenditure));
+  assert.ok(f.moves.every(m => m.kcal >= 0), 'no cut from it: ' + JSON.stringify(f.moves));
+});
+
+test('H3: two half-logged days in the week: no cut, even with weight and waist going up', () => {
+  const f = human({ burn: 2300, ate: () => 2800, goal: 'recomp', target: 2800, measurements: waist([[1, 90], [15, 89]]), logged: b => (b === 2 || b === 4 ? 500 : 2800) });
+  assert.equal(f.situation, 'gaining-fat');
+  assert.deepEqual(f.moves.map(m => m.kcal), [0]);
+});
+
+test('M1: one bad night is not a bad week; four of them are', () => {
+  const thisMon = addDays(TODAY, -6), lastMon = addDays(TODAY, -13);
+  const usual = { sleep: 450, rhr: 60, steps: 9000, days: { sleep: 7, rhr: 7, steps: 7 } };
+  const one = { sleep: 300, rhr: 70, steps: 1500, days: { sleep: 1, rhr: 1, steps: 1 } };
+  const four = { ...one, days: { sleep: 4, rhr: 4, steps: 4 } };
+  const run = wk => human({ burn: 2300, ate: () => 2300, health: { [thisMon]: wk, [lastMon]: usual, [addDays(lastMon, -7)]: usual, [addDays(lastMon, -14)]: usual } });
+  const a = run(one);
+  assert.notEqual(a.situation, 'recover');
+  assert.equal(a.recovery.sleep, 450, 'the last week with enough nights');
+  assert.equal(a.stepTarget, 11000);
+  assert.equal(run(four).situation, 'recover');
+});
+
+test('M1: a health week from a month ago says nothing about now', () => {
+  const f = human({ burn: 2300, ate: () => 2300, health: { [addDays(TODAY, -34)]: { sleep: 300, steps: 9000, days: { sleep: 7, steps: 7 } } } });
+  assert.equal(f.recovery.sleep, null);
+  assert.equal(f.stepTarget, null);
+  assert.notEqual(f.situation, 'recover');
+});
+
+test('the four-week change compares two weeks of weigh-ins, and is not guessed without them', () => {
+  assert.equal(human({ burn: 2300, ate: () => 2300, weighFrom: 25 }).weight.change28, null);
+  const f = human({ burn: 2670, ate: () => 1900, goal: 'lose', sd: 0 });
+  near(f.weight.change28, -2.8, 0.1, 'four-week change');
+});
+
+test('H3: a low burn for each kilo is normal in a heavy body, and is believed', () => {
+  const f = human({ burn: 2600, ate: () => 2600, start: 150, target: 2600 });
+  assert.notEqual(f.expenditure.confidence, 'low', JSON.stringify(f.expenditure));
+});
+
+test('H3: three weeks of data is at best medium; high takes four', () => {
+  const at = weeks => brainFacts({ S: { bodyweight: weights(weeks * 7, 80), sex: 'male' }, doc: { days: food(weeks * 7, 2400) }, targets: { kcal: 2400 }, goal: 'maintain', today: TODAY }).expenditure.confidence;
+  assert.equal(at(3), 'medium');
+  assert.equal(at(4), 'high');
+});
+
+test('H3: very low days with weight falling fast are believed: more food is offered, not "log more"', () => {
+  for (const goal of ['recomp', 'lose', 'maintain']) {
+    const f = human({ burn: 2400, ate: () => 700, goal, target: 1900 });
+    assert.ok(['losing-too-fast', 'drifting-down'].includes(f.situation), goal + ' ' + f.situation);
+    assert.ok(f.moves.some(m => m.kcal > 0) && f.moves.every(m => m.kcal >= 0), JSON.stringify(f.moves));
+  }
+  assert.equal(human({ burn: 2400, ate: () => 2400, logged: () => 700, target: 1900 }).situation, 'need-logging', 'weight steady: food is missing');
+});
+
+test('H3: under half of a usual day is half logged, even when it is a fair amount of food', () => {
+  const f = human({ burn: 3000, ate: () => 3000, target: 3000, logged: b => (b === 3 ? 1300 : 3000) });
+  assert.equal(f.adherence.daysHalfLogged, 1);
+  assert.equal(f.adherence.kcalAvg, 3000);
+});
+
+test('H3: weigh-ins that jump by kilos read as no trend, not as a fast loss', () => {
+  const jumpy = weights(30, 80).map((e, i) => ({ ...e, w: 80 + [0, 3, -3, 2.5, -2, 1, -3.5][i % 7] }));
+  const f = brainFacts({ S: { bodyweight: jumpy, sex: 'male' }, doc: { days: food(28, 2300) }, targets: { kcal: 2300 }, goal: 'lose', today: TODAY });
+  assert.equal(f.situation, 'need-weigh-ins');
+  assert.deepEqual(f.moves.map(m => m.kcal), [0]);
+  assert.ok(f.reasons.some(r => /jump about/.test(r)));
 });

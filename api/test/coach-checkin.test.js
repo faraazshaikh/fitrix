@@ -149,3 +149,10 @@ test('C2: a flagged verdict does not talk of a calorie change its button no long
   assert.equal(c.verdict.move, 0);
   assert.deepEqual(c.verdict.changes, ['Keep your calories as they are this week.']);
 });
+
+test('H3: a burn Coach is not sure of never reaches the model as a number, half-logged days do', () => {
+  const f = displayFacts({ ...brain, expenditure: { kcal: 1710, confidence: 'low' }, adherence: { ...brain.adherence, daysHalfLogged: 2 } }, { unit: 'kg' });
+  assert.deepEqual(f.realBurn, { kcalPerDay: null, confidence: 'low' });
+  assert.equal(f.last7Days.daysHalfLogged, 2);
+  assert.ok(unknownNumbers('You burn about 1,710 kcal.', allowedNumbers(f, convoWith())).length);
+});

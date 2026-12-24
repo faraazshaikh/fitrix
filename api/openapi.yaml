@@ -4064,7 +4064,7 @@ paths:
       tags: [data]
       operationId: diaryBrain
       summary: The coach's facts and allowed moves
-      description: "Trend weight and its rate, real expenditure from food and the trend (with a confidence), waist against two and four weeks ago, the last seven days' adherence, sleep and resting heart rate against the usual, workouts a week, and the situation for the goal with the calorie moves allowed inside the floors. Worked out in code (api/coach-brain.js); mine only."
+      description: "Trend weight and its rate, real expenditure from food and the weigh-ins (with a confidence, and why when it is low; a low one is never used for a change), days that look only half logged (left out), waist against two and four weeks ago, the last seven days' adherence, sleep and resting heart rate against the usual, workouts a week, and the situation for the goal with the calorie moves allowed inside the floors. Worked out in code (api/coach-brain.js); mine only."
       parameters:
         - name: today
           in: query
