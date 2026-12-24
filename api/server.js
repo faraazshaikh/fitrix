@@ -1480,6 +1480,10 @@ function diaryTargets(uid, doc) {
   return { targets: { water: 2500 }, targetsFrom: null };
 }
 
+// A diary or foods file that cannot be read (durable.js loadJson): nothing is changed, and the app is
+// told the truth rather than shown an empty day. The admin puts the file back from a backup.
+const DAMAGED = { error: 'your saved food data could not be read, so nothing was changed. Ask the admin to restore it from a backup', code: 'damaged' };
+
 // Load, change, save one person's diary. Reading, changing and writing are all synchronous, so
 // two quick taps on "+250 ml" cannot interleave.
 function diaryWrite(req, res, user, change) {
@@ -1491,6 +1495,7 @@ function diaryWrite(req, res, user, change) {
     json(res, 200, r);
   } catch (e) {
     console.error('diary: could not save for', user.id, e.message);
+    if (e.code === 'damaged') return json(res, 503, DAMAGED);
     json(res, 500, { error: 'could not save' });
   }
 }
@@ -1505,6 +1510,7 @@ function householdWrite(res, user, change) {
     json(res, 200, { ok: true, item: r.item ? { ...foodCard(r.item), mine: true } : undefined });
   } catch (e) {
     console.error('household: could not save', e.message);
+    if (e.code === 'damaged') return json(res, 503, DAMAGED);
     json(res, 500, { error: 'could not save' });
   }
 }
@@ -1526,7 +1532,7 @@ function removeAccount(u) {
   dropNutrition(db, u.id);
   dropPartner(db, u.id);
   // Their food diary, and the foods and recipes they added (diary.js, household.js).
-  deleteDiary(DATA, u.id);
+  try { deleteDiary(DATA, u.id); } catch (e) { console.error('diary: could not remove', u.id, e.message); }
   try { const h = loadHousehold(DATA); if (dropOwner(h, u.id)) saveHousehold(DATA, h); } catch (e) { console.error('household: could not remove items of', u.id, e.message); }
   // The training history and any Coach credential of theirs, both outside db.json.
   try { fs.unlinkSync(stateFile(u.id)); } catch { /* already gone */ }
@@ -3816,6 +3822,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     console.error(key, e);
+    if (e?.code === 'damaged') { if (!res.headersSent) json(res, 503, DAMAGED); return; }
     if (!res.headersSent) json(res, 500, { error: 'server error' });
   }
 });

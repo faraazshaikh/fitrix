@@ -218,3 +218,15 @@ test('meal plan statuses: ate, swapped, skipped, and the old eaten flag still wo
   assert.equal(r.status, 400);
   assert.equal(r.body.code, 'no-plan');
 });
+
+test('H5: a damaged diary answers an error, never an empty day, and a tap does not overwrite it', async t => {
+  const h = await start(t);
+  const f = path.join(h.dataDir, 'diary', A + '.json');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, '{"v":1,"days":{');
+  const r = await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A));
+  assert.equal(r.status, 503); assert.equal(r.body.code, 'damaged');
+  const w = await h.call('POST', '/api/diary/water', { date: today, ml: 250 }, as(A));
+  assert.equal(w.status, 503); assert.equal(w.body.code, 'damaged');
+  assert.equal(fs.readFileSync(f, 'utf8'), '{"v":1,"days":{');
+});

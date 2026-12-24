@@ -4,6 +4,17 @@ Newest first. Each release is a `## vX.Y.Z (YYYY-MM-DD)` section, and the releas
 GitHub and GitLab are that section, word for word. New work goes under `## Unreleased` until the
 tag. Write it for the people using the app: what changed for them, short, no em dashes.
 
+## v1.8.1 (2026-12-24)
+
+**Your food diary is safer.** The server now keeps a second copy of every food diary and of our foods
+and recipes. If a file is ever damaged, the copy is used. If there is no copy, the app says so and
+changes nothing, where before it showed an empty diary and the next tap saved over it.
+
+**The nightly backup no longer stops** when something is saved while it runs. It checks that the
+backup can be read, says clearly when there is none, and leaves no unencrypted copy behind.
+
+The phones get this from the server. No new app file is needed.
+
 ## v1.8.0 (2026-12-10)
 
 **Updates arrive by themselves.** The phone app now opens its screens from your Fitrix server, the
