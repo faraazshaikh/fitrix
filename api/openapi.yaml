@@ -3767,6 +3767,7 @@ paths:
                 p: { type: number }
                 c: { type: number }
                 f: { type: number }
+                cid: { type: string, description: "The phone's own id for this log; the same id again is answered { ok, again } and changes nothing." }
       responses:
         '200':
           description: Saved.
@@ -3825,6 +3826,7 @@ paths:
               properties:
                 date: { type: string }
                 ml: { type: number }
+                cid: { type: string, description: "The phone's own id for this log; the same id again is answered { ok, again } and changes nothing." }
       responses:
         '200':
           description: Saved.
@@ -3855,6 +3857,7 @@ paths:
                 date: { type: string }
                 id: { type: string }
                 done: { type: boolean }
+                cid: { type: string, description: "The phone's own id for this log; the same id again is answered { ok, again } and changes nothing." }
       responses:
         '200':
           description: Saved.
@@ -4084,7 +4087,7 @@ paths:
       tags: [coach]
       operationId: coachCheckinStart
       summary: Start the weekly check-in with Coach
-      description: "Starts a check-in, or returns today's open one. The first line is written by code from the week's facts. Needs Coach switched on, consent, and a provider reached over the web."
+      description: "Starts a check-in, or returns today's open one. The first line is written by code from the week's facts. Needs Coach switched on, the check-in's own go-ahead (/api/coach/checkin/consent), and a provider reached over the web. A new one counts against the daily limits."
       requestBody:
         content:
           application/json:
@@ -4099,7 +4102,8 @@ paths:
             application/json:
               schema: { type: object }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: No consent or no provider account. }
+        '403': { description: "No go-ahead (code consent, with `ask`: the company's name and what is sent) or no provider account." }
+        '429': { description: The daily limit. }
         '503': { description: Coach is off, or its provider runs a local program. }
 
   /api/coach/checkin/turn:
@@ -4128,7 +4132,7 @@ paths:
         '404': { description: No such check-in. }
         '409': { description: Finished, or Coach is still answering. }
         '429': { description: The daily limit. }
-        '403': { description: No consent or no provider account. }
+        '403': { description: "No go-ahead (code consent, with `ask`: the company's name and what is sent) or no provider account." }
         '503': { description: Coach is off. }
 
   /api/coach/checkin/apply:
@@ -4180,12 +4184,39 @@ paths:
               schema: { type: object }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /api/coach/checkin/consent:
+    post:
+      tags: [coach]
+      operationId: coachCheckinConsent
+      summary: Allow or withdraw what a check-in sends
+      description: "The go-ahead for the check-in's own list of data and one AI company, checked on every turn. `name` is the company that was shown; a different one is refused, so a change is never agreed to unseen."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allow]
+              properties:
+                allow: { type: boolean }
+                name: { type: string }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { description: Bad input. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: No provider account. }
+        '409': { description: Another company answers now. }
+        '503': { description: Coach is off, or its provider runs a local program. }
+
   /api/coach/checkins:
     get:
       tags: [coach]
       operationId: coachCheckins
       summary: My check-ins
-      description: "Newest first, kept for 12 weeks (up to 15), with the memory and no-cut settings."
+      description: "Newest first, kept for 12 weeks (up to 15), with the memory and no-cut settings, and `aiConsent`, the company allowed to answer."
       responses:
         '200':
           description: Done.

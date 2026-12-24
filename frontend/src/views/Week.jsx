@@ -85,10 +85,15 @@ export default function Week() {
 
   useEffect(() => {
     if (!user) return
+    // Another week was opened before this one answered: its numbers belong under its own title.
+    let on = true
+    setW(null); setErr(null)
     api('/api/diary/week?monday=' + monday).then(r => {
+      if (!on) return
       setW(r); setErr(null)
       setCk({ energy: r.checkin?.energy ?? null, sleep: r.checkin?.sleep ?? null, hunger: r.checkin?.hunger ?? null, note: r.checkin?.note || '' })
-    }).catch(e => setErr(e.message || 'Could not load'))
+    }).catch(e => { if (on) setErr(e.message || 'Could not load') })
+    return () => { on = false }
   }, [user?.id, monday])
   useEffect(() => { if (user) api('/api/partner').then(setPartner).catch(() => {}) }, [user?.id])
 

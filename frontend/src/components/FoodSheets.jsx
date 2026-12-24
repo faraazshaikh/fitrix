@@ -4,7 +4,9 @@
 // the rest of the Fitrix additions.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useUI } from '../store/useUI.js'
+import { useStore } from '../store/useStore.js'
 import { api } from '../lib/api.js'
+import { dropWaiting, keepFood, keepRecent, keptFood, keptRecent, log, noAnswer, showFood } from '../lib/food-queue.js'
 import { SLOTS, portionOptions, gramsFor, macrosFor, kcalText, gText, SUGGESTED_HABITS } from '../lib/food-diary.js'
 import { ACTIVITY_LEVELS } from '../lib/body-calc.js'
 import Icon from './Icon.jsx'
@@ -12,6 +14,8 @@ import { Button, NumberField, Segmented, SearchField, Stepper, TextField, Select
 
 const post = (url, body) => api(url, { method: 'POST', body: JSON.stringify(body) })
 const toast = msg => useUI.getState().toast(msg)
+const uid = () => useStore.getState().user?.id
+const KEPT = 'Kept on this phone. It is sent when you are back online.'
 const SLOT_OPTIONS = SLOTS.map(s => ({ value: s.id, label: s.label }))
 
 function MacroLine({ m }) {
@@ -43,8 +47,8 @@ function PortionPicker({ food, date, slot, setSlot, back, done }) {
     if (g == null || busy) return
     setBusy(true)
     try {
-      await post('/api/diary/food', { date, slot, ref: food.id, qty, unit })
-      toast('Added ' + food.name)
+      const r = await log(uid(), '/api/diary/food', { date, slot, ref: food.id, qty, unit }, showFood(food, qty, unit))
+      toast(r.waiting ? KEPT : 'Added ' + food.name)
       done()
     } catch (e) { toast(e.message || 'Could not save that') } finally { setBusy(false) }
   }
@@ -76,8 +80,8 @@ function QuickAdd({ date, slot, setSlot, back, done }) {
     if (kcal == null || busy) return
     setBusy(true)
     try {
-      await post('/api/diary/food', { date, slot, name, kcal, p, c, f })
-      toast('Added')
+      const r = await log(uid(), '/api/diary/food', { date, slot, name, kcal, p, c, f }, { name: name.trim() || 'Quick add', src: 'quick', kcal, p, c, f })
+      toast(r.waiting ? KEPT : 'Added')
       done()
     } catch (e) { toast(e.message || 'Could not save that') } finally { setBusy(false) }
   }
@@ -108,14 +112,18 @@ export function FoodAddSheet({ date, slot: startSlot, done, close }) {
   useEffect(() => {
     const n = ++seq.current
     const tm = setTimeout(() => {
-      api('/api/foods/search?q=' + encodeURIComponent(q.trim())).then(r => { if (n === seq.current) setRes(r) }).catch(e => { if (n === seq.current) setRes({ error: e.message }) })
+      api('/api/foods/search?q=' + encodeURIComponent(q.trim())).then(r => { if (!q.trim()) keepRecent(uid(), r); if (n === seq.current) setRes(r) })
+        .catch(e => { if (n === seq.current) setRes({ ...(noAnswer(e) && !q.trim() ? keptRecent(uid()) : null), error: noAnswer(e) ? 'No connection. Pick a recent food, or use Quick add.' : e.message }) })
     }, q ? 220 : 0)
     return () => clearTimeout(tm)
   }, [q])
   const finish = () => { done(); close() }
   const openFood = async (f) => {
-    if (f.per100) return setPick(f)
-    try { setPick((await api('/api/foods/item?id=' + encodeURIComponent(f.ref || f.id))).food) } catch (e) { toast(e.message) }
+    const choose = x => { keepFood(uid(), x); setPick(x) }
+    if (f.per100) return choose(f)
+    const id = f.ref || f.id
+    try { choose((await api('/api/foods/item?id=' + encodeURIComponent(id))).food) }
+    catch (e) { const kept = noAnswer(e) && keptFood(uid(), id); if (kept) setPick(kept); else toast(noAnswer(e) ? 'No connection. Use Quick add for now.' : e.message) }
   }
 
   if (pick === 'quick') return <QuickAdd date={date} slot={slot} setSlot={setSlot} back={() => setPick(null)} done={finish} />
@@ -150,6 +158,7 @@ export const foodAddSheet = ({ date, slot, done }) => useUI.getState().openSheet
 export function EntrySheet({ entry, date, done, close }) {
   const [busy, setBusy] = useState(false)
   const remove = async () => {
+    if (entry.waiting) { dropWaiting(uid(), entry.id); done(); return close() }
     setBusy(true)
     try { await post('/api/diary/food/remove', { date, id: entry.id }); done(); close() }
     catch (e) { toast(e.message || 'Could not remove it') } finally { setBusy(false) }

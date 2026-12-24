@@ -19,7 +19,14 @@ let nativeOk = null
 /** Whether a mic button makes sense here. Settles the native check in the background. */
 export function listenSupported() {
   if (!MOBILE) return !!webSR()
-  if (nativeOk == null) { nativeOk = false; native().then(n => { nativeOk = !!n }) }
+  if (nativeOk == null) native().then(n => { nativeOk = !!n })
+  return !!nativeOk
+}
+
+/** The same, once it is known for sure: the first screen drawn asks before the phone has answered. */
+export async function listenReady() {
+  if (!MOBILE) return !!webSR()
+  nativeOk = !!(await native())
   return nativeOk
 }
 

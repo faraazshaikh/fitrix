@@ -74,6 +74,21 @@ export function displayFacts(brain, S = {}) {
   };
 }
 
+/**
+ * What the check-in's own consent names. It sits beside displayFacts and buildPrompt on purpose:
+ * whatever they send has a line here, and a new line needs a new version, which asks again.
+ */
+export const CONSENT_VERSION = 1;
+export const CHECKIN_SENDS = Object.freeze([
+  'Your goal, your calorie and protein targets, and the changes Coach may suggest',
+  'Your weight and waist, and how they are changing',
+  'Food: average calories and protein, how many days you logged, and the calories Fitrix works out that you burn. Not the meals',
+  'If you share them: average sleep, resting heart rate and steps',
+  'How many workouts you did each week',
+  'Everything you type or say here, such as pain, stress, sleep, hunger and digestion',
+  'What your last check-in decided, unless you switch that memory off',
+]);
+
 /** The numbers in FACTS: what code worked out. A calorie figure or a weekly rate may come only from here. */
 export function factNumbers(facts) {
   const out = new Set();
@@ -157,7 +172,8 @@ export function buildPrompt(convo, facts, memory) {
   const open = openTopics(convo);
   const turns = convo.turns.slice(-24).map(t => (t.role === 'me'
     ? `<their_message>${String(t.text).replace(/<\/?their_message>/gi, '')}</their_message>`
-    : `Coach: ${t.text}`)).join('\n');
+    // The greeting carries their name, for them. It is not the provider's to know.
+    : `Coach: ${String(t.text).replace(/^Hi [\p{L} ]{1,40}\./u, 'Hi.')}`)).join('\n');
   return [
     'FACTS ' + JSON.stringify(facts),
     'OPEN_TOPICS ' + JSON.stringify(open.map(k => ({ topic: k, about: TOPICS.find(t => t[0] === k)[1] }))),
@@ -295,9 +311,10 @@ export function codeVerdict(brain, flags = []) {
   return { wins: [], changes: [change, ...brain.reasons.slice(0, 2)], focus: eating ? 'Eat regular meals, and talk to a GP if food is weighing on you.' : brain.stepTarget ? `Aim for ${brain.stepTarget} steps a day.` : 'Log your food and weigh in most mornings.', question: '', move: rec.kcal, byCode: true };
 }
 
-/** Drops every kept conversation. The dates that keep them safe (no cuts, a hold) are not words and stay. */
-export function dropConvos(doc) {
-  if (doc.coach && typeof doc.coach === 'object') doc.coach.convos = [];
+/** Drops every kept conversation, and with `consent` the yes to the AI. The dates that keep them safe
+ *  (no cuts, a hold) are not words and stay. */
+export function dropConvos(doc, { consent = false } = {}) {
+  if (doc.coach && typeof doc.coach === 'object') { doc.coach.convos = []; if (consent) delete doc.coach.aiConsent; }
   return { ok: true };
 }
 

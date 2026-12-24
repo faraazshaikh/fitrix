@@ -39,7 +39,7 @@ import { effectiveRoutineId } from './queue.js';
 import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned } from './assigned-plan.js';
 import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
 import { loadFoods, importIndb, searchFoods, UNITS, UNIT_LABEL } from './foods.js';
-import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
+import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, once, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
 import { brainFacts } from './coach-brain.js';
 import { checkinRoutes } from './coach-checkin-routes.js';
 import { dropConvos } from './coach-checkin.js';
@@ -3269,7 +3269,7 @@ const routes = {
       food = lookupFood(user.id, text(body.ref));
       if (!food) return json(res, 404, { error: 'no such food', code: 'ref' });
     }
-    diaryWrite(req, res, user, doc => addFood(doc, body, food));
+    diaryWrite(req, res, user, doc => once(doc, body.cid, d => addFood(d, body, food)));
   },
 
   'POST /api/diary/food/remove': async (req, res) => {
@@ -3283,14 +3283,14 @@ const routes = {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
-    diaryWrite(req, res, user, doc => addWater(doc, text(body.date), body.ml));
+    diaryWrite(req, res, user, doc => once(doc, body.cid, d => addWater(d, text(body.date), body.ml)));
   },
 
   'POST /api/diary/habit': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
-    diaryWrite(req, res, user, doc => markHabit(doc, text(body.date), text(body.id), body.done));
+    diaryWrite(req, res, user, doc => once(doc, body.cid, d => markHabit(d, text(body.date), text(body.id), body.done)));
   },
 
   'POST /api/diary/habits': async (req, res) => {
@@ -3738,7 +3738,7 @@ const routes = {
   ...coachRoutes({
     json, readBody, readSession, requireAdmin,
     // The weekly check-in's chats live in the diary, so "forget" has to reach them there.
-    onForget: uid => { const doc = loadDiary(DATA, uid); if (doc.coach) { dropConvos(doc); saveDiary(DATA, uid, pruneDiary(doc)); } },
+    onForget: uid => { const doc = loadDiary(DATA, uid); if (doc.coach) { dropConvos(doc, { consent: true }); saveDiary(DATA, uid, pruneDiary(doc)); } },
   }),
   // "Talk to Coach", the weekly check-in (api/coach-checkin-routes.js).
   ...checkinRoutes({

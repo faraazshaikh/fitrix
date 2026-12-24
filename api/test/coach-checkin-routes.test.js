@@ -42,7 +42,7 @@ async function endpoint() {
   return { base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 }
 
-function harness(p = person()) {
+function harness(p = person(), { yes = true } = {}) {
   const docs = { u1: structuredClone(p.doc) };
   const S = structuredClone(p.S);
   const h = { docs, S, broken: false };
@@ -57,7 +57,10 @@ function harness(p = person()) {
     serverToday: () => TODAY,
   });
   const call = async (key, body, extra = {}) => { const res = {}; await routes[key]({ body: { today: TODAY, ...body }, ...extra }, res); return res; };
-  return Object.assign(h, { call });
+  // The go-ahead for the company this endpoint is, as if already given.
+  const consent = () => { docs.u1.coach = { ...(docs.u1.coach || {}), aiConsent: { key: `1|compatible|${new URL(mock.base).host}`, name: new URL(mock.base).host, on: TODAY } }; return h; };
+  Object.assign(h, { call, consent });
+  return yes ? consent() : h;
 }
 
 const say = (text, extra = {}) => ({ say: text, filled: {}, numbers: [], redFlag: null, done: false, verdict: null, ...extra });
@@ -75,15 +78,99 @@ test.before(async () => {
   assert.equal(r2.status, 200, JSON.stringify(r2.body));
 });
 test.after(() => mock.close());
-test.beforeEach(() => { script = []; asked = []; });
+test.beforeEach(() => { script = []; asked = []; cfg.save({ caps: { perProfileDaily: 0, instanceDaily: 0 } }); });
 
 test('signed out, no consent, or Coach off: refused before anything is asked', async () => {
-  const h = harness();
+  const h = harness(person(), { yes: false });
   assert.equal((await h.call('POST /api/coach/checkin/start', {}, { anon: true })).status, 401);
-  h.S.coach = {};
   const r = await h.call('POST /api/coach/checkin/start', {});
   assert.equal(r.status, 403); assert.equal(r.body.code, 'consent');
   assert.equal(asked.length, 0);
+});
+
+test("H7: the yes to the training Coach is not a yes to the check-in: it asks for its own, naming all it sends", async () => {
+  const h = harness(person(), { yes: false });
+  assert.ok(h.S.coach.consent.agreedAt, 'the older, narrower yes is there');
+  const r = await h.call('POST /api/coach/checkin/start', {});
+  assert.equal(r.status, 403);
+  const { ask } = r.body, list = ask.sends.join(' ').toLowerCase();
+  for (const w of ['weight', 'waist', 'calories', 'protein', 'sleep', 'heart rate', 'steps', 'workouts', 'pain', 'stress', 'digestion', 'last check-in', 'targets', 'goal']) assert.ok(list.includes(w), w + ' is named');
+  // A yes to a company other than the one Coach would use is not taken.
+  assert.equal((await h.call('POST /api/coach/checkin/consent', { allow: true, name: 'Somebody else' })).status, 409);
+  assert.equal((await h.call('POST /api/coach/checkin/consent', { allow: 'yes' })).status, 400);
+  assert.equal((await h.call('POST /api/coach/checkin/start', {})).status, 403);
+  assert.equal((await h.call('POST /api/coach/checkin/consent', { allow: true, name: ask.name })).status, 200);
+  const s1 = await h.call('POST /api/coach/checkin/start', {});
+  assert.equal(s1.status, 200, JSON.stringify(s1.body));
+  assert.equal((await h.call('GET /api/coach/checkins', {})).body.aiConsent.name, ask.name);
+  // Taken back in the middle: the next answer goes nowhere.
+  await h.call('POST /api/coach/checkin/consent', { allow: false });
+  const t = await h.call('POST /api/coach/checkin/turn', { id: s1.body.convo.id, text: 'good week' });
+  assert.equal(t.status, 403); assert.equal(t.body.code, 'consent'); assert.ok(t.body.ask);
+  assert.equal(asked.length, 0);
+});
+
+test('H7: a yes to one company does not cover another', async () => {
+  const h = harness();
+  h.docs.u1.coach.aiConsent.key = '1|compatible|openrouter.ai';
+  assert.equal((await h.call('POST /api/coach/checkin/start', {})).body.code, 'consent');
+});
+
+test('H7: every fact the model gets is on the list they said yes to', async () => {
+  const { displayFacts, CHECKIN_SENDS } = await import('../coach-checkin.js');
+  const { brainFacts } = await import('../coach-brain.js');
+  const p = person();
+  const f = displayFacts(brainFacts({ S: p.S, doc: p.doc, targets: p.doc.targets, targetsFrom: 'own', goal: 'recomp', today: TODAY }), p.S);
+  assert.deepEqual(Object.keys(f).sort(), ['allowedMoves', 'band', 'goal', 'last7Days', 'protein', 'realBurn', 'reasons', 'situation', 'stepTarget', 'targets', 'targetsFromTrainer', 'waist', 'weight', 'workoutsPerWeek'], 'a new fact needs a line in CHECKIN_SENDS and a new CONSENT_VERSION');
+  assert.equal(CHECKIN_SENDS.length, 7);
+});
+
+test('their name is for them, not for the AI', async () => {
+  const h = harness();
+  const s = await h.call('POST /api/coach/checkin/start', {});
+  script = [say('Good. And training?', { filled: { week: 'good' } })];
+  await h.call('POST /api/coach/checkin/turn', { id: s.body.convo.id, text: 'good week' });
+  assert.equal(asked.length, 1);
+  assert.doesNotMatch(JSON.stringify(asked[0]), /Faraaz/);
+});
+
+test('M9: the daily limit goes by the server day, whatever date the phone sends', async () => {
+  const h = harness();
+  const s = await h.call('POST /api/coach/checkin/start', {});
+  h.docs.u1.coach.turnsDay = { d: TODAY, n: 80 };
+  for (const today of [TODAY, day(1), day(-1)]) assert.equal((await h.call('POST /api/coach/checkin/turn', { id: s.body.convo.id, text: 'hello', today })).status, 429, today);
+  assert.equal(asked.length, 0);
+});
+
+test("M9: a check-in counts against the admin's daily limit, and is in the admin's log without its words", async () => {
+  const jobs = await import('../coach/jobs.js');
+  const h = harness();
+  const caps = cfg.load().caps, before = jobs.capState('u1').used;
+  try {
+    const s = await h.call('POST /api/coach/checkin/start', {});
+    assert.equal(jobs.capState('u1').used, before + 1);
+    assert.equal((await h.call('POST /api/coach/checkin/start', {})).body.resumed, true);
+    assert.equal(jobs.capState('u1').used, before + 1, 'picking one up again is free');
+    script = [say('Good. And training?', { filled: { week: 'good' } })];
+    await h.call('POST /api/coach/checkin/turn', { id: s.body.convo.id, text: 'secret words' });
+    const line = cfg.load().log.at(-1);
+    assert.equal(line.kind, 'checkin'); assert.equal(line.outcome, 'ready');
+    assert.doesNotMatch(JSON.stringify(cfg.load().log), /secret words/);
+    cfg.save({ caps: { ...caps, perProfileDaily: before + 1 } });
+    h.docs.u1.coach.convos = [];
+    const r = await h.call('POST /api/coach/checkin/start', {});
+    assert.equal(r.status, 429, JSON.stringify(jobs.capState('u1'))); assert.equal(r.body.code, 'cap');
+  } finally { cfg.save({ caps }); }
+});
+
+test('M8: the same words sent again after an answer that never came are kept once', async () => {
+  const h = harness();
+  const s = await h.call('POST /api/coach/checkin/start', {});
+  const id = s.body.convo.id;
+  h.docs.u1.coach.convos[0].turns.push({ role: 'me', text: 'good week', at: TODAY });
+  script = [say('Good. And training?', { filled: { week: 'good' } })];
+  const t = await h.call('POST /api/coach/checkin/turn', { id, text: 'good week' });
+  assert.equal(t.body.convo.turns.filter(x => x.role === 'me').length, 1);
 });
 
 test('a whole check-in: opener from code, weight and waist from the log, verdict only at the end, then Apply', async () => {

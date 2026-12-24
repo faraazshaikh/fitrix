@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hideBoot } from './lib/boot.js'
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom'
+import { flush, waiting } from './lib/food-queue.js'
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { bindUI } from './components/ui.jsx'
@@ -328,6 +329,16 @@ function Shell() {
     const iv = setInterval(pull, 5 * 60 * 1000)
     return () => { document.removeEventListener('visibilitychange', onShow); clearInterval(iv) }
   }, [setupDone, user?.id])
+  // Food logged with no connection (lib/food-queue.js) goes out when there is one, whatever screen is
+  // open. The Food screen sends for itself, and says what was refused.
+  useEffect(() => {
+    if (!user) return
+    const send = () => { if (document.visibilityState === 'visible' && waiting(user.id).length && !/\/food$/.test(location.hash + location.pathname)) flush(user.id).catch(() => {}) }
+    send()
+    document.addEventListener('visibilitychange', send)
+    window.addEventListener('online', send)
+    return () => { document.removeEventListener('visibilitychange', send); window.removeEventListener('online', send) }
+  }, [user?.id])
   // Told whose trainer it is before they see anything (components/TrainerNotice.jsx).
   useTrainerNotice(setupDone)
   useEffect(() => {

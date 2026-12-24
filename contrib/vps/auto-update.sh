@@ -33,6 +33,18 @@ main() {
   # nice: the VPS also runs n8n and the agents; a build must not starve them.
   build() { nice -n 10 $COMPOSE up -d --build >> "$LOG" 2>&1; }
 
+  images() { docker image inspect -f '{{.Id}}' fitrix-api:local fitrix-web:local 2>/dev/null; }
+  # The images this update replaced, by id, and build steps nothing has used for two weeks: each
+  # update used to leave its own behind until the disk was full. Other apps' images are not touched.
+  tidy() {
+    local id now
+    now=$(images)
+    for id in $BEFORE; do
+      case "$now" in *"$id"*) ;; *) docker image rm "$id" >> "$LOG" 2>&1 || log "could not remove the old image ${id:7:12}" ;; esac
+    done
+    docker builder prune -f --filter until=336h > /dev/null 2>&1 || true
+  }
+
   mkdir -p "$STATE"
   exec 9> "$STATE/lock"
   flock -n 9 || exit 0   # another run is still going
@@ -51,9 +63,11 @@ main() {
   log "update ${OLD:0:9} -> ${NEW:0:9}"
   if [ -f contrib/vps/backup.sh ]; then sh contrib/vps/backup.sh >> "$LOG" 2>&1 || log "backup failed, going on"; fi
 
+  BEFORE=$(images)
   git reset -q --hard "$NEW"
   if build && healthy; then
     log "updated, healthy"
+    tidy
     rm -f "$STATE/bad"
   else
     log "FAILED, going back to ${OLD:0:9}"

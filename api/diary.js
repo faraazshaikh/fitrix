@@ -154,6 +154,20 @@ export function removeFood(doc, date, id) {
 }
 
 /** Add (or with a negative number, take back) water for a day, clamped to 0…WATER_MAX_ML. */
+/**
+ * Runs `change` once per `cid`, the id the phone gave this log (frontend lib/food-queue.js). One that
+ * arrived but whose answer was lost comes again with the same id, and is answered without a change.
+ */
+const CID = /^[\w-]{8,40}$/, CIDS_KEPT = 300;
+export function once(doc, cid, change) {
+  if (typeof cid !== 'string' || !CID.test(cid)) return change(doc);
+  const seen = Array.isArray(doc.sent) ? doc.sent : [];
+  if (seen.includes(cid)) return { ok: true, again: true };
+  const r = change(doc);
+  if (r && !r.error) doc.sent = [...seen, cid].slice(-CIDS_KEPT);
+  return r;
+}
+
 export function addWater(doc, date, ml, now = Date.now()) {
   if (!okDay(date, now)) return { error: 'that day cannot be changed', code: 'date' };
   const d = Math.round(Number(ml));

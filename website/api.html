@@ -248,7 +248,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.3</span>
-    <span>149 endpoints</span>
+    <span>150 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -2274,6 +2274,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-type">number</span>
     <span class="p-desc"></span>
   </div>
+  <div class="prow">
+    <span class="p-name">cid</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">The phone's own id for this log; the same id again is answered { ok, again } and changes nothing.</span>
+  </div>
 </div>
     <p class="ep-h">Responses</p>
     <div class="ptab">
@@ -2356,6 +2361,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-type">number</span>
     <span class="p-desc"></span>
   </div>
+  <div class="prow">
+    <span class="p-name">cid</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">The phone's own id for this log; the same id again is answered { ok, again } and changes nothing.</span>
+  </div>
 </div>
     <p class="ep-h">Responses</p>
     <div class="ptab">
@@ -2401,6 +2411,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-name">done<em class="p-req" title="required">required</em></span>
     <span class="p-type">boolean</span>
     <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">cid</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">The phone's own id for this log; the same id again is answered { ok, again } and changes nothing.</span>
   </div>
 </div>
     <p class="ep-h">Responses</p>
@@ -3669,7 +3684,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">Start the weekly check-in with Coach</span>
   </summary>
   <div class="ep-body">
-<p>Starts a check-in, or returns today's open one. The first line is written by code from the week's facts. Needs Coach switched on, consent, and a provider reached over the web.</p>
+<p>Starts a check-in, or returns today's open one. The first line is written by code from the week's facts. Needs Coach switched on, the check-in's own go-ahead (/api/coach/checkin/consent), and a provider reached over the web. A new one counts against the daily limits.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 
 <p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
@@ -3691,7 +3706,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow rrow">
     <span class="r-code s4">403</span>
-    <span class="p-desc">No consent or no provider account.</span>
+    <span class="p-desc">No go-ahead (code consent, with <code>ask</code>: the company's name and what is sent) or no provider account.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">429</span>
+    <span class="p-desc">The daily limit.</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s5">503</span>
@@ -3745,7 +3764,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow rrow">
     <span class="r-code s4">403</span>
-    <span class="p-desc">No consent or no provider account.</span>
+    <span class="p-desc">No go-ahead (code consent, with <code>ask</code>: the company's name and what is sent) or no provider account.</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">404</span>
@@ -3863,6 +3882,59 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
 </details>
 
+<details class="ep" id="op-coachCheckinConsent">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/coach/checkin/consent</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Allow or withdraw what a check-in sends</span>
+  </summary>
+  <div class="ep-body">
+<p>The go-ahead for the check-in's own list of data and one AI company, checked on every turn. <code>name</code> is the company that was shown; a different one is refused, so a change is never agreed to unseen.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">allow<em class="p-req" title="required">required</em></span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">name</span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Done.<span class="r-sig">object</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc">Bad input.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">403</span>
+    <span class="p-desc">No provider account.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">409</span>
+    <span class="p-desc">Another company answers now.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">503</span>
+    <span class="p-desc">Coach is off</span>
+  </div>
+    </div>
+  </div>
+</details>
+
 <details class="ep" id="op-coachCheckins">
   <summary>
     <span class="m get">GET</span>
@@ -3871,7 +3943,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">My check-ins</span>
   </summary>
   <div class="ep-body">
-<p>Newest first, kept for 12 weeks (up to 15), with the memory and no-cut settings.</p>
+<p>Newest first, kept for 12 weeks (up to 15), with the memory and no-cut settings, and <code>aiConsent</code>, the company allowed to answer.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 
 

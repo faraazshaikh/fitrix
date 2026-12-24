@@ -12,7 +12,8 @@ vi.mock('../lib/api.js', () => ({
   api: vi.fn(async (path, opts) => {
     const body = opts && opts.body ? JSON.parse(opts.body) : null
     calls.push([path, body])
-    if (server.fail && path === server.fail.path) { const e = new Error(server.fail.message); e.data = { code: server.fail.code }; throw e }
+    if (server.fail && path === server.fail.path) { const e = new Error(server.fail.message); e.data = { code: server.fail.code, ask: server.fail.ask }; throw e }
+    if (path === '/api/coach/checkin/consent') { server.fail = null; return { ok: true } }
     if (path.startsWith('/api/diary/brain')) return { goal: server.goal }
     if (path === '/api/diary/goal') return { ok: true, goal: body.goal }
     if (path === '/api/coach/checkin/start') return server.start
@@ -23,7 +24,8 @@ vi.mock('../lib/api.js', () => ({
   }),
 }))
 vi.mock('../lib/speech.js', () => ({ speak: vi.fn(), hush: vi.fn(), speechSupported: () => false }))
-vi.mock('../lib/listen.js', () => ({ listen: vi.fn(), listenSupported: () => false }))
+const mic = vi.hoisted(() => ({ later: false }))
+vi.mock('../lib/listen.js', () => ({ listen: vi.fn(), listenSupported: () => false, listenReady: async () => mic.later }))
 import CoachCheckin from './CoachCheckin.jsx'
 
 const convo = (extra = {}) => ({ id: 'abc12345xyz', status: 'open', turns: [{ role: 'coach', text: 'Hi Faraaz. How did the last 7 days feel?' }], applied: [], verdict: null, topics: {}, ...extra })
@@ -130,5 +132,44 @@ describe('Talk to Coach', () => {
     await act(async () => { set.call(ta, 'I want to die'); ta.dispatchEvent(new Event('input', { bubbles: true })) })
     await click('Get my plan')
     expect(host.textContent).toContain('116 123')
+  })
+
+  it('H7: asks before the first check-in, says what is sent and to whom, and starts on Allow', async () => {
+    server.fail = { path: '/api/coach/checkin/start', code: 'consent', message: 'needs your go-ahead', ask: { name: 'OpenRouter', noTraining: true, sends: ['Your weight and waist', 'Food: average calories'] } }
+    await mount()
+    await click('Start check-in')
+    expect(host.textContent).toContain('Talk to OpenRouter?')
+    expect(host.textContent).toContain('Food: average calories')
+    expect(host.textContent).toContain('not to keep or train on it')
+    expect(calls.some(c => c[0].endsWith('/consent'))).toBe(false)
+    await click('Allow')
+    expect(calls.find(c => c[0].endsWith('/consent'))[1]).toMatchObject({ allow: true, name: 'OpenRouter' })
+    expect(host.textContent).toContain('Hi Faraaz.')
+  })
+  it('H7: not now goes to the quick form, and nothing is allowed', async () => {
+    server.fail = { path: '/api/coach/checkin/start', code: 'consent', message: 'x', ask: { name: 'OpenAI', noTraining: false, sends: [] } }
+    await mount(); await click('Start check-in')
+    expect(host.textContent).toContain('OpenAI handles it under its own privacy terms')
+    await click('Not now')
+    expect(host.textContent).toContain('How was your week, from 1 to 10?')
+    expect(calls.some(c => c[0].endsWith('/consent'))).toBe(false)
+  })
+  it('H7: a go-ahead asked for in the middle sends the same answer after Allow', async () => {
+    await mount(); await click('Start check-in')
+    server.fail = { path: '/api/coach/checkin/turn', code: 'consent', message: 'x', ask: { name: 'OpenAI', sends: [] } }
+    server.turn = { say: 'Good.', convo: convo({ turns: [{ role: 'me', text: 'fine week' }, { role: 'coach', text: 'Good.' }] }) }
+    await type('fine week'); await click('Allow')
+    expect(calls.filter(c => c[0].endsWith('/turn')).map(c => c[1].text)).toEqual(['fine week', 'fine week'])
+    expect(host.textContent).toContain('Good.')
+  })
+  it('M6: what they said has its own look, not Coach\'s', async () => {
+    await mount(); await click('Start check-in')
+    server.turn = { say: 'Good.', convo: convo({ turns: [{ role: 'me', text: 'fine week' }, { role: 'coach', text: 'Good.' }] }) }
+    await type('fine week')
+    expect(host.querySelector('.msg.user').textContent).toBe('fine week')
+  })
+  it('M7: the mic is there on the first question once the phone has said it can listen', async () => {
+    mic.later = true
+    try { await mount(); await click('Start check-in'); expect(host.querySelector('[aria-label="Speak"]')).not.toBeNull() } finally { mic.later = false }
   })
 })

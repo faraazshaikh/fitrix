@@ -23,7 +23,7 @@ export default function CoachMemory() {
   if (!kept) return null
   const { items, memoryOff } = kept
   const noCuts = kept.noCutUntil && kept.noCutUntil >= todayISO() ? kept.noCutUntil : null
-  if (!items.length && !memoryOff && !noCuts) return null
+  if (!items.length && !memoryOff && !noCuts && !kept.aiConsent) return null
 
   const run = async (path, body, change) => {
     try { const r = await post(path, body); setKept(k => change(k, r)) } catch (e) { toast(e.message || 'Could not reach your server') }
@@ -47,6 +47,9 @@ export default function CoachMemory() {
     <Row icon="sparkles" iconTint="var(--indigo)" title="Remember my last check-in" subtitle="So the next one can follow up on it.">
       <Switch aria-label="Remember my last check-in" checked={!memoryOff} onChange={v => settings({ memoryOff: !v })} />
     </Row>
+    {kept.aiConsent && <Row icon="shield" iconTint="var(--acc)" title={'Check-ins may use ' + kept.aiConsent.name} subtitle={'Allowed ' + fmtDate(kept.aiConsent.on, false, true) + '. Coach asks again after you withdraw it.'}>
+      <Button size="sm" onClick={() => run('consent', { allow: false }, k => ({ ...k, aiConsent: null }))}>Withdraw</Button>
+    </Row>}
     {noCuts && <Row icon="shield" iconTint="var(--green)" title={'No calorie cuts until ' + fmtDate(noCuts, false, true)} subtitle="Set after what you shared about eating.">
       <Button size="sm" onClick={allowCuts}>Allow again</Button>
     </Row>}

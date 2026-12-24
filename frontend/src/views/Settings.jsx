@@ -26,6 +26,7 @@ import { sampleCue } from '../lib/spoken-cues.js'
 import { muscleTargetsSheet } from '../components/WeeklySets.jsx'
 import { bodyFatSheet, bmrSheet } from '../components/BodyCalc.jsx'
 import { aboutYouSheet } from '../components/StrengthLevel.jsx'
+import { clearFood } from '../lib/food-queue.js'
 import { api, webauthnOK, passkeyRegister, passkeyError, IS_ANDROID } from '../lib/api.js'
 import { pushSupported, enablePush, disablePush, sendTestPush, syncPushSubscription } from '../lib/push.js'
 import { wakeLockSupported } from '../lib/wakelock.js'
@@ -457,6 +458,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     confirmText: t('Delete everything'), danger: true,
     onConfirm: () => {
       if (user) {
+        clearFood(user.id)
         api('/api/coach/forget', { method: 'POST', body: '{}' }).catch(() => {})
         // The diary is only on the server, so a failed call leaves it whole: that is said, not hidden.
         api('/api/diary/reset', { method: 'POST', body: '{}' }).catch(() => toast('Could not reach your server, so your food diary is still there. Reset again when online.'))
@@ -2046,7 +2048,7 @@ function HealthConnectCard({ S, toast, android, page = false }) {
       {!ios && h.readDaily && user && <Row icon="chart" iconTint="var(--blue)" title="Keep weekly averages on my Fitrix server"
         subtitle={h.shareWeekly && h.shareError
           ? 'Not sent yet: your server could not be reached. It tries again after the next read.'
-          : 'Only the week\u2019s average steps, sleep, resting heart rate and active calories, for your Week screen and coach. Never the day-by-day numbers. Not shown to your partner or trainer. Off removes them from the server.'}>
+          : 'Only weekly averages: steps, distance, sleep, resting heart rate, active calories, blood oxygen, and the number and minutes of workouts in other apps. For your Week screen; Coach uses sleep, heart rate and steps. Never the day-by-day numbers. Not shown to your partner or trainer. Off removes them from the server.'}>
         <Switch aria-label="Keep weekly averages on my Fitrix server" checked={!!h.shareWeekly} disabled={busy} onChange={toggleShare} />
       </Row>}
       {reading && h.readError === 'permission' && <Row icon="warning" iconTint="var(--orange)"

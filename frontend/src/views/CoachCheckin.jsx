@@ -9,7 +9,7 @@ import { useUI } from '../store/useUI.js'
 import { api } from '../lib/api.js'
 import { todayISO } from '../lib/format.js'
 import { speak, hush, speechSupported } from '../lib/speech.js'
-import { listen, listenSupported } from '../lib/listen.js'
+import { listen, listenSupported, listenReady } from '../lib/listen.js'
 import { saveChip, chipLabel } from '../lib/checkin-chips.js'
 import { crisisScreen, CRISIS_MESSAGE } from '../../../api/crisis-core.js'
 import Icon from '../components/Icon.jsx'
@@ -35,11 +35,16 @@ export default function CoachCheckin() {
   const [quick, setQuick] = useState(null)      // the 60-second form: { rating, note }
   const [voice, setVoice] = useState(() => { try { return localStorage.getItem(VOICE_KEY) === '1' } catch { return false } })
   const [hearing, setHearing] = useState(false)
+  const [mic, setMic] = useState(listenSupported)
+  const [ask, setAsk] = useState(null)          // the go-ahead the server wants: { name, noTraining, sends, retry }
   const end = useRef(null)
+  const sendRef = useRef(null)
 
   useEffect(() => {
     api('/api/diary/brain?today=' + todayISO()).then(b => setGoal(b.goal || null)).catch(() => setGoal(null))
-    return () => hush()
+    let on = true
+    listenReady().then(v => { if (on) setMic(v) }).catch(() => {})
+    return () => { on = false; hush() }
   }, [])
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }) }, [convo, busy])
 
@@ -56,23 +61,31 @@ export default function CoachCheckin() {
   // The server screens every message first. When it cannot be reached the phone does, so the
   // helplines come up with no connection too.
   const inDanger = words => { if (!crisisScreen(words)) return false; setText(''); setQuick(null); take({ say: CRISIS_MESSAGE, done: true }); return true }
-  const fail = e => setError({ message: e.message || 'Something went wrong', code: e.data?.code || e.code })
+  // `retry` is what to do again after a yes.
+  const fail = (e, retry) => (e.data?.code === 'consent' && e.data.ask ? setAsk({ ...e.data.ask, retry }) : setError({ message: e.message || 'Something went wrong', code: e.data?.code || e.code }))
+  const allow = async () => {
+    const { name, retry } = ask
+    setBusy(true); setError(null)
+    try { await post('/api/coach/checkin/consent', { allow: true, name }) } catch (e) { setAsk(null); setBusy(false); return fail(e, retry) }
+    setAsk(null); setBusy(false); retry?.()
+  }
 
   const pickGoal = async g => {
     try { await post('/api/diary/goal', { goal: g }); setGoal(g) } catch (e) { fail(e) }
   }
   const start = async () => {
     setBusy(true); setError(null)
-    try { take(await post('/api/coach/checkin/start', {})) } catch (e) { fail(e) } finally { setBusy(false) }
+    try { take(await post('/api/coach/checkin/start', {})) } catch (e) { fail(e, start) } finally { setBusy(false) }
   }
-  const send = async (words = text) => {
+  const send = async (words = text, again = false) => {
     const msg = String(words || '').trim()
-    if (!msg || busy || !convo) return
+    if (!msg || !convo || (!again && (busy || ask))) return
     hush()
     setText(''); setBusy(true); setError(null)
     setConvo(c => ({ ...c, turns: [...c.turns, { role: 'me', text: msg }] }))
-    try { take(await post('/api/coach/checkin/turn', { id: convo.id, text: msg }, 150000)) } catch (e) { if (!inDanger(msg)) { fail(e); setText(msg) } } finally { setBusy(false) }
+    try { take(await post('/api/coach/checkin/turn', { id: convo.id, text: msg }, 150000)) } catch (e) { if (!inDanger(msg)) { setConvo(c => ({ ...c, turns: c.turns.slice(0, -1) })); fail(e, () => sendRef.current(msg, true)); setText(msg) } } finally { setBusy(false) }
   }
+  sendRef.current = send
   const talk = async () => {
     if (hearing) return
     hush(); setHearing(true)
@@ -122,7 +135,7 @@ export default function CoachCheckin() {
         </div>
       </Bubble>}
 
-      {!convo && goal && !quick && <Bubble role="coach">
+      {!convo && goal && !quick && !ask && <Bubble role="coach">
         <div>Ready when you are. It takes about five minutes, by voice or typing.</div>
         <div style={{ height: 10 }} />
         <Button variant="primary" onClick={start} disabled={busy}>Start check-in</Button>
@@ -162,11 +175,21 @@ export default function CoachCheckin() {
         {v.byCode && <div className="small dim" style={{ marginTop: 8 }}>Worked out from your logs.</div>}
       </div></div>}
 
+      {ask && <Bubble role="coach">
+        <div style={{ fontWeight: 600 }}>Talk to {ask.name}?</div>
+        <p style={{ margin: '6px 0' }}>Coach's questions are written by an AI outside Fitrix. For each answer, your server sends {ask.name}:</p>
+        <ul style={{ margin: '6px 0', paddingInlineStart: 18 }}>{(ask.sends || []).map(l => <li key={l}>{l}</li>)}</ul>
+        <p className="small dim" style={{ margin: '6px 0' }}>Not sent: your name, email, photos and body measurements other than your waist.{' '}
+          {ask.noTraining ? `${ask.name} is told to use only AI companies whose policy is not to keep or train on it. If there is none, Coach does without the AI.` : `${ask.name} handles it under its own privacy terms.`}{' '}
+          You can take this back in Settings, Data & backup.</p>
+        <Button variant="primary" onClick={allow} disabled={busy}>Allow</Button>
+        <div style={{ height: 6 }} />
+        <Button variant="ghost" disabled={busy} onClick={() => { setAsk(null); setConvo(null); setQuick({ rating: 0, note: '' }) }}>Not now, use the quick check-in</Button>
+      </Bubble>}
       {busy && <Bubble role="coach"><span className="dim">…</span></Bubble>}
       {error && <Bubble role="coach" kind="error">
         <div>{error.message}</div>
-        {error.code === 'consent' && <><div style={{ height: 6 }} /><Button onClick={() => nav('/coach/setup')}>Set up Coach</Button></>}
-        {aiOff && error.code !== 'consent' && !quick && <><div style={{ height: 6 }} /><Button onClick={() => { setError(null); setQuick({ rating: 0, note: '' }) }}>Use the quick check-in</Button></>}
+        {aiOff && !quick && <><div style={{ height: 6 }} /><Button onClick={() => { setError(null); setQuick({ rating: 0, note: '' }) }}>Use the quick check-in</Button></>}
       </Bubble>}
       <div ref={end} />
     </div>
@@ -175,8 +198,8 @@ export default function CoachCheckin() {
       <div className="composer-in">
         <TextArea value={text} onChange={e => setText(e.target.value)} placeholder="Type, or tap the mic" maxLength={1000} disabled={busy}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
-        {listenSupported() && <button className="send" onClick={talk} disabled={busy || hearing} aria-label="Speak"><Icon name="mic" /></button>}
-        <button className="send" onClick={() => send()} disabled={!text.trim() || busy} aria-label="Send"><Icon name="arrowUp" /></button>
+        {mic && <button className="send" onClick={talk} disabled={busy || hearing || !!ask} aria-label="Speak"><Icon name="mic" /></button>}
+        <button className="send" onClick={() => send()} disabled={!text.trim() || busy || !!ask} aria-label="Send"><Icon name="arrowUp" /></button>
       </div>
       <div className="composer-cap">Say “that’s all” to finish early.</div>
     </div>}
@@ -184,5 +207,5 @@ export default function CoachCheckin() {
 }
 
 function Bubble({ role, kind, children }) {
-  return <div className={'msg ' + role}><div className={'bub' + (kind === 'error' ? ' err' : '')}>{children}</div></div>
+  return <div className={'msg ' + (role === 'me' ? 'user' : role)}><div className={'bub' + (kind === 'error' ? ' err' : '')}>{children}</div></div>
 }
