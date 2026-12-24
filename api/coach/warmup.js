@@ -12,6 +12,7 @@
  */
 import * as cfgStore from './config.js';
 import { adapterFor } from './adapters/index.js';
+import { isOpenRouter } from './core/adapters/compatible.js';
 import { buildPromptParts } from './core/prompt.js';
 import { fetchFor } from './node-fetch.js';
 
@@ -31,6 +32,9 @@ export async function warmOnce({ log = console, fetch: fetchImpl } = {}) {
   if (!cfgStore.isEnabled() || cfg.provider !== 'compatible') return { skipped: true };
   const adapter = adapterFor(cfg.provider);
   if (!adapter || adapter.spawns !== false) return { skipped: true };
+  // OpenRouter is a cloud too, only reached through the compatible shape. This ping carries no key, so it
+  // was refused twice an hour and logged as "endpoint not reachable" while Coach itself worked.
+  if (isOpenRouter(adapter.baseUrl(cfg))) return { skipped: true };
   if (running) return { skipped: true };
   running = true;
   try {

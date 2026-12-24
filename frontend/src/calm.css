@@ -81,6 +81,8 @@ body.resting .calm{--calm-b:176px}
 .calm-back{display:block;min-height:44px;padding:0 2px;border:0;background:none;font:inherit;color:var(--label-2);cursor:pointer}
 
 /* A form in the food panels: a word, what you type, its unit, on a hairline. */
+/* A text button's words start where the words above and below it start. */
+.btn.sm.calm-flush{margin-inline-start:-14px}
 .calm-fields{margin:10px 0 0}
 .calm-field{display:flex;align-items:center;gap:10px;min-height:54px;font-size:1.0625rem;border-bottom:1px solid var(--calm-hair)}
 .calm-field>span:first-child{flex:none;max-width:55%;overflow-wrap:anywhere}

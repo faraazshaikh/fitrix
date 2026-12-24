@@ -31,6 +31,10 @@ test('warmup pings the compatible endpoint once per chat kind, with the real rul
   assert.ok(seen[0].messages[0].content.endsWith(buildPromptParts('debrief', {}).system));
   assert.equal(seen[0].model, 'm1');
 
+  cfgStore.save({ providerOptions: { compatible: { baseUrl: 'https://openrouter.ai/api/v1' } } });
+  assert.equal((await warmOnce({ log: quiet, fetch: fakeFetch })).skipped, true, 'OpenRouter is a cloud as well');
+  assert.equal(seen.length, 2, 'and nothing was sent to it');
+
   cfgStore.save({ provider: 'anthropic' });
   assert.equal((await warmOnce({ log: quiet, fetch: fakeFetch })).skipped, true, 'cloud providers are never pinged');
 });

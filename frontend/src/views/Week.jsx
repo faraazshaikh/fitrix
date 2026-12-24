@@ -117,7 +117,7 @@ export default function Week() {
     </div>
     {err && <div className="card" role="alert">{err}</div>}
     {w && <div className="card"><WeekStats w={w} unit={unit} targets={w.targets} />
-      <div style={{ marginTop: 6 }}><Button size="sm" variant="ghost" icon="flame" onClick={() => nav('/food')}>Food diary</Button></div></div>}
+      <div style={{ marginTop: 6 }}><Button size="sm" className="calm-flush" variant="ghost" icon="flame" onClick={() => nav('/food')}>Food diary</Button></div></div>}
 
     {w?.health && <div className="card week-health">
       <h2 style={{ marginTop: 0 }}>From your band</h2>

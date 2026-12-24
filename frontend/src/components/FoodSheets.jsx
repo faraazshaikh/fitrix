@@ -56,7 +56,7 @@ function PortionPicker({ food, date, slot, setSlot, back, done }) {
     } catch (e) { toast(e.message || 'Could not save that') } finally { setBusy(false) }
   }
   return <>
-    <button type="button" className="btn ghost sm" onClick={back} style={{ marginBottom: 6 }}><Icon name="chevronLeft" /> Search</button>
+    <button type="button" className="btn ghost sm calm-flush" onClick={back} style={{ marginBottom: 6 }}><Icon name="chevronLeft" /> Search</button>
     <h3 style={{ marginTop: 0 }}>{food.name}</h3>
     {food.kind === 'recipe' && food.ingredients && <div className="muted small" style={{ marginBottom: 8 }}>{food.ingredients.map(i => i.name + ' ' + Math.round(i.g) + ' g').join(', ')}</div>}
     <Segmented options={SLOT_OPTIONS} value={slot} onChange={setSlot} />
@@ -89,7 +89,7 @@ function QuickAdd({ date, slot, setSlot, back, done }) {
     } catch (e) { toast(e.message || 'Could not save that') } finally { setBusy(false) }
   }
   return <>
-    <button type="button" className="btn ghost sm" onClick={back} style={{ marginBottom: 6 }}><Icon name="chevronLeft" /> Search</button>
+    <button type="button" className="btn ghost sm calm-flush" onClick={back} style={{ marginBottom: 6 }}><Icon name="chevronLeft" /> Search</button>
     <h3 style={{ marginTop: 0 }}>Quick add</h3>
     <div className="muted small" style={{ marginBottom: 10 }}>For a restaurant meal or a packet with the numbers on it.</div>
     <Segmented options={SLOT_OPTIONS} value={slot} onChange={setSlot} />
@@ -136,7 +136,7 @@ export function FoodAddSheet({ date, slot: startSlot, done, close }) {
     <h3>Add food</h3>
     <SearchField value={q} onChange={e => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Dal, roti, paneer…" autoFocus />
     <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
-      <Button size="sm" icon="bolt" onClick={() => setPick('quick')}>Quick add</Button>
+      <Button size="sm" className="calm-flush" icon="bolt" onClick={() => setPick('quick')}>Quick add</Button>
       <Button size="sm" variant="ghost" icon="list" onClick={() => { close(); ourFoodsSheet() }}>Our foods & recipes</Button>
     </div>
     {res?.error && <div className="muted small" role="alert">{res.error}</div>}
@@ -202,7 +202,7 @@ export function TargetsSheet({ current, from, done, close }) {
   return <>
     <h3>Daily targets</h3>
     {from === 'plan' && <div className="muted small" style={{ marginBottom: 10 }}>These come from your trainer's plan. Saving here sets your own instead.</div>}
-    {!calc && <Button size="sm" icon="calculator" onClick={() => setCalc(true)}>Work it out for me</Button>}
+    {!calc && <Button size="sm" className="calm-flush" icon="calculator" onClick={() => setCalc(true)}>Work it out for me</Button>}
     {calc && <div className="card">
       <div className="muted small" style={{ marginBottom: 8 }}>The same maths and safety limits as a coach's plan. Weight loss is capped at 1% of body weight a week.</div>
       <Segmented options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} value={inp.sex} onChange={v => setInp({ ...inp, sex: v })} />
@@ -241,7 +241,7 @@ function NewFood({ back, saved }) {
     catch (e) { toast(e.message || 'Could not save') }
   }
   return <>
-    <button type="button" className="btn ghost sm" onClick={back}><Icon name="chevronLeft" /> Back</button>
+    <button type="button" className="btn ghost sm calm-flush" onClick={back}><Icon name="chevronLeft" /> Back</button>
     <h3>New food</h3>
     <div className="muted small" style={{ marginBottom: 10 }}>From a label: per 100 g, or per serving.</div>
     <Field label="Name"><TextField value={name} onChange={e => setName(e.target.value)} maxLength={80} /></Field>
@@ -278,7 +278,7 @@ function NewRecipe({ back, saved }) {
     catch (e) { toast(e.message || 'Could not save') }
   }
   return <>
-    <button type="button" className="btn ghost sm" onClick={back}><Icon name="chevronLeft" /> Back</button>
+    <button type="button" className="btn ghost sm calm-flush" onClick={back}><Icon name="chevronLeft" /> Back</button>
     <h3>New recipe</h3>
     <div className="muted small" style={{ marginBottom: 10 }}>Weigh what goes in, and the pot when it is done. Then either of you can log a katori of it.</div>
     <Field label="Name"><TextField value={name} onChange={e => setName(e.target.value)} placeholder="Our toor dal" maxLength={80} /></Field>
@@ -314,7 +314,7 @@ export function OurFoodsSheet({ close }) {
     <h3>Our foods & recipes</h3>
     <div className="muted small" style={{ marginBottom: 10 }}>Shared with your partner, if you have linked one. Only whoever added an item can delete it.</div>
     <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-      <Button size="sm" icon="plus" onClick={() => setMode('food')}>Food from a label</Button>
+      <Button size="sm" className="calm-flush" icon="plus" onClick={() => setMode('food')}>Food from a label</Button>
       <Button size="sm" icon="plus" onClick={() => setMode('recipe')}>Recipe</Button>
     </div>
     {items && !items.length && <div className="muted small">Nothing yet.</div>}
