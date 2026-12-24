@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import { useUI } from '../store/useUI.js'
 import { useStore } from '../store/useStore.js'
 import { t } from '../lib/i18n.js'
+import { api } from '../lib/api.js'
 import { fmtDate, isoOf } from '../lib/format.js'
 import { DATA_CATEGORIES } from '../../../api/coach/core/categories.js'
 import { aiConsents, withdrawAi, onAiConsentChange } from '../lib/coach-consent.js'
@@ -78,6 +79,11 @@ export function AiConsentSection() {
     const { S, update } = useStore.getState()
     const cadence = S?.coach?.cadence
     if (c.via === 'server' && cadence && cadence !== 'off') update(s => { (s.coach = s.coach || emptyCoach()).cadence = 'off' })
+    // What the Coach kept on the server goes with the "no": its drafts and the check-in chats.
+    if (c.via === 'server') {
+      try { await api('/api/coach/forget', { method: 'POST', body: '{}' }) }
+      catch { toast('Withdrawn, but your server could not be reached, so your Coach chats are still there. Delete them in Settings, under Data & backup.'); return }
+    }
     toast(t('Withdrawn. The Coach will ask before it sends anything again.'))
   }
   if (!list) return null

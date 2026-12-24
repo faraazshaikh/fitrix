@@ -1,6 +1,6 @@
 // Partner: link with one other person on the same server to see each other's week (api/partner.js).
-// One makes a code, the other types it in. Weight is shared only if its owner switches it on;
-// photos, measurements and what was eaten never are. English only.
+// One makes a code, the other types it in. The list says exactly what api/partner.js partnerCard
+// sends: a new number there needs its words here. English only.
 import { useEffect, useState } from 'react'
 import { useUI } from '../store/useUI.js'
 import { api } from '../lib/api.js'
@@ -23,8 +23,9 @@ export function PartnerSheet({ close }) {
   return <>
     <h3>Partner</h3>
     <div className="muted small" style={{ marginBottom: 12 }}>
-      Link with one person, like your husband or wife, to see each other's week: workouts, how many days of food were logged, water and habits.
-      Your foods and recipes are shared too. Photos, measurements and what you ate are never shared.
+      Link with one person, like your husband or wife. They see, for this week and last week: how many workouts you did, how many days
+      you logged food, your average calories, protein and water, and your habits as a %. Your foods and recipes are shared too.
+      Never shared: what you ate, your targets, photos, measurements, health data, and your talks with Coach.
     </div>
     {p ? <>
       <div className="card"><div style={{ fontWeight: 600 }}>Linked with {p.name}</div>

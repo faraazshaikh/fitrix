@@ -9,11 +9,12 @@ import { SYSTEM_PROMPT } from '../system-prompt.js';
 
 // `maxTokensField` and `temperature` may be functions of { model, base }: a compatible endpoint
 // learns from the model and host which request shape it is likely to want (#869).
-export function chatCompletionsSpec(id, { maxTokensField = 'max_completion_tokens', temperature = null, versionlessFallback = false, compatLadder = false } = {}) {
+export function chatCompletionsSpec(id, { maxTokensField = 'max_completion_tokens', temperature = null, versionlessFallback = false, compatLadder = false, extra = null, keepModel = false } = {}) {
   const spec = {
     id,
     versionlessFallback,
     compatLadder,
+    keepModel,
     path: () => '/v1/chat/completions',
     modelsPath: '/v1/models',
     headers: key => (key ? { authorization: 'Bearer ' + key } : {}),
@@ -27,6 +28,7 @@ export function chatCompletionsSpec(id, { maxTokensField = 'max_completion_token
         { role: 'system', content: system ? SYSTEM_PROMPT + '\n\n' + system : SYSTEM_PROMPT },
         { role: 'user', content: prompt }
       ],
+      ...(extra ? extra({ model, base }) : {}),
       ...withTemperature(typeof temperature === 'function' ? temperature({ model, base }) : temperature),
       response_format: schema
         ? { type: 'json_schema', json_schema: { name: 'coach_answer', schema } }

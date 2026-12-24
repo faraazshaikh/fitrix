@@ -222,3 +222,112 @@ test('meal plan statuses: ate, swapped, skipped, and the old eaten flag still wo
   assert.equal(r.status, 400);
   assert.equal(r.body.code, 'no-plan');
 });
+
+test('weekly health averages: own only, checked, never in the partner view, cleared on request', async t => {
+  const h = await start(t);
+  const mon = (() => { const d = new Date(today + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); })();
+  const week = { steps: 8123.4, sleep: 412, rhr: 61, rhrEst: true, cal: 420, days: { steps: 7, sleep: 6, rhr: 5, cal: 7 } };
+  assert.equal((await h.call('POST', '/api/diary/health', { weeks: { [mon]: week } })).status, 401, 'signed out');
+  const ok = await h.call('POST', '/api/diary/health', { weeks: { [mon]: week } }, as(A));
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.saved, 1);
+  let w = (await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body;
+  assert.equal(w.health.steps, 8123);
+  assert.equal(w.health.rhrEst, true);
+  assert.deepEqual(w.health.days, { steps: 7, sleep: 6, rhr: 5, cal: 7 });
+  // Someone else's week holds none of it.
+  assert.equal((await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(B))).body.health, null);
+  // Bad input is refused or dropped, never stored as nonsense.
+  const tue = (() => { const d = new Date(mon + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); })();
+  assert.equal((await h.call('POST', '/api/diary/health', { weeks: { [tue]: week } }, as(A))).body.code, 'week', 'not a Monday');
+  assert.equal((await h.call('POST', '/api/diary/health', { weeks: [] }, as(A))).status, 400);
+  assert.equal((await h.call('POST', '/api/diary/health', { weeks: {} }, as(A))).status, 400);
+  const silly = await h.call('POST', '/api/diary/health', { weeks: { [mon]: { steps: 999999, sleep: -5, rhr: 10, cal: 'x', days: { steps: 7, sleep: 7, rhr: 7, cal: 7 } } } }, as(A));
+  assert.equal(silly.body.saved, 0, 'nothing in range, nothing saved');
+  w = (await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body;
+  assert.equal(w.health.steps, 8123, 'the good week was not wiped by a bad one');
+  const tooMany = {};
+  for (let i = 0; i < 61; i++) { const d = new Date(mon + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 7 * i); tooMany[d.toISOString().slice(0, 10)] = week; }
+  assert.equal((await h.call('POST', '/api/diary/health', { weeks: tooMany }, as(A))).status, 400);
+  // A partner sees the week summary, never the health averages.
+  const code = (await h.call('POST', '/api/partner/code', {}, as(A))).body.code;
+  await h.call('POST', '/api/partner/join', { code }, as(B));
+  const p = (await h.call('GET', '/api/partner', undefined, as(B))).body.partner;
+  assert.equal(p.thisWeek.health, undefined);
+  assert.ok(!JSON.stringify(p).includes('8123'), 'no health number anywhere in the partner answer');
+  // v1.9.0 fields: distance, blood oxygen, and the week's workouts in other apps (total and count).
+  await h.call('POST', '/api/diary/health', { weeks: { [mon]: { ...week, dist: 5123, spo2: 97, ex: 75, exN: 3, days: { ...week.days, dist: 6, spo2: 4, ex: 2 } } } }, as(A))
+  w = (await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body
+  assert.equal(w.health.dist, 5123)
+  assert.equal(w.health.spo2, 97)
+  assert.equal(w.health.ex, 75)
+  assert.equal(w.health.exN, 3)
+  await h.call('POST', '/api/diary/health', { weeks: { [mon]: { ...week, spo2: 40, exN: 3, days: { ...week.days, spo2: 4 } } } }, as(A))
+  w = (await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body
+  assert.equal(w.health.spo2, undefined, 'blood oxygen out of range is dropped')
+  assert.equal(w.health.exN, undefined, 'a count without its minutes is dropped')
+  // Switching it off removes every kept week.
+  assert.equal((await h.call('POST', '/api/diary/health/clear', {}, as(A))).status, 200);
+  assert.equal((await h.call('GET', '/api/diary/week?monday=' + mon, undefined, as(A))).body.health, null);
+});
+
+test('coach goal and brain: own only, checked, and the brain asks for a goal first', async t => {
+  const h = await start(t);
+  assert.equal((await h.call('GET', '/api/diary/brain?today=' + today)).status, 401);
+  assert.equal((await h.call('POST', '/api/diary/goal', { goal: 'recomp' })).status, 401);
+  let b = (await h.call('GET', '/api/diary/brain?today=' + today, undefined, as(A))).body;
+  assert.equal(b.situation, 'need-goal');
+  assert.equal((await h.call('POST', '/api/diary/goal', { goal: 'bulk forever' }, as(A))).body.code, 'goal');
+  assert.equal((await h.call('POST', '/api/diary/goal', { goal: 'recomp' }, as(A))).status, 200);
+  b = (await h.call('GET', '/api/diary/brain?today=' + today, undefined, as(A))).body;
+  assert.equal(b.goal, 'recomp');
+  assert.equal(b.situation, 'need-weigh-ins', 'no weigh-ins yet');
+  assert.ok(Array.isArray(b.moves) && b.moves.every(m => m.kcal === 0));
+  // Another profile's brain knows nothing of A's goal.
+  assert.equal((await h.call('GET', '/api/diary/brain?today=' + today, undefined, as(B))).body.goal, null);
+  // A far-off "today" is not believed.
+  assert.equal((await h.call('GET', '/api/diary/brain?today=2001-01-01', undefined, as(A))).body.today, new Date().toISOString().slice(0, 10));
+  assert.equal((await h.call('POST', '/api/diary/goal', { goal: null }, as(A))).body.goal, null);
+});
+
+test('H5: a damaged diary answers an error, never an empty day, and a tap does not overwrite it', async t => {
+  const h = await start(t);
+  const f = path.join(h.dataDir, 'diary', A + '.json');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, '{"v":1,"days":{');
+  const r = await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A));
+  assert.equal(r.status, 503); assert.equal(r.body.code, 'damaged');
+  const w = await h.call('POST', '/api/diary/water', { date: today, ml: 250 }, as(A));
+  assert.equal(w.status, 503); assert.equal(w.body.code, 'damaged');
+  assert.equal(fs.readFileSync(f, 'utf8'), '{"v":1,"days":{');
+});
+
+test('H8: "Reset everything" clears my diary and Coach chats, and nobody else\'s', async t => {
+  const h = await start(t);
+  for (const u of [A, B]) await h.call('POST', '/api/diary/water', { date: today, ml: 250 }, as(u));
+  assert.equal((await h.call('POST', '/api/diary/reset', {})).status, 401);
+  assert.equal((await h.call('POST', '/api/diary/reset', {}, as(A))).status, 200);
+  assert.equal((await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A))).body.water, 0);
+  assert.equal((await h.call('GET', '/api/diary/day?date=' + today, undefined, as(B))).body.water, 250);
+  assert.deepEqual(fs.readdirSync(path.join(h.dataDir, 'diary')).filter(x => x.startsWith(A)), []);
+});
+
+test('H8: "forget" clears the check-in chats, keeps the food and the no-cuts date; a deleted account leaves no Coach file', async t => {
+  const h = await start(t);
+  await h.call('POST', '/api/diary/water', { date: today, ml: 250 }, as(A));
+  assert.equal((await h.call('POST', '/api/coach/checkin/quick', { rating: 6, note: 'private words' }, as(A))).status, 200);
+  const f = path.join(h.dataDir, 'diary', A + '.json');
+  const doc = JSON.parse(fs.readFileSync(f, 'utf8')); doc.coach.noCutUntil = '2099-01-01'; fs.writeFileSync(f, JSON.stringify(doc));
+  assert.equal((await h.call('POST', '/api/coach/forget', {}, as(A))).status, 200);
+  const kept = fs.readFileSync(f, 'utf8') + fs.readFileSync(f + '.bak', 'utf8');
+  assert.ok(!kept.includes('private words'));
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).coach.noCutUntil, '2099-01-01');
+  assert.equal((await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A))).body.water, 250);
+  // Today's job count is what "forget" leaves behind; an account's own delete must not.
+  const cf = path.join(h.dataDir, 'coach', A + '.json');
+  fs.mkdirSync(path.dirname(cf), { recursive: true });
+  fs.writeFileSync(cf, JSON.stringify({ daily: { date: today, count: 1 }, history: [] }));
+  const del = await h.call('POST', '/api/admin/user/delete', { id: A }, as(ADMIN));
+  assert.equal(del.status, 200, JSON.stringify(del.body));
+  assert.ok(!fs.existsSync(cf), 'data/coach/<uid>.json is gone');
+});

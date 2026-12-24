@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-const mocks = vi.hoisted(() => ({ toast: vi.fn(), S: null, update: null }))
+const mocks = vi.hoisted(() => ({ toast: vi.fn(), api: vi.fn(async () => ({ ok: true })), S: null, update: null }))
 vi.mock('../store/useUI.js', async () => {
   const { create } = await import('zustand')
   let n = 0
@@ -32,6 +32,7 @@ vi.mock('../store/useStore.js', () => {
 })
 vi.mock('../lib/mobile.js', () => ({ MOBILE: false, readJsonFile: async () => null, writeJsonFile: async () => {} }))
 vi.mock('../coach.css', () => ({}))
+vi.mock('../lib/api.js', () => ({ api: (...a) => mocks.api(...a) }))
 
 const { useUI } = await import('../store/useUI.js')
 const { askAiConsent, AiConsentSection } = await import('./CoachConsentSheet.jsx')
@@ -109,5 +110,16 @@ describe('the AI data sharing list', () => {
     expect(mocks.S.coach.cadence).toBe('off')
     expect(mocks.toast).toHaveBeenCalledWith('Withdrawn. The Coach will ask before it sends anything again.')
     expect(host.textContent).toContain('Nothing allowed yet')
+    // Audit 2026-12-23, H8: what the Coach kept on the server goes too.
+    expect(mocks.api).toHaveBeenCalledWith('/api/coach/forget', { method: 'POST', body: '{}' })
+  })
+
+  it('withdrawing with the server out of reach says the chats are still there', async () => {
+    mocks.api.mockRejectedValueOnce(new Error('offline'))
+    await allowAi(server)
+    await mountList()
+    await click(button('Withdraw'))
+    expect(await hasAiConsent(server)).toBe(false)
+    expect(mocks.toast.mock.calls.at(-1)[0]).toContain('still there')
   })
 })

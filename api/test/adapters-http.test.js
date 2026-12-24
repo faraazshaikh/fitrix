@@ -376,18 +376,34 @@ test('the swap is one try: a substitute that is refused as well ends the job, na
   assert.match(r.stderr, /^404 the model "claude-old" is not available to this key \(and neither is "claude-older"\)/);
 });
 
-test('a 400 that names an unknown model (OpenRouter) is a model problem too; other 400s are not (#758)', async () => {
-  const cfg = { provider: 'compatible', providerOptions: { compatible: { baseUrl: 'https://openrouter.test/api/v1' } } };
-  const f = fakeFetch((n, url, init) => init.method === 'GET' ? ok({ data: [{ id: 'anthropic/claude-x' }, { id: 'google/gemini-3.8-flash' }, { id: 'openai/gpt-x' }] })
-    : JSON.parse(init.body).model === 'google/gemini-2.5-pro' ? { status: 400, body: { error: { message: 'google/gemini-2.5-pro is not a valid model ID' } } }
-      : ok({ choices: [{ message: { content: ANSWER }, finish_reason: 'stop' }] }));
+test('a model OpenRouter no longer has is a clear failure, never another company\'s model (M10); other 400s are not a model problem (#758)', async () => {
+  const cfg = { provider: 'compatible', providerOptions: { compatible: { baseUrl: 'https://openrouter.ai/api/v1' } } };
+  const f = fakeFetch((n, url, init) => init.method === 'GET' ? ok({ data: [{ id: 'google/gemini-3.8-flash' }, { id: 'openai/gpt-x' }] })
+    : { status: 400, body: { error: { message: 'google/gemini-2.5-pro is not a valid model ID' } } });
   const r = await compatible.invoke({ cfg, prompt: 'P', env: {}, model: 'google/gemini-2.5-pro', fetch: f });
-  assert.equal(r.code, 0, r.stderr);
-  assert.equal(r.model, 'google/gemini-3.8-flash', 'the same vendor as the refused name');
+  assert.equal(r.code, 1);
+  assert.match(r.stderr, /"google\/gemini-2\.5-pro" is not available.*Pick another one/);
+  assert.deepEqual([...new Set(f.calls.filter(c => c.method === 'POST').map(c => c.body.model))], ['google/gemini-2.5-pro']);
   const h = fakeFetch([{ status: 400, body: { error: { message: 'temperature must be between 0 and 2' } } }]);
   const rh = await openai.invoke({ cfg: {}, prompt: 'P', env, model: 'gpt-x', fetch: h });
   assert.equal(h.calls.length, 1);
   assert.match(rh.stderr, /^400 temperature/);
+});
+
+test('M10: OpenRouter is asked for hosts that do not collect data on every try, whatever else is dropped; nobody else gets the field', async () => {
+  const cfg = base => ({ provider: 'compatible', providerOptions: { compatible: { baseUrl: base } } });
+  const f = fakeFetch((n, url, init) => JSON.parse(init.body).response_format
+    ? { status: 400, body: { error: { message: 'response_format is not supported' } } }
+    : ok({ choices: [{ message: { content: ANSWER }, finish_reason: 'stop' }] }));
+  const r = await compatible.invoke({ cfg: cfg('https://openrouter.ai/api/v1'), prompt: 'P', env: {}, model: 'x/y', schema: { type: 'object', properties: {} }, fetch: f });
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(f.calls.length > 1, 'the ladder was used');
+  for (const c of f.calls) assert.deepEqual(c.body.provider, { data_collection: 'deny' });
+  for (const base of ['http://192.168.1.5:11434/v1', 'https://openrouter.ai.evil.test/v1']) {
+    const g = fakeFetch([ok({ choices: [{ message: { content: ANSWER }, finish_reason: 'stop' }] })]);
+    await compatible.invoke({ cfg: cfg(base), prompt: 'P', env: {}, model: 'x', fetch: g });
+    assert.equal('provider' in g.calls[0].body, false, base);
+  }
 });
 
 test('a missing key is "missing", like an absent CLI — no request is made', async () => {

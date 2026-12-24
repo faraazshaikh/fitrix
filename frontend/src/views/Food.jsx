@@ -1,10 +1,11 @@
 // Food: what was eaten today against the targets, water and habits (api/diary.js). Everything is
 // kept on the person's Fitrix server, so the tab shows only when signed in to one. The colours stay
 // calm whether a number is under or over: a target is a guide, not a test. English only.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
+import { flush, keepDay, keptDay, log, noAnswer, waiting, withWaiting } from '../lib/food-queue.js'
 import { api } from '../lib/api.js'
 import { todayISO, fmtDate } from '../lib/format.js'
 import { SLOTS, slotFor, slotTotals, amountText, progress, kcalText, gText, waterText, shiftDay } from '../lib/food-diary.js'
@@ -32,13 +33,35 @@ export default function Food() {
   const toast = useUI(s => s.toast)
   const today = todayISO()
   const [date, setDate] = useState(today)
-  const [d, setD] = useState(null)
+  const [got, setGot] = useState(null)          // { date, d }: a day is only ever shown under its own title
+  const [away, setAway] = useState(false)       // the server did not answer: this day is from the phone
+  const want = useRef(date); want.current = date
+  const d = got?.date === date ? withWaiting(got.d, waiting(user?.id), date) : null
   const [err, setErr] = useState(null)
   const [foods, setFoods] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  const load = (day = date) => api('/api/diary/day?date=' + day).then(r => { setD(r); setErr(null) }).catch(e => setErr(e.message || 'Could not load'))
+  const load = async (day = date) => {
+    const uid = user.id
+    if (waiting(uid).length) for (const x of await flush(uid)) toast('Could not save ' + (x.show?.name || 'something you logged offline') + ': ' + x.message)
+    try {
+      const r = await api('/api/diary/day?date=' + day)
+      keepDay(uid, day, r)
+      if (want.current === day) { setGot({ date: day, d: r }); setErr(null); setAway(false) }
+    } catch (e) {
+      if (want.current !== day) return
+      if (!noAnswer(e) || e.data?.code) return setErr(e.message || 'Could not load')
+      setGot({ date: day, d: keptDay(uid, day) }); setErr(null); setAway(true)
+    }
+  }
+  const patch = (day, x) => setGot(g => (g?.date === day ? { ...g, d: { ...g.d, ...x } } : g))
   useEffect(() => { if (user) load(date) }, [user?.id, date])
+  useEffect(() => {
+    if (!user || !away) return
+    const again = () => load(want.current)
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [user?.id, away])
   useEffect(() => { if (user) api('/api/foods/status').then(setFoods).catch(() => {}) }, [user?.id])
 
   if (!user) return <div className="narrow"><div className="hdr"><h1>Food</h1></div>
@@ -48,11 +71,11 @@ export default function Food() {
   const water = async ml => {
     if (busy) return
     setBusy(true)
-    try { const r = await post('/api/diary/water', { date, ml }); setD(x => ({ ...x, water: r.water })) }
+    try { const r = await log(user.id, '/api/diary/water', { date, ml }); if (r.waiting) setAway(true); else if (r.water == null) load(); else patch(date, { water: r.water }) }
     catch (e) { toast(e.message || 'Could not save') } finally { setBusy(false) }
   }
   const habit = async (id, done) => {
-    try { const r = await post('/api/diary/habit', { date, id, done }); setD(x => ({ ...x, habits: r.habits })) }
+    try { const r = await log(user.id, '/api/diary/habit', { date, id, done }); if (r.waiting) setAway(true); else if (!r.habits) load(); else patch(date, { habits: r.habits }) }
     catch (e) { toast(e.message || 'Could not save') }
   }
   const importFoods = async () => {
@@ -75,6 +98,8 @@ export default function Food() {
 
     {err && <div className="card" role="alert"><div className="row between"><span>{err}</span><Button size="sm" icon="reset" onClick={() => load()}>Try again</Button></div></div>}
 
+    {away && <div className="card" role="status"><div className="row between"><span className="small">No connection to your server. What you add is kept on this phone and sent later.{got?.d?.partial ? ' What you logged before for this day shows again then.' : ''}</span><Button size="sm" icon="reset" onClick={() => load()}>Try again</Button></div></div>}
+
     {d && <div className="card food-summary">
       <div className="row between">
         <div><div className="big">{kcalText(tot.kcal)} <span className="muted" style={{ fontSize: 'var(--fs-callout)' }}>kcal</span></div>
@@ -96,7 +121,7 @@ export default function Food() {
         {list.map(e => <button key={e.id} type="button" className="food-entry" onClick={() => openSheet(close => <EntrySheet entry={e} date={date} done={() => load()} close={close} />)}
           style={{ display: 'flex', width: '100%', gap: 10, textAlign: 'start', background: 'none', border: 0, borderTop: '1px solid var(--sep)', padding: '9px 2px', font: 'inherit', color: 'inherit', cursor: 'pointer' }}>
           <span style={{ flex: 1, minWidth: 0 }}><span style={{ display: 'block' }}>{e.name}</span>
-            <span className="muted small">{amountText(e) || (e.src === 'quick' ? 'Quick add' : '')}</span></span>
+            <span className="muted small">{amountText(e) || (e.src === 'quick' ? 'Quick add' : '')}{e.waiting ? ' · waiting to be sent' : ''}</span></span>
           <span className="muted small">{kcalText(e.kcal)} kcal</span>
         </button>)}
         <div style={{ marginTop: 6 }}><Button size="sm" variant="ghost" icon="plus" onClick={() => add(s.id)}>Add</Button></div>

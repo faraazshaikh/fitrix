@@ -78,6 +78,9 @@ public class HealthReadTest {
         assertEquals("android.permission.health.READ_STEPS", HealthRead.readPermission("steps"));
         assertEquals("android.permission.health.READ_SLEEP", HealthRead.readPermission("sleep"));
         assertEquals("android.permission.health.READ_RESTING_HEART_RATE", HealthRead.readPermission("restingHeartRate"));
+        assertEquals("android.permission.health.READ_DISTANCE", HealthRead.readPermission("distance"));
+        assertEquals("android.permission.health.READ_EXERCISE", HealthRead.readPermission("workouts"));
+        assertEquals("android.permission.health.READ_OXYGEN_SATURATION", HealthRead.readPermission("oxygen"));
         java.util.ArrayList<String> origins = new java.util.ArrayList<>();
         assertEquals(0, HealthRead.originIndex(origins, "com.xiaomi.wearable"));
         assertEquals(1, HealthRead.originIndex(origins, "com.google.android.apps.fitness"));

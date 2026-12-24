@@ -3,10 +3,9 @@
 // partner (partner.js) can find and log it, and only the owner can change or delete it.
 // A recipe is its ingredients with grams plus the cooked weight, so its values per 100 g follow
 // from the ingredients, the way the INDB itself builds its dishes.
-import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { atomicWrite } from './durable.js';
+import { loadJson, saveJson } from './durable.js';
 
 export const MAX_ITEMS_PER_PERSON = 300;
 export const MAX_INGREDIENTS = 30;
@@ -16,15 +15,12 @@ const r1 = n => Math.round(n * 10) / 10;
 const fileOf = dataDir => path.join(dataDir, 'diary', 'household.json');
 
 export function loadHousehold(dataDir) {
-  try {
-    const d = JSON.parse(fs.readFileSync(fileOf(dataDir), 'utf8'));
-    return d && Array.isArray(d.items) ? d : { items: [] };
-  } catch { return { items: [] }; }
+  const d = loadJson(fileOf(dataDir));
+  return d && Array.isArray(d.items) ? d : { items: [] };
 }
 
 export function saveHousehold(dataDir, h) {
-  fs.mkdirSync(path.dirname(fileOf(dataDir)), { recursive: true });
-  atomicWrite(fileOf(dataDir), JSON.stringify(h));
+  saveJson(fileOf(dataDir), h);
 }
 
 /** The items a person may see: their own and their partner's. */

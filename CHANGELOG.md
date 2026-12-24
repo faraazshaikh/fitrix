@@ -4,6 +4,49 @@ Newest first. Each release is a `## vX.Y.Z (YYYY-MM-DD)` section, and the releas
 GitHub and GitLab are that section, word for word. New work goes under `## Unreleased` until the
 tag. Write it for the people using the app: what changed for them, short, no em dashes.
 
+## v1.9.0 (2026-12-24)
+
+**This version needs the new app file on each phone.** The app tells you and gives the link. Without
+it everything still works, except speaking to Coach and the new health readings.
+
+**Talk to Coach.** A weekly check-in as a conversation, by voice or typing, any day you like. It knows
+your week already: weight and waist trend, food, sleep, steps and workouts. It asks the rest, then
+gives you a short plan: what went well, what to change, one focus. A calorie or protein target only
+changes when you tap Apply, and never by more than a small, safe step a week. There is a 60-second
+form too, which uses no AI.
+
+**Coach's sums are Fitrix's own, not the AI's.** The calories you really burn are worked out from your
+weight and what you logged. Half-logged days are left out, and Coach says so when it is not sure.
+
+**Coach is careful.** If something you write sounds like danger, helplines come first. A medical worry
+keeps your plan as it is for a week, and worries about eating stop calorie cuts for four weeks.
+
+**You decide what the AI sees.** Coach asks once, names the AI company and lists everything it sends.
+Your name is never sent. With OpenRouter, only companies that say they do not keep or train on your
+data are used, and Coach never moves to another company's model by itself. See, delete or switch off
+what Coach remembers in Settings, Data & backup.
+
+**More from Health Connect, if you allow it.** Distance, workouts from other apps, blood oxygen and up
+to 90 days back. Weekly averages can go to your own server for Coach and This week. Off by default.
+
+**Food works offline.** What you log with no connection is kept on your phone and sent later, once.
+
+**Fixed.** The Partner screen and the health switch now say exactly what is shared. Moving quickly
+between days or weeks no longer shows one under the title of another. This week is right in pounds.
+Trainers see body weight again. Someone else's wrong passwords no longer pause password sign-in for
+everybody. "Reset everything" clears the food diary and Coach too.
+
+## v1.8.1 (2026-12-24)
+
+**Your food diary is safer.** The server now keeps a second copy of every food diary and of our foods
+and recipes. If a file is ever damaged, the copy is used. If there is no copy, the app says so and
+changes nothing, where before it showed an empty diary and the next tap saved over it.
+
+**The nightly backup no longer stops** when something is saved while it runs. It checks that the
+backup can be read, says clearly when there is none, and leaves no unencrypted copy behind.
+
+The phones get this from the server. No new app file is needed.
+
 ## v1.8.0 (2026-12-10)
 
 **Updates arrive by themselves.** The phone app now opens its screens from your Fitrix server, the

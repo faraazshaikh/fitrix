@@ -23,7 +23,8 @@
 //
 // The web build never gets here (MOBILE is a build-time flag).
 import { mergeHeartRate, mergeWeighIns, lacksHeartRate } from './health-read.js'
-import { dailyFromHub, firstFullDay, readSince, mergeDaily } from './health-daily.js'
+import { dailyFromHub, firstFullDay, readSince, mergeDaily, weeklyFromDaily, readWindows, combineReads, KEEP_DAYS } from './health-daily.js'
+import { api } from './api.js'
 import { isoOf } from './format.js'
 import { MOBILE, nativePlatform, readJsonFile, writeJsonFile } from './mobile.js'
 import { healthRecords, planSync, writtenIds, goneIds } from './health-connect.js'
@@ -33,7 +34,7 @@ import { EXIDX } from './exercises.js'
 import { speedUnitOf } from './speed.js'
 
 export const HEALTH_FILE = 'opengym-health.json'
-const OFF = { on: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readDaily: false, daily: {} }
+const OFF = { on: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readDaily: false, daily: {}, dHistory: false, dailyCut: null, shareWeekly: false, shareError: null }
 
 // Wrapped in an object, as in rest-alert.js: a Capacitor plugin proxy answers `then`, so a
 // promise resolved with the bare proxy never settles.
@@ -248,6 +249,9 @@ const SEEN_KEEP_MS = 60 * 24 * 3600e3
 export const DAILY_FIRST_DAYS = 30
 // Heart rate too: where no app saves a resting value, it is estimated from the day's readings.
 const DAILY_PERMS = ['steps', 'sleep', 'restingHeartRate', 'heartRate', 'calories']
+// Asked for too only where the app on the phone can read them (status().daily >= 2, v1.9.0): a
+// newer web bundle on an older app must not ask for names that app does not know.
+const DAILY_PERMS_V2 = ['distance', 'workouts', 'oxygen']
 const READ_FLAG = { hr: 'readHr', weight: 'readWeight', daily: 'readDaily' }
 
 const srcOf = platform => (platform === 'ios' ? 'ah' : 'hc')
@@ -270,11 +274,15 @@ export async function enableRead(kind, getState, { apply = null } = {}) {
   if (kind === 'daily' && p.platform === 'ios') return { ok: false, reason: 'unsupported' }
   const st = await p.HC.status().catch(() => ({ status: 'unsupported' }))
   if (st.status !== 'available') return { ok: false, reason: st.status }
-  const perms = kind === 'daily' ? DAILY_PERMS : [kind === 'hr' ? 'heartRate' : 'weight']
+  const v2 = kind === 'daily' && Number(st.daily) >= 2
+  const perms = kind === 'daily' ? (v2 ? [...DAILY_PERMS, ...DAILY_PERMS_V2] : DAILY_PERMS) : [kind === 'hr' ? 'heartRate' : 'weight']
   const perm = perms[0]
   // The history permission only where Health Connect has it (status says so); Apple Health has none.
-  const history = kind === 'weight' && p.platform !== 'ios' && st.history === true
-  const res = await p.HC.requestPermissions({ read: history ? [perm, 'history'] : perms, write: [] }).catch(() => null)
+  // The daily numbers ask for it too where the app reads in windows (v2), so the first read can
+  // bring the 90 days the phone keeps without one call meeting a limit.
+  const history = (kind === 'weight' || v2) && p.platform !== 'ios' && st.history === true
+  const ask = !history ? perms : kind === 'daily' ? [...perms, 'history'] : [perm, 'history']
+  const res = await p.HC.requestPermissions({ read: ask, write: [] }).catch(() => null)
   // Apple Health never says whether reading was allowed (that it was refused is itself private):
   // `read` is then missing, and a refusal just reads nothing.
   // The daily numbers are several permissions: one of them is enough, the others just read nothing.
@@ -283,6 +291,7 @@ export async function enableRead(kind, getState, { apply = null } = {}) {
   const h = await loadHealth()
   const out = { ...h, [READ_FLAG[kind]]: true, readError: null }
   if (kind === 'weight') out.wHistory = history && res.read?.history === true
+  if (kind === 'daily') out.dHistory = history && res.read?.history === true
   await saveHealth(out)
   told(out)
   if (getState) await readHealth(getState, { force: true, apply }).catch(() => {})
@@ -294,13 +303,55 @@ export async function disableRead(kind) {
   if (readRunning) await readRunning.catch(() => {})
   const h = await loadHealth()
   const out = kind === 'hr' ? { ...h, readHr: false, hrTried: {} }
-    : kind === 'daily' ? { ...h, readDaily: false, daily: {} }
+    : kind === 'daily' ? { ...h, readDaily: false, daily: {}, dHistory: false, dailyCut: null, shareWeekly: false, shareError: null }
     : { ...h, readWeight: false }
   if (!out.readHr && !out.readWeight && !out.readDaily) out.readError = null
-  if (kind === 'daily') lastDailyRead = 0
+  if (kind === 'daily') {
+    lastDailyRead = 0
+    // The weekly averages kept on the server go with the daily numbers they came from.
+    if (h.shareWeekly) await api('/api/diary/health/clear', { method: 'POST', body: '{}' }).catch(() => {})
+  }
   await saveHealth(out)
   told(out)
   return out
+}
+
+// The weekly averages of the kept days to the owner's own server (POST /api/diary/health): only
+// while "Keep weekly averages on my Fitrix server" is on. Every kept week is sent (90 days is 14
+// weeks at most, under the server's 60), so a week still filling in is replaced as it grows.
+// Answers null, or why it did not land ('not-paired', 'offline', ...) for the Settings row.
+async function sendWeekly(daily) {
+  const weeks = weeklyFromDaily(daily)
+  if (!Object.keys(weeks).length) return null
+  try { await api('/api/diary/health', { method: 'POST', body: JSON.stringify({ weeks }) }); return null }
+  catch (e) { return e?.code || 'failed' }
+}
+
+/**
+ * The "Keep weekly averages on my Fitrix server" switch. On: reads and sends the weeks the phone
+ * keeps. Off: removes every week the server keeps. Resolves with the health file, `shareError`
+ * saying why a send or removal did not land. (Older history from Health Connect needs a read in
+ * date windows on the native side, so a big first read cannot drop the newest days: not yet.)
+ */
+export async function setShareWeekly(on, getState, { apply = null } = {}) {
+  if (readRunning) await readRunning.catch(() => {})
+  const h = await loadHealth()
+  if (!on) {
+    let err = null
+    try { await api('/api/diary/health/clear', { method: 'POST', body: '{}' }) } catch (e) { err = e?.code || 'failed' }
+    // Still on when the server could not be told: switching it off must not pretend the copy is gone.
+    const out = { ...h, shareWeekly: !!err, shareError: err }
+    await saveHealth(out); told(out)
+    return out
+  }
+  if (!h.readDaily) return h
+  const out = { ...h, shareWeekly: true, shareError: null }
+  await saveHealth(out); told(out)
+  // Sent now from what is kept, then again after every read.
+  out.shareError = await sendWeekly(out.daily)
+  await saveHealth(out); told(out)
+  if (getState) await readHealth(getState, { force: true, apply }).catch(() => {})
+  return cached
 }
 
 /**
@@ -382,7 +433,11 @@ async function readOnce(getState, force, now, applyFn) {
     try {
       const kept = Object.keys(h.daily || {}).sort()
       const newest = kept[kept.length - 1]
-      const floor = firstFullDay(now, DAILY_FIRST_DAYS)
+      // An app that reads in windows (v2) can go back the 90 days the phone keeps when the
+      // history permission is there; an older app reads in one call, 30 days at most.
+      const st = await p.HC.status().catch(() => ({}))
+      const windowed = Number(st.daily) >= 2
+      const floor = firstFullDay(now, windowed && h.dHistory ? KEEP_DAYS : DAILY_FIRST_DAYS)
       let fromDay = floor
       if (newest) {
         const d = new Date(newest + 'T12:00:00')
@@ -390,10 +445,22 @@ async function readOnce(getState, force, now, applyFn) {
         const back = isoOf(d)
         if (back > floor) fromDay = back
       }
-      const res = await p.HC.readDaily({ since: readSince(fromDay) })
+      let res
+      if (windowed) {
+        const reads = []
+        for (const [since, until] of readWindows(readSince(fromDay), now)) {
+          reads.push(await p.HC.readDaily(until == null ? { since } : { since, until }))
+        }
+        res = combineReads(reads)
+        // Said, not hidden: a type that met a limit even in a week's window is not complete.
+        h.dailyCut = res.truncated.length ? res.truncated : null
+      } else {
+        res = await p.HC.readDaily({ since: readSince(fromDay) })
+      }
       lastDailyRead = now
       h.daily = mergeDaily(h.daily, dailyFromHub(res, { fromDay }), { now })
     } catch (e) { fail(e) }
+    if (h.shareWeekly) h.shareError = await sendWeekly(h.daily)
   }
 
   h.readError = error

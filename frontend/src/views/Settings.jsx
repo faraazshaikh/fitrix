@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, forwardRef, useSyncExternalStore } from 'react'
 import { useNavigate, useParams, useLocation, Navigate } from 'react-router-dom'
 import { useStore, DEF, hasData } from '../store/useStore.js'
-import { healthStatus, loadHealth, enableHealth, disableHealth, openHealthConnect, onHealthChange, enableRead, disableRead } from '../lib/health-sync.js'
+import { healthStatus, loadHealth, enableHealth, disableHealth, openHealthConnect, onHealthChange, enableRead, disableRead, setShareWeekly } from '../lib/health-sync.js'
 import { phoneSessionSupported } from '../lib/phone-workout.js'
 import { workoutControls } from '../lib/workout-controls.js'
 import { speedUnitOf } from '../lib/speed.js'
@@ -26,6 +26,7 @@ import { sampleCue } from '../lib/spoken-cues.js'
 import { muscleTargetsSheet } from '../components/WeeklySets.jsx'
 import { bodyFatSheet, bmrSheet } from '../components/BodyCalc.jsx'
 import { aboutYouSheet } from '../components/StrengthLevel.jsx'
+import { clearFood } from '../lib/food-queue.js'
 import { api, webauthnOK, passkeyRegister, passkeyError, IS_ANDROID } from '../lib/api.js'
 import { pushSupported, enablePush, disablePush, sendTestPush, syncPushSubscription } from '../lib/push.js'
 import { wakeLockSupported } from '../lib/wakelock.js'
@@ -46,6 +47,7 @@ import { APK_VARIANT, VARIANT_NAMES } from '../lib/apk-variant.js'
 import { BUILTIN_PX } from '../lib/anim-quality.js'
 import { getChannel, gymReminderBuilt } from '../lib/channel.js'
 import { forgetCoach } from '../lib/coach-api.js'
+import CoachMemory from '../components/CoachMemory.jsx'
 import { coachAvailable } from '../lib/coach.js'
 import { REST_MAX, REST_PAUSE_MIN, REST_PAUSE_MAX, fmtRest, fmtDuration } from '../lib/duration.js'
 import { starterPlanSheet, confirmSheet, importFromApp, importFromHevy, equipmentProfileSheet, plateInventorySheet, dumbbellInventorySheet, barDefaultsSheet, menuSheet } from '../sheets.jsx'
@@ -451,11 +453,16 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const resetEverything = () => confirmSheet({
     title: t('Reset everything?'),
     message: user
-      ? t('Deletes your plan, workouts, body weight, photos and videos from your profile on this server and on every signed-in device. This cannot be undone.')
+      ? t('Deletes your plan, workouts, body weight, photos and videos from your profile on this server and on every signed-in device. This cannot be undone.') + ' Your food diary, targets, habits and Coach check-ins go too. Foods and recipes you added stay.'
       : t('Deletes your plan, workouts, body weight, photos and videos on this device. This cannot be undone.'),
     confirmText: t('Delete everything'), danger: true,
     onConfirm: () => {
-      if (user) api('/api/coach/forget', { method: 'POST', body: '{}' }).catch(() => {})
+      if (user) {
+        clearFood(user.id)
+        api('/api/coach/forget', { method: 'POST', body: '{}' }).catch(() => {})
+        // The diary is only on the server, so a failed call leaves it whole: that is said, not hidden.
+        api('/api/diary/reset', { method: 'POST', body: '{}' }).catch(() => toast('Could not reach your server, so your food diary is still there. Reset again when online.'))
+      }
       if (coachLocal?.mode === 'byok') forgetCoach().catch(() => {})
       resetAll()
       nav('/home'); toast(t('All data reset'))
@@ -1111,6 +1118,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           accessory="chevron" onClick={importFromHevy} />
       </Section>
       {hasMedia && <Section><MediaRow /></Section>}
+      {user && !DEMO && <CoachMemory />}
       <Section>
         <Row icon="trash" iconTint="var(--red)" title={t('Reset everything')} danger onClick={resetEverything} />
       </Section>
@@ -1930,6 +1938,7 @@ function HealthLinkRow({ android, nav }) {
 
 function HealthConnectCard({ S, toast, android, page = false }) {
   const getState = () => useStore.getState().S
+  const user = useStore(s => s.user)
   const [st, setSt] = useState(null)
   const [h, setH] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -1990,6 +1999,16 @@ function HealthConnectCard({ S, toast, android, page = false }) {
     setBusy(false)
   }
   const reading = h.readHr || h.readWeight || h.readDaily
+  // The weekly averages on the owner's own server, for the Week screen and the coach.
+  const toggleShare = async v => {
+    setBusy(true)
+    try {
+      const out = await setShareWeekly(v, getState)
+      setH(out)
+      if (out.shareError) toast(v ? 'Could not reach your server. It will try again after the next read.' : 'Could not reach your server, so the weekly averages are still there. Try again when online.')
+    } catch { toast(c.failed) }
+    setBusy(false)
+  }
 
   // Off can mean two things for what is already there, so it asks; closing the sheet keeps it on.
   const askOff = () => menuSheet({
@@ -2021,6 +2040,17 @@ function HealthConnectCard({ S, toast, android, page = false }) {
       {!ios && <Row icon="steps" iconTint="var(--green)" title={t('Steps, sleep and resting heart rate')}
         subtitle={t('Mi Fitness, Zepp, Google Fit and others save these on your phone. Shown in the calendar, on this phone only.')}>
         <Switch checked={!!h.readDaily} disabled={busy} onChange={toggleRead('daily')} />
+      </Row>}
+      {!ios && h.readDaily && Number(st.daily) >= 2 && st.read && ['distance', 'workouts', 'oxygen', ...(st.history ? ['history'] : [])].some(k => st.read[k] === false) && <Row icon="plus" iconTint="var(--green)"
+        title="Read more from Health Connect" subtitle="Distance, workouts from other apps, blood oxygen and up to 90 days back. Each is optional."
+        accessory="chevron" onClick={async () => { setBusy(true); try { const r = await enableRead('daily', getState); if (r.health) setH(r.health); setSt(await healthStatus()) } catch { toast(c.failed) } setBusy(false) }} />}
+      {!ios && h.readDaily && h.dailyCut && <Row icon="info" iconTint="var(--orange)" title="Some days may be incomplete"
+        subtitle="Health Connect held more than one read takes for a week, so a few numbers may be low. The rest are right." />}
+      {!ios && h.readDaily && user && <Row icon="chart" iconTint="var(--blue)" title="Keep weekly averages on my Fitrix server"
+        subtitle={h.shareWeekly && h.shareError
+          ? 'Not sent yet: your server could not be reached. It tries again after the next read.'
+          : 'Only weekly averages: steps, distance, sleep, resting heart rate, active calories, blood oxygen, and the number and minutes of workouts in other apps. For your Week screen; Coach uses sleep, heart rate and steps. Never the day-by-day numbers. Not shown to your partner or trainer. Off removes them from the server.'}>
+        <Switch aria-label="Keep weekly averages on my Fitrix server" checked={!!h.shareWeekly} disabled={busy} onChange={toggleShare} />
       </Row>}
       {reading && h.readError === 'permission' && <Row icon="warning" iconTint="var(--orange)"
         title={t('Permission withdrawn. Tap to allow again')} accessory="chevron"

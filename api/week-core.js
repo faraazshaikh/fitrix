@@ -78,12 +78,16 @@ export function diaryWeek(doc, monday) {
   };
 }
 
+// Body weight is kept in the profile's own unit. The summary is in kg, whoever reads it: the screen
+// turns it into the reader's unit, and a partner may use the other one.
+const inKg = S => (S && S.unit === 'lb' && Array.isArray(S.bodyweight) ? S.bodyweight.map(e => (e && typeof e === 'object' ? { ...e, w: Number(e.w) / 2.2046226218 } : e)) : S && S.bodyweight);
+
 /** Everything the week screen and a partner's card show. `S` is the profile's state. */
 export function weekSummary({ S, doc, monday }) {
   return {
     monday,
     workouts: workoutsIn(S && S.workouts, monday),
-    weight: weightWeek(S && S.bodyweight, monday),
+    weight: weightWeek(inKg(S), monday),
     ...diaryWeek(doc, monday),
   };
 }

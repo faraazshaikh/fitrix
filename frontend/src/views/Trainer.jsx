@@ -43,7 +43,9 @@ function TraineeSheet({ id, onChanged, close }) {
       .then(() => { toast(u.name + ' is released'); onChanged(); close() }).catch(e => toast(e.message)),
   })
   const reloadAll = () => { load(); onChanged() }
-  const bw = lastOf(d.bodyweight, 'kg') || lastOf(d.bodyweight, 'lb')
+  // Kept in their own unit, which the server sends beside it (api/trainer.js).
+  const last = lastOf(d.bodyweight, 'w')
+  const bw = last && { value: last.w, unit: d.unit === 'lb' ? 'lb' : 'kg' }
   const workouts = d.workouts || []
   return <>
     <h3>{u.name}</h3>
@@ -52,7 +54,7 @@ function TraineeSheet({ id, onChanged, close }) {
       <div className="tiles" style={{ margin: '8px 0 12px' }}>
         <div className="tile"><div className="l">Workouts</div><div className="v">{workouts.length}</div></div>
         <div className="tile"><div className="l">Last workout</div><div className="v" style={{ fontSize: 'var(--fs-body)' }}>{day(d.lastWorkout)}</div></div>
-        <div className="tile"><div className="l">Body weight</div><div className="v" style={{ fontSize: 'var(--fs-body)' }}>{bw ? (bw.kg ?? bw.lb) + ' ' + (bw.kg != null ? 'kg' : 'lb') : '–'}</div></div>
+        <div className="tile"><div className="l">Body weight</div><div className="v" style={{ fontSize: 'var(--fs-body)' }}>{bw ? bw.value + ' ' + bw.unit : '–'}</div></div>
         <div className="tile"><div className="l">Synced</div><div className="v" style={{ fontSize: 'var(--fs-body)' }}>{rel(d.lastSync)}</div></div>
       </div>
       <h4 className="sec">Recent workouts</h4>
@@ -65,7 +67,7 @@ function TraineeSheet({ id, onChanged, close }) {
     </>}
     <AssignedPlans user={u} assigned={d.assigned || []} reload={reloadAll}
       giveUrl="/api/trainer/trainee/plan" removeUrl="/api/trainer/trainee/plan/remove" />
-    <NutritionTrainer user={u} lastWeightKg={bw ? (bw.kg != null ? bw.kg : Math.round(bw.lb * 0.4536 * 10) / 10) : null} />
+    <NutritionTrainer user={u} lastWeightKg={bw ? (bw.unit === 'kg' ? bw.value : Math.round(bw.value * 0.4536 * 10) / 10) : null} />
     <div style={{ height: 14 }} />
     <button className="btn danger" onClick={release}>Release {u.name}</button>
     <div className="adm-hint">You see their workouts, body weight and body measurements. Never their progress photos.</div>

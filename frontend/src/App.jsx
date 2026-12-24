@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { hideBoot } from './lib/boot.js'
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom'
+import { flush, waiting } from './lib/food-queue.js'
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { bindUI } from './components/ui.jsx'
@@ -87,6 +88,7 @@ const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
 const Measurements = lazyView(() => import('./views/Measurements.jsx'))
 const CoachIntake = lazyView(() => import('./views/CoachIntake.jsx'))
 const CoachSetup = lazyView(() => import('./views/CoachSetup.jsx'))
+const CoachCheckin = lazyView(() => import('./views/CoachCheckin.jsx'))
 const StructuralBalance = lazyView(() => import('./views/StructuralBalance.jsx'))
 const ProgressPhotos = lazyView(() => import('./views/ProgressPhotos.jsx'))
 // The tabs and screens past Home (Stats, History, the Library, Settings, ...) as well: a start
@@ -297,9 +299,9 @@ function Shell() {
     document.body.classList.toggle('no-tabbar', inWorkout)
     return () => document.body.classList.remove('no-tabbar')
   }, [inWorkout])
-  // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
+  // Both chats own the bottom of the screen as well: their composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const noTabs = inWorkout || loc.pathname === '/coach' || needsMobileOnboarding || permSteps
+  const noTabs = inWorkout || loc.pathname === '/coach' || loc.pathname === '/coach/checkin' || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
@@ -328,6 +330,16 @@ function Shell() {
     const iv = setInterval(pull, 5 * 60 * 1000)
     return () => { document.removeEventListener('visibilitychange', onShow); clearInterval(iv) }
   }, [setupDone, user?.id])
+  // Food logged with no connection (lib/food-queue.js) goes out when there is one, whatever screen is
+  // open. The Food screen sends for itself, and says what was refused.
+  useEffect(() => {
+    if (!user) return
+    const send = () => { if (document.visibilityState === 'visible' && waiting(user.id).length && !/\/food$/.test(location.hash + location.pathname)) flush(user.id).catch(() => {}) }
+    send()
+    document.addEventListener('visibilitychange', send)
+    window.addEventListener('online', send)
+    return () => { document.removeEventListener('visibilitychange', send); window.removeEventListener('online', send) }
+  }, [user?.id])
   // Told whose trainer it is before they see anything (components/TrainerNotice.jsx).
   useTrainerNotice(setupDone)
   useEffect(() => {
@@ -382,6 +394,7 @@ function Shell() {
       {isOn(S, 'coach') && <Route path="/coach/intake" element={<CoachIntake />} />}
       {isOn(S, 'coach') && <Route path="/coach/proposal" element={<Navigate to="/coach" replace />} />}
       {isOn(S, 'coach') && <Route path="/coach/setup" element={<CoachSetup />} />}
+      {isOn(S, 'coach') && <Route path="/coach/checkin" element={<CoachCheckin />} />}
       <Route path="/admin" element={user?.admin ? <Admin /> : <Navigate to="/home" replace />} />
       <Route path="/trainer" element={user?.trainer ? <Trainer /> : <Navigate to="/home" replace />} />
       <Route path="/food" element={<Food />} />

@@ -37,6 +37,26 @@ const mount = async () => {
 }
 
 describe('This week', () => {
+  it('shows the band\'s weekly averages when they are kept, with how many days each covers', async () => {
+    server.week = { ...server.week, health: { steps: 8123, sleep: 412, rhr: 61, rhrEst: true, cal: 420, dist: 5123, spo2: 97, ex: 75, exN: 3, days: { steps: 7, sleep: 6, rhr: 5, cal: 7, dist: 6, spo2: 4, ex: 2 } } }
+    await mount()
+    const t = host.textContent
+    expect(t).toContain('From your band')
+    expect(t).toContain('8,123')
+    expect(t).toContain('6h 52m')
+    expect(t).toContain('(6 of 7 days)')
+    expect(t).toContain('~61 bpm')
+    expect(t).toContain('420 kcal')
+    expect(t).toContain('5.1 km')
+    expect(t).toContain('3 \u00b7 75 min')
+    expect(t).toContain('97%')
+  })
+
+  it('no health card when none are kept', async () => {
+    await mount()
+    expect(host.textContent).not.toContain('From your band')
+  })
+
   it('shows my week: workouts, weight against last week, food, water, habits', async () => {
     await mount()
     const t = host.textContent

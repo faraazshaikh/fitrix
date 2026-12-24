@@ -54,7 +54,7 @@ beforeEach(() => {
     '/api/trainer/trainee': {
       user: { id: 'u1', name: 'Mallory' }, unit: 'kg', lastSync: Date.now(), lastWorkout: '2026-11-10',
       routines: [], assigned: [], workouts: [{ id: 'w1', d: '2026-11-10', name: 'Push', entries: [{ sets: [] }] }],
-      bodyweight: [{ d: '2026-11-09', kg: 81.5 }], measurements: []
+      bodyweight: [{ d: '2026-11-09', w: 81.5 }], measurements: []
     }
   }
 })

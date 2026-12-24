@@ -303,7 +303,7 @@ export function httpAdapter(spec) {
           // The model is gone for this key: once, with one it can use. The provider's own
           // default when the key serves it (or the list could not be read), else the first text
           // model the key lists. Only then is it the job's failure, naming the model.
-          if (isModelGone(res.status, msg) && !triedOtherModel && !(signal && signal.aborted)) {
+          if (isModelGone(res.status, msg) && !spec.keepModel && !triedOtherModel && !(signal && signal.aborted)) {
             triedOtherModel = true;
             const next = await usableModel(chosen, { cfg, env, fetchImpl, signal });
             if (next) {

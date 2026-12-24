@@ -10,5 +10,11 @@ services:
     image: fitrix-api:local
   web:
     image: fitrix-web:local
+    environment:
+      # The nginx on the VPS is the only thing that can reach this port, and it writes the visitor's
+      # real address into X-Forwarded-For (nginx-fitrix.conf). Handing it on is what makes wrong
+      # passwords count against whoever typed them: without it every visitor looked like one address,
+      # and a stranger's guesses paused password sign-in for everybody.
+      - CF_CONNECTING_IP=$$http_x_forwarded_for
     ports: !override
       - "127.0.0.1:${FITRIX_PORT:-8085}:80"

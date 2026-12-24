@@ -61,7 +61,7 @@ export async function checkForUpdate() {
 // own version says nothing about the phone. What can be out of date is the native shell around
 // them: a change there (a new plugin, the icon) raises SHELL_MIN, and a phone with an older shell
 // is offered the new .apk once. Everything else arrives without a download.
-export const SHELL_MIN = '1.8.0'
+export const SHELL_MIN = '1.9.0'
 async function nativeVersion() {
   try {
     const { App } = await import('@capacitor/app')

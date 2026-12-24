@@ -40,7 +40,10 @@ import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned, MA
 import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
 import { loadFoods, importIndb, searchFoods, UNITS, UNIT_LABEL } from './foods.js';
 import { allergensOf, withoutAllergens, checkable } from './allergens.js';
-import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, setHabits, markHabit, saveCheckin, dayView } from './diary.js';
+import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, once, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
+import { brainFacts } from './coach-brain.js';
+import { checkinRoutes } from './coach-checkin-routes.js';
+import { dropConvos } from './coach-checkin.js';
 import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
 import { partnerOf, sharesWeight, makeCode, useCode, unlink, setShare, dropPartner, partnerCard } from './partner.js';
 import { mondayOf, weekSummary, addDays } from './week-core.js';
@@ -1498,6 +1501,10 @@ function diaryTargets(uid, doc) {
   return { targets: { water: 2500 }, targetsFrom: null };
 }
 
+// A diary or foods file that cannot be read (durable.js loadJson): nothing is changed, and the app is
+// told the truth rather than shown an empty day. The admin puts the file back from a backup.
+const DAMAGED = { error: 'your saved food data could not be read, so nothing was changed. Ask the admin to restore it from a backup', code: 'damaged' };
+
 // Load, change, save one person's diary. Reading, changing and writing are all synchronous, so
 // two quick taps on "+250 ml" cannot interleave.
 function diaryWrite(req, res, user, change) {
@@ -1509,6 +1516,7 @@ function diaryWrite(req, res, user, change) {
     json(res, 200, r);
   } catch (e) {
     console.error('diary: could not save for', user.id, e.message);
+    if (e.code === 'damaged') return json(res, 503, DAMAGED);
     json(res, 500, { error: 'could not save' });
   }
 }
@@ -1523,6 +1531,7 @@ function householdWrite(res, user, change) {
     json(res, 200, { ok: true, item: r.item ? { ...foodCard(r.item), mine: true } : undefined });
   } catch (e) {
     console.error('household: could not save', e.message);
+    if (e.code === 'damaged') return json(res, 503, DAMAGED);
     json(res, 500, { error: 'could not save' });
   }
 }
@@ -1546,8 +1555,10 @@ function removeAccount(u) {
   dropNutrition(db, u.id);
   dropPartner(db, u.id);
   // Their food diary, and the foods and recipes they added (diary.js, household.js).
-  deleteDiary(DATA, u.id);
+  try { deleteDiary(DATA, u.id); } catch (e) { console.error('diary: could not remove', u.id, e.message); }
   try { const h = loadHousehold(DATA); if (dropOwner(h, u.id)) saveHousehold(DATA, h); } catch (e) { console.error('household: could not remove items of', u.id, e.message); }
+  // What the Coach kept: drafts, history and today's count. It has its own folder.
+  try { coachJobs.removeUser(u.id); } catch (e) { console.error('coach: could not remove', u.id, e.message); }
   // The training history and any Coach credential of theirs, both outside db.json.
   try { fs.unlinkSync(stateFile(u.id)); } catch { /* already gone */ }
   try { fs.unlinkSync(watchFile(u.id)); } catch { /* never had a watch */ }
@@ -3282,7 +3293,7 @@ const routes = {
       food = lookupFood(user.id, text(body.ref));
       if (!food) return json(res, 404, { error: 'no such food', code: 'ref' });
     }
-    diaryWrite(req, res, user, doc => addFood(doc, body, food));
+    diaryWrite(req, res, user, doc => once(doc, body.cid, d => addFood(d, body, food)));
   },
 
   'POST /api/diary/food/remove': async (req, res) => {
@@ -3296,14 +3307,14 @@ const routes = {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
-    diaryWrite(req, res, user, doc => addWater(doc, text(body.date), body.ml));
+    diaryWrite(req, res, user, doc => once(doc, body.cid, d => addWater(d, text(body.date), body.ml)));
   },
 
   'POST /api/diary/habit': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
-    diaryWrite(req, res, user, doc => markHabit(doc, text(body.date), text(body.id), body.done));
+    diaryWrite(req, res, user, doc => once(doc, body.cid, d => markHabit(d, text(body.date), text(body.id), body.done)));
   },
 
   'POST /api/diary/habits': async (req, res) => {
@@ -3340,7 +3351,8 @@ const routes = {
     const monday = mondayOf(m);
     const doc = loadDiary(DATA, user.id);
     const S = readStateCached(user.id);
-    json(res, 200, { ...weekSummary({ S, doc, monday }), checkin: (doc.checkins || {})[monday] || null, habitList: doc.habits || [], ...diaryTargets(user.id, doc) });
+    // health: the owner's own weekly Health Connect averages. Only here, never in the partner card.
+    json(res, 200, { ...weekSummary({ S, doc, monday }), checkin: (doc.checkins || {})[monday] || null, health: (doc.health || {})[monday] || null, habitList: doc.habits || [], ...diaryTargets(user.id, doc) });
   },
 
   'POST /api/diary/checkin': async (req, res) => {
@@ -3348,6 +3360,54 @@ const routes = {
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
     diaryWrite(req, res, user, doc => saveCheckin(doc, text(body.monday), body));
+  },
+
+  // Weekly averages from the phone's Health Connect read (steps, sleep, resting heart rate, active
+  // kcal), sent only while the owner's "Keep weekly averages on my Fitrix server" switch is on.
+  'POST /api/diary/health': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    diaryWrite(req, res, user, doc => saveHealthWeeks(doc, body && body.weeks));
+  },
+
+  // The coach's goal (lose, recomp, gain, maintain), the owner's own.
+  'POST /api/diary/goal': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    diaryWrite(req, res, user, doc => setGoal(doc, body && Object.prototype.hasOwnProperty.call(body, 'goal') ? body.goal : undefined));
+  },
+
+  // The coach's facts and the moves allowed this week (api/coach-brain.js), for the owner only.
+  // `today` is the phone's own day; anything more than a day from the server's is refused.
+  'GET /api/diary/brain': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const q = new URL(req.url, 'http://x').searchParams.get('today') || '';
+    const server = new Date().toISOString().slice(0, 10);
+    const ok = /^\d{4}-\d{2}-\d{2}$/.test(q) && Math.abs(Date.parse(q + 'T00:00:00Z') - Date.parse(server + 'T00:00:00Z')) <= 86400000;
+    const today = ok ? q : server;
+    const doc = loadDiary(DATA, user.id);
+    const S = readStateCached(user.id) || {};
+    const { targets, targetsFrom } = diaryTargets(user.id, doc);
+    json(res, 200, brainFacts({ S, doc, targets: targets && targets.kcal ? targets : null, targetsFrom: targetsFrom || 'own', goal: doc.goal || null, today }));
+  },
+
+  // "Reset everything": the diary goes whole (food, water, targets, habits, check-ins, weekly health
+  // averages, Coach check-in chats), and so do its copies. The foods and recipes they added stay:
+  // a partner may be using them, and each can be deleted on its own.
+  'POST /api/diary/reset': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    deleteDiary(DATA, user.id);
+    json(res, 200, { ok: true });
+  },
+
+  'POST /api/diary/health/clear': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    diaryWrite(req, res, user, doc => clearHealthWeeks(doc));
   },
 
   'GET /api/household': async (req, res) => {
@@ -3902,7 +3962,16 @@ const routes = {
   // Routes live in coach/routes.js and are handed the helpers above rather than importing
   // them: they are closures over db and SECRET, and passing them in keeps that module free of
   // a cycle. Every one of them is inert while the feature is unconfigured.
-  ...coachRoutes({ json, readBody, readSession, requireAdmin }),
+  ...coachRoutes({
+    json, readBody, readSession, requireAdmin,
+    // The weekly check-in's chats live in the diary, so "forget" has to reach them there.
+    onForget: uid => { const doc = loadDiary(DATA, uid); if (doc.coach) { dropConvos(doc, { consent: true }); saveDiary(DATA, uid, pruneDiary(doc)); } },
+  }),
+  // "Talk to Coach", the weekly check-in (api/coach-checkin-routes.js).
+  ...checkinRoutes({
+    json, readBody, readSession, readState: readStateCached, diaryTargets,
+    loadDiary: uid => loadDiary(DATA, uid), saveDiary: (uid, doc) => saveDiary(DATA, uid, pruneDiary(doc)),
+  }),
 
   /* ---------- integrations ---------- */
   // integrations/routes.js, handed the same helpers. With INTEGRATIONS unset they answer an empty
@@ -4043,6 +4112,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     console.error(key, e);
+    if (e?.code === 'damaged') { if (!res.headersSent) json(res, 503, DAMAGED); return; }
     if (!res.headersSent) json(res, 500, { error: 'server error' });
   }
 });

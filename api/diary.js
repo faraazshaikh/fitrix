@@ -4,10 +4,9 @@
 //
 // Calories and macros are worked out here from the food and the grams (foods.js), never taken
 // from the phone, except for a Quick add, which is the person typing a number on purpose.
-import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { atomicWrite } from './durable.js';
+import { loadJson, saveJson, removeJson } from './durable.js';
 import { gramsFor, macrosFor, UNITS } from './foods.js';
 
 export const SLOTS = ['breakfast', 'lunch', 'snacks', 'dinner'];
@@ -24,25 +23,21 @@ const text = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().
 const newId = () => crypto.randomBytes(6).toString('base64url');
 const n1 = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 10) / 10);
 
-export const emptyDiary = () => ({ v: 1, targets: null, habits: [], days: {}, checkins: {}, recent: [] });
+export const emptyDiary = () => ({ v: 1, targets: null, habits: [], days: {}, checkins: {}, recent: [], health: {} });
 
 const fileOf = (dataDir, uid) => path.join(dataDir, 'diary', String(uid).replace(/[^a-zA-Z0-9_-]/g, '') + '.json');
 
+/** Empty when there is none yet. A damaged one comes from its copy, or throws (durable.js loadJson). */
 export function loadDiary(dataDir, uid) {
-  try {
-    const d = JSON.parse(fs.readFileSync(fileOf(dataDir, uid), 'utf8'));
-    return d && typeof d === 'object' ? { ...emptyDiary(), ...d } : emptyDiary();
-  } catch { return emptyDiary(); }
+  return { ...emptyDiary(), ...loadJson(fileOf(dataDir, uid)) };
 }
 
 export function saveDiary(dataDir, uid, doc) {
-  const f = fileOf(dataDir, uid);
-  fs.mkdirSync(path.dirname(f), { recursive: true });
-  atomicWrite(f, JSON.stringify(doc));
+  saveJson(fileOf(dataDir, uid), doc);
 }
 
 export function deleteDiary(dataDir, uid) {
-  try { fs.unlinkSync(fileOf(dataDir, uid)); return true; } catch { return false; }
+  return removeJson(fileOf(dataDir, uid));
 }
 
 /**
@@ -75,6 +70,7 @@ export function prune(doc, now = Date.now()) {
   const from = isoOf(now - KEEP_DAYS * 86400000);
   for (const d of Object.keys(doc.days || {})) if (d < from) delete doc.days[d];
   for (const w of Object.keys(doc.checkins || {})) if (w < from) delete doc.checkins[w];
+  for (const w of Object.keys(doc.health || {})) if (w < from) delete doc.health[w];
   return doc;
 }
 
@@ -158,6 +154,20 @@ export function removeFood(doc, date, id) {
 }
 
 /** Add (or with a negative number, take back) water for a day, clamped to 0…WATER_MAX_ML. */
+/**
+ * Runs `change` once per `cid`, the id the phone gave this log (frontend lib/food-queue.js). One that
+ * arrived but whose answer was lost comes again with the same id, and is answered without a change.
+ */
+const CID = /^[\w-]{8,40}$/, CIDS_KEPT = 300;
+export function once(doc, cid, change) {
+  if (typeof cid !== 'string' || !CID.test(cid)) return change(doc);
+  const seen = Array.isArray(doc.sent) ? doc.sent : [];
+  if (seen.includes(cid)) return { ok: true, again: true };
+  const r = change(doc);
+  if (r && !r.error) doc.sent = [...seen, cid].slice(-CIDS_KEPT);
+  return r;
+}
+
 export function addWater(doc, date, ml, now = Date.now()) {
   if (!okDay(date, now)) return { error: 'that day cannot be changed', code: 'date' };
   const d = Math.round(Number(ml));
@@ -205,6 +215,68 @@ export function saveCheckin(doc, monday, raw, now = Date.now()) {
   doc.checkins = doc.checkins || {};
   doc.checkins[monday] = c;
   return { ok: true, checkin: c };
+}
+
+// Weekly averages of what the phone reads from Health Connect (Mi Fitness and others), sent by the
+// owner's own phone when they switch on "Keep weekly averages on my Fitrix server". Only averages,
+// never the day-by-day or minute-by-minute readings. Private: the partner and trainer views do not
+// get them (they read week-core.js weekSummary, which does not include them).
+export const HEALTH_WEEKS_MAX = 60;
+const HEALTH_RANGE = {
+  steps: [0, 200000],   // average steps a day
+  sleep: [0, 1200],     // average minutes asleep a night
+  rhr: [25, 250],       // average resting heart rate, bpm
+  cal: [0, 20000],      // average active kcal a day
+  dist: [0, 200000],    // average metres a day
+  spo2: [70, 100],      // average blood oxygen, percent
+  ex: [0, 10080],       // the week's total minutes of workouts other apps recorded
+};
+function healthWeek(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = { days: {} };
+  for (const [k, [lo, hi]] of Object.entries(HEALTH_RANGE)) {
+    const v = Number(raw[k]);
+    const n = Math.round(Number(raw.days && raw.days[k]));
+    if (Number.isFinite(v) && v >= lo && v <= hi && n >= 1 && n <= 7) { out[k] = Math.round(v); out.days[k] = n; }
+  }
+  if (raw.rhrEst === true && out.rhr != null) out.rhrEst = true;
+  // How many of those workouts: rides on the same days as the minutes.
+  const n = Math.round(Number(raw.exN));
+  if (out.ex != null && Number.isFinite(n) && n >= 1 && n <= 50) out.exN = n;
+  return Object.keys(out.days).length ? out : null;
+}
+
+/** Saves weekly health averages keyed by each week's Monday; a week sent again replaces the kept one. */
+export function saveHealthWeeks(doc, weeks, now = Date.now()) {
+  if (!weeks || typeof weeks !== 'object' || Array.isArray(weeks)) return { error: 'weeks must be an object', code: 'weeks' };
+  const keys = Object.keys(weeks);
+  if (!keys.length) return { error: 'nothing to save', code: 'empty' };
+  if (keys.length > HEALTH_WEEKS_MAX) return { error: 'too many weeks', code: 'weeks' };
+  const from = isoOf(now - KEEP_DAYS * 86400000);
+  const clean = {};
+  for (const m of keys) {
+    if (!okDay(m, now + 7 * 86400000) || new Date(m + 'T00:00:00Z').getUTCDay() !== 1 || m < from) return { error: 'each week must start on a Monday', code: 'week' };
+    const w = healthWeek(weeks[m]);
+    if (w) clean[m] = { ...w, t: now };
+  }
+  doc.health = doc.health || {};
+  Object.assign(doc.health, clean);
+  return { ok: true, saved: Object.keys(clean).length };
+}
+
+/** The person's own goal for the coach: lose, recomp, gain or maintain (null clears it). */
+export const DIARY_GOALS = ['lose', 'recomp', 'gain', 'maintain'];
+export function setGoal(doc, goal) {
+  if (goal === null) { delete doc.goal; return { ok: true, goal: null }; }
+  if (!DIARY_GOALS.includes(goal)) return { error: 'goal must be lose, recomp, gain or maintain', code: 'goal' };
+  doc.goal = goal;
+  return { ok: true, goal };
+}
+
+/** Removes every kept health week: the switch turned off. */
+export function clearHealthWeeks(doc) {
+  doc.health = {};
+  return { ok: true };
 }
 
 /** One day as the Food screen shows it. */

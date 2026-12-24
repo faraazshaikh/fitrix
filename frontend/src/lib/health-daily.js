@@ -16,12 +16,19 @@
 //     day's heart rate readings: the lowest 5 percent, with at least HR_EST_MIN readings behind it,
 //     and the day is marked `rhrEst` so the screen can say it is an estimate.
 import { isoOf } from './format.js'
+import { mondayOf } from '../../../api/week-core.js'
 
 // Health Connect's SleepSessionRecord stage types that are sleep: sleeping, light, deep, REM.
 const ASLEEP = new Set([2, 4, 5, 6])
 const STEPS_MAX = 200000          // a day beyond this is a faulty record, not a walk
 const SLEEP_MAX_MIN = 20 * 60     // a session longer than this is a faulty record
 const CAL_MAX = 20000             // active kcal a day beyond this is a faulty record
+const DIST_MAX = 200000           // metres a day beyond this is a faulty record
+const EX_MAX_MIN = 24 * 60        // a workout longer than this is a faulty record
+const SPO2_MIN = 70, SPO2_MAX = 100
+// Fitrix writes its own workouts to Health Connect (the store app and the test build): those come
+// back in the workouts read and must not count twice, so any origin of ours is left out.
+const OWN_ORIGIN = 'ch.duartesantos.opengym'
 const BPM_MIN = 25, BPM_MAX = 250
 export const KEEP_DAYS = 90
 export const HR_EST_MIN = 20       // readings a day needs before its resting heart rate is estimated
@@ -96,6 +103,47 @@ export function dailyFromHub(raw, { fromDay = '' } = {}) {
     if (last) put(d, 'rhr', Math.round(last.bpm))
   }
 
+  // Distance, counted on the day a record starts, one app's total a day (the biggest), like the steps.
+  const dist = {}        // day -> origin -> metres
+  for (const r of Array.isArray(raw?.dist) ? raw.dist : []) {
+    const [s, e, m, o] = Array.isArray(r) ? r.map(num) : []
+    if (!(s > 0) || !(e >= s) || !(m > 0) || m > DIST_MAX) continue
+    const d = dayOf(s), by = dist[d] = dist[d] || {}
+    by[o] = (by[o] || 0) + m
+  }
+  for (const [d, by] of Object.entries(dist)) { const v = best(by); if (v > 0 && v <= DIST_MAX) put(d, 'dist', Math.round(v)) }
+
+  // Workouts other apps recorded (a walk the band tracked, a run): minutes and how many, on the
+  // day each starts, from the app with the most minutes. Fitrix's own workouts are left out.
+  const origins = Array.isArray(raw?.origins) ? raw.origins : []
+  const own = o => String(origins[o] || '').startsWith(OWN_ORIGIN)
+  const ex = {}          // day -> origin -> { min, n }
+  for (const r of Array.isArray(raw?.ex) ? raw.ex : []) {
+    const [s, e, , o] = Array.isArray(r) ? r.map(num) : []
+    if (!(s > 0) || !(e > s) || (e - s) / 60000 > EX_MAX_MIN || own(o)) continue
+    const d = dayOf(s), by = ex[d] = ex[d] || {}
+    const x = by[o] = by[o] || { min: 0, n: 0 }
+    x.min += (e - s) / 60000; x.n += 1
+  }
+  for (const [d, by] of Object.entries(ex)) {
+    const top = Object.values(by).sort((a, b) => b.min - a.min)[0]
+    const min = Math.min(EX_MAX_MIN, Math.round(top?.min || 0))
+    if (min > 0) { put(d, 'ex', min); if (out[d]) out[d].exN = top.n }
+  }
+
+  // Blood oxygen: the day's average, from the app with the most readings.
+  const spo2 = {}        // day -> origin -> [percent]
+  for (const r of Array.isArray(raw?.spo2) ? raw.spo2 : []) {
+    const [t, pct, o] = Array.isArray(r) ? r.map(num) : []
+    if (!(t > 0) || !(pct >= SPO2_MIN && pct <= SPO2_MAX)) continue
+    const d = dayOf(t), by = spo2[d] = spo2[d] || {}
+    ;(by[o] = by[o] || []).push(pct)
+  }
+  for (const [d, by] of Object.entries(spo2)) {
+    const list = Object.values(by).sort((a, b) => b.length - a.length)[0] || []
+    if (list.length) put(d, 'spo2', Math.round(list.reduce((a, b) => a + b, 0) / list.length))
+  }
+
   // No resting value that day: the lowest readings of the day, from the app with the most.
   const hr = {}          // day -> origin -> [bpm]
   for (const r of Array.isArray(raw?.hr) ? raw.hr : []) {
@@ -128,6 +176,59 @@ export function readSince(fromDay) {
   return new Date(fromDay + 'T00:00:00').getTime() - 12 * 3600e3
 }
 
+export const WINDOW_MS = 7 * 86400e3     // one native read: a week, far from the page and sample limits
+export const WINDOW_OVERLAP_MS = 86400e3 // each starts a day early, so a record across the edge is whole in one
+
+/**
+ * The windows a read from `since` to `now` is made of, oldest first: [since, until] pairs, the last
+ * with no `until` (up to now). Each window after the first starts WINDOW_OVERLAP_MS early; the
+ * same record read twice is dropped by combineReads.
+ */
+export function readWindows(since, now) {
+  const out = []
+  for (let a = since; ; a += WINDOW_MS) {
+    const from = a === since ? a : a - WINDOW_OVERLAP_MS
+    if (a + WINDOW_MS >= now) { out.push([from, null]); break }
+    out.push([from, a + WINDOW_MS])
+  }
+  return out
+}
+
+/**
+ * Several native reads as one: the origins put in one list (each read numbers its own), and a
+ * record that came back in two windows kept once. `truncated` lists every type that met a limit
+ * in any window, so the caller can say the read is not complete.
+ */
+export function combineReads(reads) {
+  const origins = [], index = new Map()
+  const at = name => { if (!index.has(name)) { index.set(name, origins.length); origins.push(name) } return index.get(name) }
+  const out = { origins, steps: [], cal: [], sleep: [], rhr: [], hr: [], dist: [], ex: [], spo2: [], truncated: [] }
+  const seen = new Set()
+  for (const res of reads || []) {
+    const map = (Array.isArray(res?.origins) ? res.origins : []).map(n => at(String(n)))
+    const o = i => (Number.isInteger(i) && i >= 0 && i < map.length ? map[i] : -1)
+    for (const k of ['steps', 'cal', 'rhr', 'hr', 'dist', 'ex', 'spo2']) {
+      const last = k === 'rhr' || k === 'hr' || k === 'spo2' ? 2 : 3   // where the origin sits
+      for (const r of Array.isArray(res?.[k]) ? res[k] : []) {
+        if (!Array.isArray(r)) continue
+        const row = [...r]; row[last] = o(r[last])
+        const key = k + JSON.stringify(row)
+        if (seen.has(key)) continue
+        seen.add(key); out[k].push(row)
+      }
+    }
+    for (const r of Array.isArray(res?.sleep) ? res.sleep : []) {
+      if (!r || typeof r !== 'object') continue
+      const row = { ...r, o: o(r.o) }
+      const key = 'sleep' + JSON.stringify([row.s, row.e, row.o])
+      if (seen.has(key)) continue
+      seen.add(key); out.sleep.push(row)
+    }
+    for (const t of Array.isArray(res?.truncated) ? res.truncated : []) if (!out.truncated.includes(t)) out.truncated.push(String(t))
+  }
+  return out
+}
+
 /**
  * The days read now put over the days kept: a day that came in replaces the kept one (the read
  * recounts it whole), older days stay, and days beyond `keep` back from `now` are dropped.
@@ -152,4 +253,37 @@ export function monthSummary(daily, y, mo) {
   // An estimate when any day's resting heart rate was worked out from the readings, not saved by an app.
   const rhrEst = rows.some(r => r?.rhrEst && Number.isFinite(r.rhr))
   return { steps: avg('steps'), sleep: avg('sleep'), rhr: avg('rhr'), rhrEst, days: rows.length }
+}
+
+/**
+ * Weekly averages of the kept days, keyed by each week's Monday (weeks run Monday to Sunday, as on
+ * the Week screen and in api/week-core.js): { [monday]: { steps?, sleep?, rhr?, rhrEst?, cal?, days } }.
+ * Each average is over the days that have that number, and `days` says how many (1 to 7), so a
+ * week with two days of sleep is never read as a full week. `rhrEst` when any of its resting
+ * heart rates was estimated. What the "Keep weekly averages on my Fitrix server" switch sends.
+ */
+export function weeklyFromDaily(daily) {
+  const weeks = {}
+  for (const [d, v] of Object.entries(daily || {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !v || typeof v !== 'object') continue
+    const m = mondayOf(d)
+    const w = weeks[m] = weeks[m] || { sums: {}, days: {}, est: false }
+    for (const k of ['steps', 'sleep', 'rhr', 'cal', 'dist', 'spo2', 'ex', 'exN']) {
+      const x = Number(v[k])
+      if (Number.isFinite(x) && x > 0) { w.sums[k] = (w.sums[k] || 0) + x; w.days[k] = (w.days[k] || 0) + 1 }
+    }
+    if (v.rhrEst && Number(v.rhr) > 0) w.est = true
+  }
+  const out = {}
+  for (const [m, w] of Object.entries(weeks)) {
+    const keys = Object.keys(w.days)
+    if (!keys.length) continue
+    const row = { days: { ...w.days } }
+    // Workouts are the week's totals (minutes, how many); the rest are averages a day.
+    for (const k of keys) row[k] = k === 'ex' || k === 'exN' ? Math.round(w.sums[k]) : Math.round(w.sums[k] / w.days[k])
+    delete row.days.exN
+    if (w.est && row.rhr != null) row.rhrEst = true
+    out[m] = row
+  }
+  return out
 }

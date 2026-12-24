@@ -4103,6 +4103,7 @@ paths:
                 p: { type: number }
                 c: { type: number }
                 f: { type: number }
+                cid: { type: string, description: "The phone's own id for this log; the same id again is answered { ok, again } and changes nothing." }
       responses:
         '200':
           description: Saved.
@@ -4161,6 +4162,7 @@ paths:
               properties:
                 date: { type: string }
                 ml: { type: number }
+                cid: { type: string, description: "The phone's own id for this log; the same id again is answered { ok, again } and changes nothing." }
       responses:
         '200':
           description: Saved.
@@ -4191,6 +4193,7 @@ paths:
                 date: { type: string }
                 id: { type: string }
                 done: { type: boolean }
+                cid: { type: string, description: "The phone's own id for this log; the same id again is answered { ok, again } and changes nothing." }
       responses:
         '200':
           description: Saved.
@@ -4338,6 +4341,297 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/health:
+    post:
+      tags: [data]
+      operationId: diaryHealth
+      summary: Save my weekly health averages
+      description: "Weekly averages from the phone's Health Connect read, keyed by each week's Monday: steps, sleep (minutes), resting heart rate (`rhrEst` when estimated) and active kcal, with how many days each average covers (1 to 7). Up to 60 weeks a call; a week sent again replaces the kept one. Private to me: not in the partner or trainer views."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [weeks]
+              properties:
+                weeks: { type: object }
+      responses:
+        '200':
+          description: Saved; `saved` says how many weeks.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Something in the request is not valid; `code` says which.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/goal:
+    post:
+      tags: [data]
+      operationId: diaryGoal
+      summary: Set my goal for the coach
+      description: "lose, recomp, gain or maintain; null clears it."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                goal: { type: string, nullable: true }
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: Not one of the four goals.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/brain:
+    get:
+      tags: [data]
+      operationId: diaryBrain
+      summary: The coach's facts and allowed moves
+      description: "Trend weight and its rate, real expenditure from food and the weigh-ins (with a confidence, and why when it is low; a low one is never used for a change), days that look only half logged (left out), waist against two and four weeks ago, the last seven days' adherence, sleep and resting heart rate against the usual, workouts a week, and the situation for the goal with the calorie moves allowed inside the floors. Worked out in code (api/coach-brain.js); mine only."
+      parameters:
+        - name: today
+          in: query
+          required: false
+          schema: { type: string }
+          description: "The phone's own day, YYYY-MM-DD; within a day of the server's."
+      responses:
+        '200':
+          description: The facts.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/coach/checkin/start:
+    post:
+      tags: [coach]
+      operationId: coachCheckinStart
+      summary: Start the weekly check-in with Coach
+      description: "Starts a check-in, or returns today's open one. The first line is written by code from the week's facts. Needs Coach switched on, the check-in's own go-ahead (/api/coach/checkin/consent), and a provider reached over the web. A new one counts against the daily limits."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                today: { type: string, description: "The phone's own day, YYYY-MM-DD; within a day of the server's." }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "No go-ahead (code consent, with `ask`: the company's name and what is sent) or no provider account." }
+        '429': { description: The daily limit. }
+        '503': { description: Coach is off, or its provider runs a local program. }
+
+  /api/coach/checkin/turn:
+    post:
+      tags: [coach]
+      operationId: coachCheckinTurn
+      summary: Say something to Coach
+      description: "One turn of the check-in. A crisis in the message is answered with helplines and no model call, before anything else is checked. A medical flag or a crisis stops every change for 7 days, an eating flag stops cuts for 28. The answer is checked: numbers must come from the week's facts or the person's words, a calorie move must be one the week allows, and the verdict comes only when every topic is answered or skipped."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string }
+                text: { type: string }
+                today: { type: string, description: "The phone's own day, YYYY-MM-DD; within a day of the server's." }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400': { description: Bad input. }
+        '404': { description: No such check-in. }
+        '409': { description: Finished, or Coach is still answering. }
+        '429': { description: The daily limit. }
+        '403': { description: "No go-ahead (code consent, with `ask`: the company's name and what is sent) or no provider account." }
+        '503': { description: Coach is off. }
+
+  /api/coach/checkin/apply:
+    post:
+      tags: [coach]
+      operationId: coachCheckinApply
+      summary: Apply the check-in's calorie or protein change
+      description: "Changes my own targets after a tap, worked out again now: refused for a trainer's targets, within a week of the last calorie change, after a medical or eating flag, or if the week no longer allows it."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string }
+                kind: { type: string, enum: [kcal, protein] }
+                today: { type: string, description: "The phone's own day, YYYY-MM-DD; within a day of the server's." }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '400': { description: Bad input. }
+        '404': { description: No such check-in. }
+        '409': { description: Not allowed now. }
+
+  /api/coach/checkin/quick:
+    post:
+      tags: [coach]
+      operationId: coachCheckinQuick
+      summary: The 60-second check-in, no AI
+      description: "A rating and a note; the verdict is written by code from the week's facts."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 10 }
+                note: { type: string }
+                today: { type: string, description: "The phone's own day, YYYY-MM-DD; within a day of the server's." }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/coach/checkin/consent:
+    post:
+      tags: [coach]
+      operationId: coachCheckinConsent
+      summary: Allow or withdraw what a check-in sends
+      description: "The go-ahead for the check-in's own list of data and one AI company, checked on every turn. `name` is the company that was shown; a different one is refused, so a change is never agreed to unseen."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allow]
+              properties:
+                allow: { type: boolean }
+                name: { type: string }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { description: Bad input. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: No provider account. }
+        '409': { description: Another company answers now. }
+        '503': { description: Coach is off, or its provider runs a local program. }
+
+  /api/coach/checkins:
+    get:
+      tags: [coach]
+      operationId: coachCheckins
+      summary: My check-ins
+      description: "Newest first, kept for 12 weeks (up to 15), with the memory and no-cut settings, and `aiConsent`, the company allowed to answer."
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/coach/checkin/delete:
+    post:
+      tags: [coach]
+      operationId: coachCheckinDelete
+      summary: Delete one check-in, or all of them
+      description: "Removes it for good. `all` true removes every one; the no-cuts and hold dates stay."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string }
+                all: { type: boolean }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: No such check-in. }
+
+  /api/coach/checkin/settings:
+    post:
+      tags: [coach]
+      operationId: coachCheckinSettings
+      summary: Check-in settings
+      description: "memoryOff stops Coach being told about the last check-in; noCut false allows calorie cuts again after an eating flag."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                memoryOff: { type: boolean }
+                noCut: { type: boolean }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/reset:
+    post:
+      tags: [data]
+      operationId: diaryReset
+      summary: Delete my food diary
+      description: "Food, water, targets, habits, check-ins, weekly health averages and Coach check-in chats, with every copy of them. Foods and recipes I added stay. Part of \"Reset everything\"."
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diary/health/clear:
+    post:
+      tags: [data]
+      operationId: diaryHealthClear
+      summary: Remove my weekly health averages
+      description: "Removes every kept week: the switch was turned off."
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema: { type: object }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/household:
@@ -5271,7 +5565,7 @@ paths:
       summary: Drop everything the server holds for this profile
       description: |
         Consent withdrawn, or the Coach switched off for this profile: the job record,
-        the waiting proposal, the history and the sharing flag go at once, without waiting
+        the waiting proposal, the history, the weekly check-in chats and the sharing flag go at once, without waiting
         for a sync to carry the news. A job already running is cancelled where the adapter
         allows it and writes nothing back either way.
 

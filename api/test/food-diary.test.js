@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { readXlsx, unzip, sheetRows, sharedStrings } from '../xlsx-lite.js';
 import { num, foodFromRow, buildFoods, searchFoods, gramsFor, macrosFor, importIndb, loadFoods, INDB_FILES } from '../foods.js';
 import { emptyDiary, okDay, addFood, removeFood, addWater, setHabits, markHabit, setTargets, saveCheckin, dayView, prune, loadDiary, saveDiary, deleteDiary, KEEP_DAYS, MAX_FOOD_PER_DAY } from '../diary.js';
-import { cleanFood, cleanRecipe, putItem, removeItem, visibleTo, dropOwner } from '../household.js';
+import { cleanFood, cleanRecipe, putItem, removeItem, visibleTo, dropOwner, loadHousehold, saveHousehold } from '../household.js';
 import { makeCode, useCode, unlink, setShare, sharesWeight, partnerOf, dropPartner, partnerCard, CODE_TTL_MS } from '../partner.js';
 import { mondayOf, weekDays, weightWeek, workoutsIn, diaryWeek, weekSummary } from '../week-core.js';
 
@@ -336,4 +336,64 @@ test('the diary\'s week averages only the logged days, and habits are a weekly %
   assert.equal(s.workouts, 1);
   assert.equal(s.kcalAvg, 1900);
   assert.equal(weekSummary({ S: null, doc: null, monday: '2026-12-07' }).workouts, 0);
+});
+
+// ── a damaged file (audit 2026-12-23, H5): never read as an empty one
+const inDir = fn => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'diary-')); const err = console.error; console.error = () => {}; try { fn(dir); } finally { console.error = err; fs.rmSync(dir, { recursive: true, force: true }); } };
+const KINDS = [
+  ['diary', 'u_1.json', d => saveDiary(d, 'u_1', { ...emptyDiary(), days: { [TODAY]: { water: 200 } } }), d => loadDiary(d, 'u_1'), v => assert.equal(v.days[TODAY].water, 200)],
+  ['household', 'household.json', d => saveHousehold(d, { items: [{ id: 'our:1', owner: 'u_1', name: 'Dal' }] }), d => loadHousehold(d), v => assert.equal(v.items[0].name, 'Dal')],
+];
+for (const [kind, name, save, load, check] of KINDS) {
+  for (const [what, bytes] of [['cut short', '{"v":1,"da'], ['empty', ''], ['not an object', '[]']]) {
+    test(`H5: a ${kind} file ${what} is read from the copy of the last save, and the damaged one kept aside`, () => inDir(dir => {
+      save(dir);
+      const f = path.join(dir, 'diary', name);
+      fs.writeFileSync(f, bytes);
+      check(load(dir)); check(load(dir));
+      const aside = fs.readdirSync(path.join(dir, 'diary')).filter(x => x.includes('.unreadable-'));
+      assert.equal(aside.length, 1, 'one copy, however often it is read');
+      assert.equal(fs.readFileSync(path.join(dir, 'diary', aside[0]), 'utf8'), bytes);
+    }));
+  }
+  test(`H5: a ${kind} file damaged with no copy is refused, and left as it is`, () => inDir(dir => {
+    save(dir);
+    const f = path.join(dir, 'diary', name);
+    fs.rmSync(f + '.bak');
+    fs.writeFileSync(f, '{"v":1,"da');
+    assert.throws(() => load(dir), e => e.code === 'damaged');
+    assert.equal(fs.readFileSync(f, 'utf8'), '{"v":1,"da');
+  }));
+}
+test('H5: no file yet is simply empty', () => inDir(dir => { assert.deepEqual(loadDiary(dir, 'u_9'), emptyDiary()); assert.deepEqual(loadHousehold(dir), { items: [] }); }));
+test('H8: deleting a diary leaves no copy of it behind', () => inDir(dir => {
+  saveDiary(dir, 'u_1', emptyDiary()); saveDiary(dir, 'u_12', emptyDiary());
+  fs.writeFileSync(path.join(dir, 'diary', 'u_1.json'), '{');
+  loadDiary(dir, 'u_1');
+  deleteDiary(dir, 'u_1');
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'diary')).sort(), ['u_12.json', 'u_12.json.bak']);
+}));
+
+test('M5: a log sent twice under one id counts once; another id, or a refused log, does not block', async () => {
+  const { once, addWater, emptyDiary } = await import('../diary.js');
+  const doc = emptyDiary(), date = new Date().toISOString().slice(0, 10);
+  const drink = (cid, ml = 250) => once(doc, cid, d => addWater(d, date, ml));
+  assert.equal(drink('abcdef0123456789').water, 250);
+  assert.deepEqual(drink('abcdef0123456789'), { ok: true, again: true });
+  assert.equal(doc.days[date].water, 250);
+  assert.equal(drink('fedcba9876543210').water, 500);
+  assert.ok(drink('0000000000000001', 99999).error);
+  assert.equal(drink('0000000000000001', 100).water, 600, 'a refused one was not remembered');
+  assert.equal(drink(undefined).water, 850, 'an older app sends no id');
+  for (let i = 0; i < 400; i++) once(doc, 'cid-number-' + i, () => ({ ok: true }));
+  assert.equal(doc.sent.length, 300);
+});
+
+test('M16: a week in pounds is summed up in kg, so the screen converts it once', async () => {
+  const { weekSummary } = await import('../week-core.js');
+  const bodyweight = [{ d: '2026-12-21', w: 176.4 }, { d: '2026-12-14', w: 178.6 }];
+  const lb = weekSummary({ S: { unit: 'lb', bodyweight }, doc: {}, monday: '2026-12-21' });
+  assert.equal(lb.weight.avg, 80);
+  assert.equal(lb.weight.change, -1);
+  assert.equal(weekSummary({ S: { unit: 'kg', bodyweight }, doc: {}, monday: '2026-12-21' }).weight.avg, 176.4);
 });

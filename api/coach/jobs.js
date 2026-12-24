@@ -83,6 +83,12 @@ export function clearUser(uid) {
   invalidateCohort();
 }
 
+/** The profile itself is gone: not even today's count is left (there is no cap to keep any more). */
+export function removeUser(uid) {
+  clearUser(uid);
+  try { fs.unlinkSync(userFile(uid)); } catch { /* nothing left */ }
+}
+
 /** Every profile with a state file — the population a cohort is drawn from. */
 export function listUserIds() {
   try {
@@ -262,6 +268,20 @@ export function enqueue(uid, opts) {
   queue.push(job);
   pump();
   return { id: job.id };
+}
+
+/**
+ * A weekly check-in (coach-checkin-routes.js) is a live conversation, not a queued job, but it spends
+ * the same provider account: starting one counts as one job against the same daily limits. Throws
+ * CoachError 'cap' when the day is used up.
+ */
+export function chargeCheckin(uid) {
+  const caps = cfgStore.load().caps || {};
+  const { used, limit } = capState(uid);
+  if (limit > 0 && used >= limit) throw new CoachError('cap', 'daily limit reached');
+  if (caps.instanceDaily > 0 && instanceUsedToday() >= caps.instanceDaily) throw new CoachError('cap', 'this instance has reached its daily limit');
+  bumpDaily(uid);
+  bumpInstanceDaily();
 }
 
 function pump() {
