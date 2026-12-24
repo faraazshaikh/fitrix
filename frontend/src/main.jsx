@@ -12,6 +12,11 @@ import './coach.css'
 import './index.css'
 import { hideBoot, handOverFromLaunchScreen } from './lib/boot.js'
 import { guardFocusZoom } from './lib/viewport-zoom.js'
+import { plainAddress } from './lib/plain-address.js'
+
+// Before anything is asked of the server from an address it does not answer to.
+const plain = plainAddress(location)
+if (plain) location.replace(plain)
 
 // App.jsx restores per-route scroll itself; the browser's own attempt races it.
 // A script that dies before the app draws would otherwise leave the boot logo lifting forever.

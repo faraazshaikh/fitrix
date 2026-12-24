@@ -4,6 +4,11 @@ Newest first. Each release is a `## vX.Y.Z (YYYY-MM-DD)` section, and the releas
 GitHub and GitLab are that section, word for word. New work goes under `## Unreleased` until the
 tag. Write it for the people using the app: what changed for them, short, no em dashes.
 
+## Unreleased
+
+**Signing in no longer fails when the address was typed with a full stop at the end.** The app now moves
+to the right address by itself.
+
 ## v1.9.0 (2026-12-24)
 
 **This version needs the new app file on each phone.** The app tells you and gives the link. Without
