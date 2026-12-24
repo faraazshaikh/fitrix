@@ -3775,14 +3775,3 @@ describe('the Lock Screen\'s Done (Live Activity)', () => {
   })
 })
 
-describe('a set\'s own form video (v1.4.4)', () => {
-  const lastMenuOf = () => mocks.menuSheet.mock.calls.at(-1)[0]
-  const label = (txt) => menuItemsOf(lastMenuOf()).find(it => it.label === txt)
-  const HASH = 'ab'.repeat(32)
-  const ref = { kind: 'video', hash: HASH, mime: 'video/mp4', size: 3000000, width: 720, height: 1280, dur: 7.2, at: 1 }
-  afterEach(() => { filmMocks.filmSetSheet.mockClear() })
-
-
-
-})
-
