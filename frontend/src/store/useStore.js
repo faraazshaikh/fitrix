@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { api, setRemoteAuth } from '../lib/api.js'
+import { isLinkUnread, setLinkUnread } from '../lib/link-state.js'
 import { localTZ } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
 import { applyAssigned, assignedChanges } from '../lib/assigned-plan.js'
@@ -716,6 +717,16 @@ export const useStore = create((set, get) => {
     pushPending = false
   }
 
+  // A pairing that could not be read at the start: read again on the next occasion (a resume, the
+  // network back, "Try again", the poll), and once it can be, the start runs again as it should have.
+  let relinking = null
+  const relink = () => (relinking ||= (async () => {
+    const r = await loadRemote()
+    if (r?.mode === 'unreadable') return
+    setLinkUnread(false)
+    await get().boot()
+  })().finally(() => { relinking = null }))
+
   // A signed-in device shows what the server has. Coming back — to the tab, the window, the app,
   // the network — and every half minute while open, it asks the server for its revision (one
   // small GET) and fetches the document only when the number moved; a change still owed to the
@@ -724,6 +735,7 @@ export const useStore = create((set, get) => {
   const checkRev = async (force = false) => {
     if (sandbox) return
     if (!get().user || !get().ready || document.visibilityState === 'hidden') return
+    if (isLinkUnread()) { await relink(); return }
     if (!force && Date.now() - lastCheck < CHECK_MIN_MS) return
     lastCheck = Date.now()
     // A sign-in still deciding what becomes of this copy: no check of its own. One whose adoption
@@ -1832,6 +1844,7 @@ export const useStore = create((set, get) => {
     // `sync` every screen reads — status 'ok' when the two agree.
     async syncNow() {
       if (!get().user) { setSync({}); return get().sync }
+      if (isLinkUnread()) { await relink(); return get().sync }
       // Held for a sign-in's question: "Sync now" is asking it (again), and the sync follows.
       if (adoptHold) { await get().resumeAdoption(); if (adoptHold) return get().sync }
       if (pulling) await pulling
@@ -2044,6 +2057,15 @@ export const useStore = create((set, get) => {
       // case it behaves exactly like the signed-in web flow below, straight from here.
       if (MOBILE) {
         const remote = await loadRemote()
+        const unread = remote?.mode === 'unreadable'
+        setLinkUnread(unread && !!get().user)
+        if (unread && get().user) {
+          // Nothing is known to be wrong with the pairing, so nothing says so: no connection for now.
+          failed({ code: 'link-unread' }, { pending: owes() })
+          syncReminder(get().S)
+          finishBoot()
+          return
+        }
         // Before the first request: a server behind Cloudflare Access answers nothing without it.
         await loadCfAccess({ pairedBase: remote?.mode === 'remote' ? remote.base : '' })
         set({ coachLocal: coachDeviceSettings(await loadCoachDevice()) })

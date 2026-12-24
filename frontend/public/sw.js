@@ -35,8 +35,8 @@ const MEDIA_GUESS_BYTES = 64 * 1024
 const MEDIA_TRIM_EVERY = 20
 const isMediaPath = p => p.includes('/exercise-media/') || p.includes('/img/') || p.includes('/gif/')
 
-// The code the app loads only when it needs it (the photo and video ingest, the QR reader...),
-// listed by the build (vite.config.js, scripts/sw-stamp.mjs). Without it the first photo added
+// The code the app loads only when it needs it (the photo and video ingest, the QR reader...) and
+// its fonts, listed by the build (vite.config.js, scripts/sw-stamp.mjs). Without it the first photo added
 // offline after an update had no ingest to run. Unstamped (a dev server, a test) it is empty.
 const LAZY = '__LAZY__'
 const lazyAssets = () => { try { const a = JSON.parse(LAZY); return Array.isArray(a) ? a : [] } catch { return [] } }
@@ -74,13 +74,25 @@ async function precache() {
     await c.put(u, r)
   }))
   await Promise.all(refs.filter(u => !code.includes(u)).map(u => c.add(u).catch(() => {})))
-  // Best effort, like the icons: a chunk missing here is fetched when it is needed, as before, and
-  // must not keep a working build from installing. Fetched by hand for the same redirect reason.
+  // The code that loads on demand is part of the app as well, so a build goes in whole or not at all
+  // (Fitrix, 24 Dec 2026). This was best effort: a phone that dropped off the network in the middle
+  // of an update switched to it with files missing, one of them the code that reads which server the
+  // phone is paired with, and the app said it was not paired. Each file gets three tries; one that
+  // still will not come fails the install, the build already here stays, and the next start tries
+  // again. Fonts stay best effort: without one the system's own is used.
   await Promise.all(lazyAssets().filter(u => !code.includes(u)).map(async u => {
-    try {
-      const r = await fetch(u, { cache: 'no-cache' })
-      if (r.ok && !r.redirected) await c.put(u, r)
-    } catch { /* fetched on demand instead */ }
+    for (let n = 0; ; n++) {
+      try {
+        const r = await fetch(u, { cache: n ? 'reload' : 'no-cache' })
+        if (!r.ok || r.redirected) throw new Error(r.status + (r.redirected ? ' redirected' : ''))
+        await c.put(u, r)
+        return
+      } catch (e) {
+        if (n < 2) { await new Promise(go => setTimeout(go, 400 * (n + 1))); continue }
+        if (/\.woff2$/.test(u)) return
+        throw new Error('precache: ' + u + ' — ' + (e?.message || e))
+      }
+    }
   }))
   // The shell goes in last, so activate's guard — an index.html in THIS build's cache — means the
   // whole shell is there rather than just its first file.

@@ -1,7 +1,7 @@
 /* The code the app splits off and loads on demand (the photo and video ingest, the QR reader, the
  * local Coach) was cached only once the page had needed it with a network. The first photo added
  * offline after an update had no ingest to run. The build now lists those chunks into sw.js and
- * the install fetches them, best effort, leaving the big language packs to load as they always did. */
+ * the install fetches them, all or nothing, leaving the big language packs to load as they always did. */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
@@ -37,16 +37,33 @@ describe('the worker keeps the on-demand code too', () => {
     expect([...cache.keys()]).toEqual(expect.arrayContaining(['./assets/media-ingest-x.js', './assets/jsQR-y.js', 'index.html']))
   })
 
-  it('a chunk that will not come is no reason to fail the install', async () => {
+  // 24 Dec 2026: a phone lost its network in the middle of an update, switched to it with files
+  // missing, and told its owner it was not paired with his server any more.
+  it.each([
+    ['no answer', () => { throw new TypeError('network down') }],
+    ['a login page', () => ({ ok: true, status: 200, redirected: true })],
+    ['not there', () => ({ ok: false, status: 404, redirected: false })],
+  ])('a chunk that will not come (%s) fails the install after three tries, so the build here stays', async (_, answer) => {
     const sw = stampSw(source, { stamp: 'abc', lazy: ['./assets/media-ingest-x.js', './assets/gone.js'] })
+    let tries = 0
+    await expect(install(sw, async u => {
+      if (String(u) === 'index.html') return ok(shell)
+      if (String(u).includes('gone')) { tries++; return answer() }
+      return ok('')
+    })).rejects.toThrow(/precache: \.\/assets\/gone\.js/)
+    expect(tries).toBe(3)
+  })
+
+  it('a chunk that comes on a later try is fine, and a font that never does is no reason to fail', async () => {
+    const sw = stampSw(source, { stamp: 'abc', lazy: ['./assets/slow.js', './assets/font.woff2'] })
+    let n = 0
     const cache = await install(sw, async u => {
       if (String(u) === 'index.html') return ok(shell)
-      if (String(u).includes('gone')) throw new TypeError('network down')
-      if (String(u).includes('media-ingest')) return { ok: true, status: 200, redirected: true }
+      if (String(u).includes('font') || (String(u).includes('slow') && ++n < 3)) throw new TypeError('network down')
       return ok('')
     })
-    expect([...cache.keys()]).toContain('index.html')
-    expect([...cache.keys()]).not.toContain('./assets/media-ingest-x.js')   // a login page is not the ingest
+    expect([...cache.keys()]).toEqual(expect.arrayContaining(['./assets/slow.js', 'index.html']))
+    expect([...cache.keys()]).not.toContain('./assets/font.woff2')
   })
 
   it('an unstamped worker (dev, tests) has nothing extra to fetch', async () => {
@@ -65,12 +82,13 @@ describe('the worker keeps the on-demand code too', () => {
       'assets/ru-e.js': chunk('/app/frontend/src/exercise-names/ru.js'),
       'assets/index-f.css': { type: 'asset' },
       'icon-512.png': { type: 'asset' },
+      'assets/zz-font.woff2': { type: 'asset' },
       // the English steps and descriptions every language falls back to: offline as well
       'assets/en-g.js': chunk('/app/frontend/src/instr/en.js'),
       'assets/en-h.js': chunk('/app/frontend/src/exercise-desc/en.js'),
       'assets/de-i.js': chunk('/app/frontend/src/exercise-desc/de.js'),
     }
-    expect(lazyAssets(bundle)).toEqual(['./assets/de-i.js', './assets/en-g.js', './assets/en-h.js', './assets/index-a.js', './assets/index-f.css', './assets/media-ingest-b.js'])
+    expect(lazyAssets(bundle)).toEqual(['./assets/de-i.js', './assets/en-g.js', './assets/en-h.js', './assets/index-a.js', './assets/index-f.css', './assets/media-ingest-b.js', './assets/zz-font.woff2'])
   })
 
   it('the build stamps the worker with both', () => {

@@ -38,7 +38,7 @@ beforeEach(() => {
 afterEach(() => { act(() => root.unmount()); host.remove() })
 
 const mount = async user => {
-  useStore.setState({ user })
+  useStore.setState({ user, ready: true })
   await act(async () => { root.render(<MemoryRouter><Food /></MemoryRouter>) })
   await act(async () => {})
 }

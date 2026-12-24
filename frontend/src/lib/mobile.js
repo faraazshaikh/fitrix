@@ -95,6 +95,7 @@ export async function nativeSave(state) {
 // is exactly what pushState() PUTs to a server, and a device's own connection secret must never
 // travel as if it were training data.
 const REMOTE_FILE = 'opengym-remote.json'
+const REMOTE_NEW = 'opengym-remote.next.json'
 
 // Small JSON files in the app's private data directory, for device facts that must not ride
 // in S (which syncs and exports): the pairing, and how the Coach runs on this phone.
@@ -122,35 +123,65 @@ async function remoteDir() {
   return (await nativePlatform()) === 'ios' ? Directory.LibraryNoCloud : Directory.Data
 }
 
-export async function loadRemoteFile() {
-  try {
-    const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
-    const directory = await remoteDir()
+// "There is no such file" (never decided yet) and "it could not be read just now" are two different
+// answers. The code that reads files is itself loaded on demand from the server, so without a
+// network at the wrong moment it is missing, and that used to count as "no pairing": the app told a
+// paired phone it was not (Fitrix, 24 Dec 2026). Now it is tried again for about three seconds, and
+// then says { mode: 'unreadable' }: the store shows no connection and asks again later.
+const READ_TRIES = [0, 250, 800, 2000]
+const noSuchFile = e => /not exist|not found|no such file|ENOENT|FILE-0008/i.test(String(e?.code || '') + ' ' + String(e?.message || e))
+
+async function readPairing(Filesystem, Encoding, path, directory) {
+  let data
+  try { data = (await Filesystem.readFile({ path, directory, encoding: Encoding.UTF8 })).data } catch (e) { if (noSuchFile(e)) return null; throw e }
+  try { const v = JSON.parse(data); return v && typeof v === 'object' ? v : null } catch { return null }   // half a file
+}
+
+export async function loadRemoteFile({ tries = READ_TRIES } = {}) {
+  for (const wait of tries) {
+    if (wait) await new Promise(go => setTimeout(go, wait))
     try {
-      const r = await Filesystem.readFile({ path: REMOTE_FILE, directory, encoding: Encoding.UTF8 })
-      return JSON.parse(r.data)
-    } catch (e) {
-      if (directory === Directory.Data) throw e
-    }
-    // An iPhone paired before the move: its pairing is still in Documents. Moved once, then the
-    // backed-up copy is gone.
-    const r = await Filesystem.readFile({ path: REMOTE_FILE, directory: Directory.Data, encoding: Encoding.UTF8 })
-    const data = JSON.parse(r.data)
-    await Filesystem.writeFile({ path: REMOTE_FILE, directory, data: JSON.stringify(data), encoding: Encoding.UTF8, recursive: true })
-    try { await Filesystem.deleteFile({ path: REMOTE_FILE, directory: Directory.Data }) } catch { /* moved; the old copy is only stale */ }
-    return data
-  } catch (e) { return null }   // never decided yet
+      const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
+      const directory = await remoteDir()
+      // The second name holds a write that was cut off before it took the first one's place.
+      const own = await readPairing(Filesystem, Encoding, REMOTE_FILE, directory) || await readPairing(Filesystem, Encoding, REMOTE_NEW, directory)
+      if (own || directory === Directory.Data) return own
+      // An iPhone paired before the move: its pairing is still in Documents. Moved once, then the
+      // backed-up copy is gone.
+      const data = await readPairing(Filesystem, Encoding, REMOTE_FILE, Directory.Data)
+      if (!data) return null
+      await Filesystem.writeFile({ path: REMOTE_FILE, directory, data: JSON.stringify(data), encoding: Encoding.UTF8, recursive: true })
+      try { await Filesystem.deleteFile({ path: REMOTE_FILE, directory: Directory.Data }) } catch { /* moved; the old copy is only stale */ }
+      return data
+    } catch { /* tried again */ }
+  }
+  return { mode: 'unreadable' }
 }
 
 export async function saveRemoteFile(data) {
   try {
-    const { Filesystem, Encoding } = await import('@capacitor/filesystem')
+    const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
     const directory = await remoteDir()
-    await Filesystem.writeFile({ path: REMOTE_FILE, directory, data: JSON.stringify(data), encoding: Encoding.UTF8, recursive: true })
+    const body = { directory, data: JSON.stringify(data), encoding: Encoding.UTF8, recursive: true }
+    // Beside the old one first and then moved over it, like the state (nativeSave): a write cut
+    // short must not cost the phone its pairing.
+    let moved = false
+    if (typeof Filesystem.rename === 'function') {
+      try {
+        await Filesystem.writeFile({ path: REMOTE_NEW, ...body })
+        await Filesystem.rename({ from: REMOTE_NEW, to: REMOTE_FILE, directory, toDirectory: directory })
+        moved = true
+      } catch { /* the plain write below */ }
+    }
+    if (!moved) {
+      await Filesystem.writeFile({ path: REMOTE_FILE, ...body })
+      // A copy left under the second name must not outlive this one.
+      if (typeof Filesystem.rename === 'function') try { await Filesystem.deleteFile({ path: REMOTE_NEW, directory }) } catch { /* there was none */ }
+    }
     // The plugin marks Library/NoCloud as excluded from backup each time it looks the folder up,
     // which does nothing while the folder does not exist yet: the first write creates it, so
     // one more lookup marks it now rather than on the next launch.
-    if (directory !== (await import('@capacitor/filesystem')).Directory.Data) await Filesystem.stat({ path: REMOTE_FILE, directory })
+    if (directory !== Directory.Data) await Filesystem.stat({ path: REMOTE_FILE, directory })
   } catch (e) { /* worst case: onboarding asks again next launch */ }
 }
 

@@ -9,6 +9,8 @@ import { flush, keepDay, keptDay, log, noAnswer, waiting, withWaiting } from './
 
 export function useFoodDay(date) {
   const user = useStore(s => s.user)
+  const ready = useStore(s => s.ready)            // the start is over: a phone knows its server only then
+  const offline = useStore(s => !!s.sync?.offline)
   const toast = useUI(s => s.toast)
   const [got, setGot] = useState(null)          // { date, d }
   const [away, setAway] = useState(false)       // the server did not answer: this day is from the phone
@@ -30,7 +32,17 @@ export function useFoodDay(date) {
       setGot({ date: day, d: keptDay(uid, day) }); setErr(null); setAway(true)
     }
   }
-  useEffect(() => { if (user) load(date) }, [user?.id, date])
+  // Not before the start is over: these screens are drawn from the phone's own copy at once, while the
+  // phone is still reading which server it belongs to, and a request made then finds none. A start
+  // that takes long (no network) shows what the phone keeps meanwhile.
+  useEffect(() => {
+    if (!user) return
+    if (ready) { load(date); return }
+    const tm = setTimeout(() => { if (want.current === date) setGot(g => (g?.date === date ? g : { date, d: keptDay(user.id, date) })) }, 1500)
+    return () => clearTimeout(tm)
+  }, [user?.id, date, ready])
+  // The server answers again, for whatever reason: so does the day.
+  useEffect(() => { if (user && ready && !offline && (away || err)) load(want.current) }, [offline])
   useEffect(() => {
     if (!user || !away) return
     const again = () => load(want.current)

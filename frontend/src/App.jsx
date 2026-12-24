@@ -336,6 +336,9 @@ function Shell() {
     </div>
   )
 
+  // These screens ask the server as they open, and a phone knows its server only once the start is
+  // over (the app can load itself again while one of them is open, lib/new-version.js).
+  const asks = el => (ready ? el : null)
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
       {/* The food diary is on the server: without one, the first screen is Train. */}
@@ -355,15 +358,15 @@ function Shell() {
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}
-      {isOn(S, 'coach') && <Route path="/coach" element={<CoachChat />} />}
-      {isOn(S, 'coach') && <Route path="/coach/intake" element={<CoachIntake />} />}
+      {isOn(S, 'coach') && <Route path="/coach" element={asks(<CoachChat />)} />}
+      {isOn(S, 'coach') && <Route path="/coach/intake" element={asks(<CoachIntake />)} />}
       {isOn(S, 'coach') && <Route path="/coach/proposal" element={<Navigate to="/coach" replace />} />}
-      {isOn(S, 'coach') && <Route path="/coach/setup" element={<CoachSetup />} />}
-      {isOn(S, 'coach') && <Route path="/coach/checkin" element={<CoachCheckin />} />}
-      <Route path="/admin" element={user?.admin ? <Admin /> : <Navigate to="/home" replace />} />
-      <Route path="/trainer" element={user?.trainer ? <Trainer /> : <Navigate to="/home" replace />} />
+      {isOn(S, 'coach') && <Route path="/coach/setup" element={asks(<CoachSetup />)} />}
+      {isOn(S, 'coach') && <Route path="/coach/checkin" element={asks(<CoachCheckin />)} />}
+      <Route path="/admin" element={user?.admin ? asks(<Admin />) : <Navigate to="/home" replace />} />
+      <Route path="/trainer" element={user?.trainer ? asks(<Trainer />) : <Navigate to="/home" replace />} />
       <Route path="/food" element={<Food />} />
-      <Route path="/week" element={<Week />} />
+      <Route path="/week" element={asks(<Week />)} />
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   ))

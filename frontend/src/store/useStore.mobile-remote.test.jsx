@@ -17,7 +17,7 @@ import { syncFingerprint } from '../lib/sync-changes.js'
 const h = vi.hoisted(() => {
   vi.stubEnv('VITE_MOBILE', '1')   // lib/mobile.js: MOBILE = import.meta.env.VITE_MOBILE === '1'
   // `refuse`: file names whose writes fail, like a full disk.
-  return { files: new Map(), server: null, calls: [], refuse: new Set() }
+  return { files: new Map(), server: null, calls: [], refuse: new Set(), noFiles: false }
 })
 
 vi.mock('@capacitor/filesystem', () => ({
@@ -25,6 +25,7 @@ vi.mock('@capacitor/filesystem', () => ({
   Encoding: { UTF8: 'utf8' },
   Filesystem: {
     readFile: async ({ path, directory }) => {
+      if (h.noFiles) throw new TypeError('Failed to fetch dynamically imported module')
       const k = directory + '/' + path
       if (!h.files.has(k)) throw new Error('File does not exist')
       return { data: h.files.get(k) }
@@ -242,6 +243,30 @@ describe('boot when the server refuses the pairing token', () => {
     expect(localStorage.getItem('gym_dirty')).toBe('1')
     expect(useStore.getState().sync).toMatchObject({ status: 'auth', pending: true })
     expect(await useStore.getState().syncNow()).toMatchObject({ status: 'auth', lastError: { status: 401 } })
+  })
+})
+
+describe('a phone whose pairing could not be read at the start', () => {
+  afterEach(() => { h.noFiles = false })
+  it('says there is no connection, never "not paired", keeps what is logged, and picks up by itself', async () => {
+    pairedPhone(); const srv = serverWith(SERVER_STATE); h.server = srv.handle
+    h.noFiles = true
+    const useStore = await freshStore()
+    const start = useStore.getState().boot()
+    await vi.advanceTimersByTimeAsync(4000)   // the tries of lib/mobile.js
+    await start
+    expect(useStore.getState()).toMatchObject({ ready: true, user: USER })
+    expect(useStore.getState().needsMobileOnboarding).toBeFalsy()
+    expect(useStore.getState().sync).toMatchObject({ status: 'offline', lastError: { code: 'link-unread' } })
+    useStore.getState().update(s => { s.workouts.push(workout('w-gap', '2026-12-24')) })
+    await useStore.getState().pushState()
+    expect(h.calls).toHaveLength(0)
+
+    h.noFiles = false
+    expect(await useStore.getState().syncNow()).toMatchObject({ lastError: null })
+    expect(h.calls.every(c => c.url.startsWith(BASE) && c.auth)).toBe(true)
+    await useStore.getState().pushState()
+    expect(srv.doc.workouts.map(w => w.id)).toContain('w-gap')
   })
 })
 

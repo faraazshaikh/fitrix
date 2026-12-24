@@ -15,6 +15,7 @@ export const GLASS = 250
 
 export default function Food() {
   const user = useStore(s => s.user)
+  const ready = useStore(s => s.ready)
   const nav = useNavigate()
   const openSheet = useUI(s => s.openSheet)
   const toast = useUI(s => s.toast)
@@ -23,7 +24,7 @@ export default function Food() {
   const { d, err, away, partial, busy, load, water } = useFoodDay(date)
   const [foods, setFoods] = useState(null)
   const [adding, setAdding] = useState(false)
-  useEffect(() => { if (user) api('/api/foods/status').then(setFoods).catch(() => {}) }, [user?.id])
+  useEffect(() => { if (user && ready) api('/api/foods/status').then(setFoods).catch(() => {}) }, [user?.id, ready])
 
   const back = <button type="button" className="calm-corner" data-back="/home" onClick={() => nav('/home')}>Back</button>
   if (!user) return <div className="calm"><div className="calm-top">{back}</div>

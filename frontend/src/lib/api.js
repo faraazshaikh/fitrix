@@ -1,5 +1,6 @@
 // Backend + WebAuthn helpers (ported from the vanilla app).
 import { t } from './i18n-core.js'
+import { isLinkUnread } from './link-state.js'
 import { MOBILE } from './mobile.js'
 import { appBase } from './app-base.js'
 import { nativeFetch } from './capacitor-fetch.js'
@@ -65,7 +66,7 @@ export async function api(path, opts) {
   // server, which answers ANY path, PUT included, with index.html and a 200, so a push "landed"
   // there and the change was marked as synced while the server never saw it. status 0, not
   // undefined: this is not "offline", and the store must not show it as such.
-  if (MOBILE && !remoteBase) throw failure(t('This phone is not connected to a server.'), 'not-paired', 0)
+  if (MOBILE && !remoteBase) throw notPaired()
   const headers = Object.assign({ 'Content-Type': 'application/json' }, init.headers, remoteHeaders())
   // A paired phone has an absolute base of its own; everyone else is relative to where the app
   // is served, so a subpath deployment reaches its own API instead of the proxy's root.
@@ -126,7 +127,7 @@ export function beacon(path, body) {
 
 const mediaUrl = path => (remoteBase ? remoteBase + path : appBase().replace(/\/$/, '') + path)
 const mediaHeaders = remoteHeaders
-const notPaired = () => failure(t('This phone is not connected to a server.'), 'not-paired', 0)
+const notPaired = () => (isLinkUnread() ? failure(t('The server cannot be reached'), 'link-unread') : failure(t('This phone is not connected to a server.'), 'not-paired', 0))
 const timedOut = () => failure(t('The server did not answer in time.'), 'timeout')
 
 /**

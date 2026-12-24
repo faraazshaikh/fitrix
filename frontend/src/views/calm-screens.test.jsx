@@ -21,7 +21,7 @@ const today = todayISO()
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoOf(d) }
 const Where = () => { path = useLocation().pathname; return null }
 const show = async (el, S = {}, extra = {}) => {
-  useStore.setState({ S: { ...JSON.parse(JSON.stringify(DEF)), ...S }, user: { id: 'u1', name: 'Ann' }, ...extra })
+  useStore.setState({ S: { ...JSON.parse(JSON.stringify(DEF)), ...S }, user: { id: 'u1', name: 'Ann' }, ready: true, ...extra })
   await act(async () => { root.render(<MemoryRouter><Where /><Routes><Route path="*" element={el} /></Routes></MemoryRouter>) })
   await act(async () => {})
 }
@@ -34,7 +34,7 @@ beforeEach(() => {
   server.day = { food: [], totals: { kcal: 1440, p: 88 }, water: 0, targets: { kcal: 2300, p: 140 }, targetsFrom: 'own' }
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
 })
-afterEach(() => { act(() => root.unmount()); host.remove(); useStore.setState({ S: was.S, user: was.user, config: was.config }); useUI.setState({ sheets: [] }) })
+afterEach(() => { act(() => root.unmount()); host.remove(); useStore.setState({ S: was.S, user: was.user, config: was.config, ready: was.ready, sync: was.sync }); useUI.setState({ sheets: [] }) })
 const wday = n => String(new Date(addDays(today, n) + 'T12:00:00').getDay())
 const R = [{ id: 'r1', name: 'Upper body', ex: EXDB.slice(0, 2).map(e => ({ id: e.id, sets: 3, reps: 10 })) }]
 const W = (d, over = {}) => ({ id: 'w' + d, d, name: 'Upper body', routineId: 'r1', routineIds: ['r1'], start: Date.parse(d + 'T10:00:00Z'), end: Date.parse(d + 'T10:50:00Z'), entries: [], ...over })
@@ -47,6 +47,21 @@ describe('Today', () => {
     expect(host.querySelectorAll('.calm-do')).toHaveLength(1)
     expect(host.querySelector('svg, .card')).toBeNull()
     await click(host.querySelector('.calm-open')); expect(path).toBe('/food')
+  })
+  it('asks nothing before the start is over: a phone does not know its server until then', async () => {
+    const { api } = await import('../lib/api.js'); api.mockClear()
+    await show(<Today />, {}, { ready: false })
+    expect(api).not.toHaveBeenCalled(); expect(host.querySelector('[role=alert]')).toBeNull(); expect(text()).not.toContain('Could not load')
+    await act(async () => { useStore.setState({ ready: true }) }); await act(async () => {})
+    expect(host.querySelector('.calm-num').textContent).toBe('860')
+  })
+  it('loads by itself once the server answers again', async () => {
+    server.err = new Error('no network')
+    await show(<Today />, {}, { sync: { offline: true } })
+    expect(text()).toContain('No connection'); expect(host.querySelector('.calm-do').disabled).toBe(false)
+    server.err = null
+    await act(async () => { useStore.setState({ sync: { offline: false } }) }); await act(async () => {})
+    expect(host.querySelector('.calm-num').textContent).toBe('860'); expect(text()).not.toContain('No connection')
   })
   it('says how far over, never a minus', async () => {
     server.day.totals = { kcal: 2500, p: 150 }
