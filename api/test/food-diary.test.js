@@ -83,6 +83,23 @@ test('search ranks a name that starts with the words first, and needs every word
   assert.deepEqual(searchFoods(list, 'dal (['), searchFoods(list, 'dal'), 'punctuation is ignored, not a regex');
 });
 
+// The list spells channa, poori and ladoo its own way, and names many dishes in English only.
+test('search finds a food however it is usually spelled, exact words first', () => {
+  const list = ['Kabuli channa curry', 'Chickpea flour cookies', 'Poori', 'Bhel puri', 'Sambar', 'Curd rice', 'Peanut chutney', 'Pea curry (Matar ki sabzi)', 'Peach melba', 'Eggplant rice', 'Gram flour ladoo (Besan ladoo)']
+    .map(name => ({ name }));
+  const find = q => searchFoods(list, q).map(f => f.name);
+  assert.deepEqual(find('chana'), ['Chickpea flour cookies', 'Kabuli channa curry']);
+  assert.deepEqual(find('puri'), ['Bhel puri', 'Poori']);
+  assert.deepEqual(find('sambhar'), ['Sambar']);
+  assert.deepEqual(find('dahi'), ['Curd rice']);
+  assert.deepEqual(find('matar'), ['Pea curry (Matar ki sabzi)'], 'pea as a word: not peanut, not peach');
+  assert.deepEqual(find('baingan'), ['Eggplant rice']);
+  assert.deepEqual(find('besan laddu'), ['Gram flour ladoo (Besan ladoo)']);
+  assert.deepEqual(find('channa'), ['Kabuli channa curry', 'Chickpea flour cookies'], 'what was typed comes first');
+  assert.deepEqual(find('chana masala'), ['Chickpea flour cookies', 'Kabuli channa curry'], 'most of the words, when no food has all of them');
+  assert.deepEqual(find('xyz'), []);
+});
+
 test('portions: the food\'s own serving, household measures, and nonsense refused', () => {
   const food = { per100: { kcal: 200, p: 6, c: 36, f: 3.5 }, serving: { unit: 'chapati', g: 36 } };
   assert.equal(gramsFor(food, 2, 'serving'), 72);

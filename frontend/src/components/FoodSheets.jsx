@@ -149,7 +149,7 @@ export function FoodAddSheet({ date, slot: startSlot, done, close }) {
     </>}
     {res && q.trim() && <>
       {[...(res.ours || []), ...(res.foods || [])].map(f => <FoodRow key={f.id} f={f} onPick={openFood} />)}
-      {!res.ours?.length && !res.foods?.length && <div className="muted small" style={{ marginTop: 8 }}>Nothing found. Try another word (toor, arhar, moong), add it under Our foods, or use Quick add.</div>}
+      {!res.ours?.length && !res.foods?.length && <div className="muted small" style={{ marginTop: 8 }}>Nothing found. Try a shorter word, add it under Our foods, or use Quick add.</div>}
       {res.imported === false && <div className="muted small" style={{ marginTop: 8 }}>The Indian food list is not on this server yet. An admin can add it from the Food screen.</div>}
     </>}
   </>

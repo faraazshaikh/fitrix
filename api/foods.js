@@ -99,12 +99,39 @@ export function loadFoods(dataDir) {
 
 const words = q => String(q || '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
 
+// The same food, as people type it and as the list spells it: the INDB writes channa, poori, ladoo and
+// burfi, and gives many dishes their English name only. A typed word also finds the others on its line,
+// as whole words. "chana", "puri" or "sambhar" used to find nothing at all.
+const SAME = [
+  'chana channa chane chole chhole chickpea', 'toor tur tuvar tuver arhar', 'rajma rajmah', 'moong mung', 'masoor masur',
+  'chapati chapathi phulka roti', 'puri poori', 'paratha parantha parotta parata', 'bhatura bhature', 'idli idly',
+  'dosa dosai', 'sambar sambhar', 'vada wada vadai', 'pulao pulav pulaav pilaf pilau', 'biryani biriyani briyani',
+  'khichdi khichri khitchdi', 'halwa halva', 'ladoo laddu laddoo ladu', 'burfi barfi', 'rasgulla rasogulla',
+  'kebab kabab kabob', 'pakora pakoda pakode bhajiya', 'keema kheema minced', 'bhartha bharta',
+  'curd dahi yogurt yoghurt', 'buttermilk chaas chaach', 'matar mutter mattar pea', 'aloo alu potato', 'pyaaz pyaz onion',
+  'tamatar tomato', 'palak spinach', 'gobi gobhi phoolgobhi cauliflower', 'pattagobhi cabbage', 'gajar carrot',
+  'bhindi okra', 'baingan brinjal eggplant aubergine', 'lauki dudhi ghiya', 'karela karele bittergourd', 'kheera cucumber',
+  'sooji suji rava semolina', 'besan gram', 'nachni ragi', 'makki makka maize corn', 'sabudana sago',
+  'peanut groundnut moongfali mungfali moongphali', 'kaju cashew cashewnut', 'badam almond', 'pista pistachio', 'akhrot walnut',
+  'khajur khajoor date', 'til sesame', 'nariyal coconut', 'kela banana', 'seb apple', 'anda ande egg', 'murgh chicken',
+  'machli machhli fish', 'gosht mutton lamb', 'jhinga prawn shrimp', 'chawal rice', 'doodh milk',
+].map(l => l.split(' '));
+const others = new Map();
+for (const line of SAME) for (const w of line) others.set(w, line.filter(x => x !== w).map(x => [x, new RegExp('(?<![a-z])' + x + '(?:e?s)?(?![a-z])')]));
+
 /** Rank: whole query at the start, then a word starting with it, then every word present. */
 export function score(name, q) {
   const n = name.toLowerCase();
-  const ws = words(q);
-  if (!ws.length) return 0;
-  if (!ws.every(w => n.includes(w))) return 0;
+  const typed = words(q);
+  if (!typed.length) return 0;
+  let also = 0;
+  const ws = typed.map(w => {
+    if (n.includes(w)) return w;
+    const hit = (others.get(w) || []).find(([, re]) => re.test(n));
+    if (hit) also++;
+    return hit?.[0];
+  });
+  if (!ws.every(Boolean)) return 0;
   const whole = ws.join(' ');
   let s = 10;
   const esc = whole.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -112,7 +139,7 @@ export function score(name, q) {
   else if (new RegExp('\\b' + esc).test(n)) s += 30;
   if (new RegExp('\\b' + esc + '\\b').test(n)) s += 20; // "dal" in "Dal makhani", not in "Dalia"
   for (const w of ws) if (new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(n)) s += 5;
-  return s - Math.min(n.length, 80) / 10;
+  return s + (also ? 0 : 100) - Math.min(n.length, 80) / 10;   // what was typed comes before another word for it
 }
 
 /** Search a list of foods; the best `limit` first. */
@@ -121,6 +148,14 @@ export function searchFoods(list, q, limit = 30) {
   for (const f of list) {
     const s = score(f.name, q);
     if (s > 0) hits.push([s, f]);
+  }
+  // Nothing has every word ("chana masala"): the foods that have most of them, rather than nothing.
+  const ws = words(q);
+  if (!hits.length && ws.length > 1) {
+    for (const f of list) {
+      const got = ws.filter(w => score(f.name, w) > 0);
+      if (got.length) hits.push([got.length * 1000 + (got[0] === ws[0] ? 500 : 0) + score(f.name, got.join(' ')), f]);   // the first word names the food
+    }
   }
   hits.sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name));
   return hits.slice(0, limit).map(h => h[1]);
