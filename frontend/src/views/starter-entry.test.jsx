@@ -44,7 +44,7 @@ describe.each([['Train', Train], ['Plan', Plan]])('%s empty state', (_name, View
   })
 
   it('drops the offer once the user has routines', () => {
-    useStore.setState(s => ({ S: { ...s.S, routines: [{ id: 'r', name: 'Mine', emoji: 'star', ex: [] }] } }))
+    useStore.setState(s => ({ S: { ...s.S, routines: [{ id: 'r', name: 'Mine', emoji: 'star', ex: [{ id: '0025', sets: 3, reps: 10 }] }] } }))
     act(() => root.render(<View />))
     expect(starterButton()).toBeFalsy()
   })

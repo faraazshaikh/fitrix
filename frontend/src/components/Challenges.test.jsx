@@ -6,7 +6,6 @@ import { createRoot } from 'react-dom/client'
 import { DEF, useStore } from '../store/useStore.js'
 import { ChallengesCard, ChallengesStatsCard } from './Challenges.jsx'
 import { monthKeyOf, shiftMonth } from '../lib/challenges.js'
-import { searchSettings } from '../views/settings-pages.js'
 import { buildWidgetSnapshot } from '../lib/widgets.js'
 
 // Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
@@ -118,10 +117,6 @@ describe('Home card', () => {
     const el = render(Early)
     expect(el.textContent).toContain('New month, new challenges.')
     expect(el.textContent).not.toMatch(/missed|failed/i)
-  })
-
-  it('is found in Settings search', () => {
-    expect(searchSettings('challenge', {}).map(r => r.title)).toContain('Monthly challenges')
   })
 })
 

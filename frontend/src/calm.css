@@ -13,15 +13,15 @@
 }
 body{font-family:'Hanken Grotesk',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,system-ui,sans-serif}
 
+/* --calm-b: what #app keeps free at the bottom (index.css), for the three words and, while a rest runs,
+   its bar above them. The page ends there and the button sits there, so neither ever lies under them. */
 .calm{
+  --calm-b:88px;
   display:flex;flex-direction:column;padding:0 16px;
-  min-height:calc(100vh - var(--sat) - var(--conn) - 8px - 88px - var(--sab));
-  min-height:calc(100dvh - var(--sat) - var(--conn) - 8px - 88px - var(--sab));
+  min-height:calc(100vh - var(--sat) - var(--conn) - 8px - var(--calm-b) - var(--sab));
+  min-height:calc(100dvh - var(--sat) - var(--conn) - 8px - var(--calm-b) - var(--sab));
 }
-body.no-tabbar .calm{
-  min-height:calc(100vh - var(--sat) - var(--conn) - 8px - 24px - var(--sab));
-  min-height:calc(100dvh - var(--sat) - var(--conn) - 8px - 24px - var(--sab));
-}
+body.resting .calm{--calm-b:176px}
 .calm h1,.calm p{margin:0;font-weight:400}
 .calm button{font-family:inherit;color:inherit;background:none;border:0;padding:0;text-align:start;cursor:pointer}
 .calm-top{display:flex;justify-content:space-between;align-items:center;min-height:48px;font-size:1.0625rem}
@@ -31,7 +31,7 @@ body.no-tabbar .calm{
 .calm-mid{flex:1;display:flex;flex-direction:column;justify-content:center;padding:16px 0 24px}
 .calm-open{display:block;width:100%}
 .calm .calm-num{display:block;font-size:min(128px,32vw);font-weight:300;line-height:.9;letter-spacing:-.055em;margin-inline-start:-.045em}
-.calm .calm-title{font-size:min(76px,19.5vw);font-weight:300;line-height:.97;letter-spacing:-.05em;margin-inline-start:-.05em;overflow-wrap:anywhere}
+.calm .calm-title{text-wrap:balance;font-size:min(76px,19.5vw);font-weight:300;line-height:.97;letter-spacing:-.05em;margin-inline-start:-.05em;overflow-wrap:anywhere}
 .calm .calm-title.long{font-size:min(54px,13.8vw);line-height:1}
 .calm .calm-label{display:block;font-size:1.25rem;line-height:1.35;margin-top:18px}
 .calm-line{display:block;height:2px;margin-top:32px;background:var(--surface-3)}
@@ -40,14 +40,13 @@ body.no-tabbar .calm{
 .calm .calm-link{align-self:flex-start;min-height:44px;font-size:1.0625rem;color:var(--acc-ink);margin-top:4px}
 .calm .calm-link.quiet{color:var(--label-2)}
 .calm .calm-do{
-  flex:none;position:sticky;bottom:calc(88px + var(--sab));z-index:2;width:100%;min-height:58px;border-radius:29px;
+  flex:none;position:sticky;bottom:calc(var(--calm-b) + var(--sab));z-index:2;width:100%;min-height:58px;border-radius:29px;
   background:var(--acc-ink);color:#fff;font-size:1.125rem;font-weight:500;text-align:center;
   transition:transform var(--fast) var(--ease);
 }
 :root:not([data-theme="light"]) .calm .calm-do{color:#04241a}
 .calm .calm-do:active{transform:scale(var(--press-scale))}
 .calm .calm-do:disabled{opacity:.4}
-body.no-tabbar .calm .calm-do{bottom:calc(20px + var(--sab))}
 
 .calm .calm-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));width:100%;min-height:48px;margin-top:38px;font-size:.9375rem;color:var(--label-2)}
 .calm-week span{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
@@ -108,6 +107,9 @@ body.no-tabbar .calm .calm-do{bottom:calc(20px + var(--sab))}
 .calm-foot{position:sticky;bottom:0;z-index:2;margin:32px -16px 0;padding:0 16px calc(4px + var(--sab));background:var(--bg)}
 .calm-foot::before{content:'';position:absolute;inset:-28px 0 auto;height:28px;background:linear-gradient(transparent,var(--bg));pointer-events:none}
 .calm .calm-foot .calm-do{position:relative;bottom:auto}
+/* The rest bar floats below it then, over plain background and not over the list. */
+body.resting .calm-foot{bottom:calc(var(--calm-b) - 12px + var(--sab));padding-bottom:12px}
+body.resting .calm-foot::after{content:'';position:absolute;top:100%;left:0;right:0;height:calc(var(--calm-b) - 12px + var(--sab));background:var(--bg);pointer-events:none}
 
 /* The pages behind the three screens: the same light titles, and settings as plain words on hairlines
    instead of coloured squares on cards. */
@@ -120,22 +122,22 @@ body.no-tabbar .calm .calm-do{bottom:calc(20px + var(--sab))}
 .sect-b>.lrow+.lrow::before,.sect-b>.lrow:has(.lrow-i)+.lrow:has(.lrow-i)::before{inset-inline-start:0;background:var(--calm-hair)}
 .sect-b>.lrow .lrow-c{color:var(--label-2);--icon-stroke:1.6}
 .msgs .chips-row{flex-wrap:wrap}
-body.no-tabbar:has(.calm) #toast{bottom:calc(104px + var(--sab))}
+/* A message shows above the button, not on it. */
+body:has(.calm) #toast{bottom:calc(162px + var(--sab))}
+body.resting:has(.calm) #toast{bottom:calc(240px + var(--sab))}
 @media (max-width:430px){.sect-b>.lrow.sp-root-row:has(.lrow-v){column-gap:0}}
 
 /* On a computer the three screens keep the phone's one column, and the three words stay a plain line at
    the bottom: as a floating card they lay over the green button. */
 @media (min-width:1000px){
   .calm{
-    max-width:592px;margin:0 auto;
-    min-height:calc(100vh - var(--conn) - 32px - 128px - var(--sab));
-    min-height:calc(100dvh - var(--conn) - 32px - 128px - var(--sab));
+    --calm-b:112px;max-width:592px;margin:0 auto;
+    min-height:calc(100vh - var(--conn) - 32px - var(--calm-b) - 16px - var(--sab));
+    min-height:calc(100dvh - var(--conn) - 32px - var(--calm-b) - 16px - var(--sab));
   }
-  body.no-tabbar .calm{
-    min-height:calc(100vh - var(--conn) - 32px - 40px - var(--sab));
-    min-height:calc(100dvh - var(--conn) - 32px - 40px - var(--sab));
-  }
-  .calm .calm-do{bottom:calc(112px + var(--sab))}
+  body.resting .calm{--calm-b:204px}
+  body:has(.calm) #toast{bottom:calc(186px + var(--sab))}
+  body.resting:has(.calm) #toast{bottom:calc(278px + var(--sab))}
   #tabbar,:root[data-theme="light"] #tabbar{
     left:0;right:0;bottom:0;width:auto;max-width:none;transform:none;border:0;border-radius:0;box-shadow:none;
     padding:14px max(32px,calc(50vw - 280px)) calc(28px + var(--sab));

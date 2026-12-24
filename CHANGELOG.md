@@ -10,8 +10,24 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 after an update, and pulling down said "Up to date". It now switches over when you open or leave the
 app, or pull down, and never during a workout, a talk with Coach or while something is typed in.
 
+**Three calm screens: Today, Train and Me.** One number and one button each. The rest is one tap
+further in, and the extras that only filled the screen are gone. Nothing you saved was removed.
+
+**The app always opens whole.** With a slow line, or a server that does not answer, it opens with what
+the phone has after a few seconds. An update that arrives only in part is never used.
+
+**A phone keeps its pairing.** It no longer says it is not paired only because the app was opened at
+a bad moment, and Today loads by itself once the server answers again.
+
+**Food search knows the usual spellings.** chana, chole, toor, puri, sambhar, laddu, aloo, dahi and many
+more now find the food, however the list writes it.
+
 **Signing in no longer fails when the address was typed with a full stop at the end.** The app now moves
 to the right address by itself.
+
+**Fixed.** "Work it out for me" in Set your targets no longer empties the app. The rest timer no longer
+lies over the button at the bottom. Food you log while only the web server in front of Fitrix answers
+is kept and sent later.
 
 ## v1.9.0 (2026-12-24)
 
