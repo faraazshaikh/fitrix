@@ -13,6 +13,8 @@ import './index.css'
 import { hideBoot, handOverFromLaunchScreen } from './lib/boot.js'
 import { guardFocusZoom } from './lib/viewport-zoom.js'
 import { plainAddress } from './lib/plain-address.js'
+import { safeToReload, watchNewVersion } from './lib/new-version.js'
+import { useUI } from './store/useUI.js'
 
 // Before anything is asked of the server from an address it does not answer to.
 const plain = plainAddress(location)
@@ -43,6 +45,7 @@ startNativeKeyboard()
 // Not in the mobile build: the native shell already serves everything from disk. The served
 // shell (SHELL) does need it: it is what opens the app with no network at the gym.
 if ((!MOBILE || SHELL) && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  watchNewVersion({ canReload: () => safeToReload({ state: useStore.getState().S, sheets: useUI.getState().sheets.length, path: location.hash.slice(1) }) })
   navigator.serviceWorker.register('sw.js').catch(() => {})
   // The plan's exercise media, kept by the worker for a workout opened without a network (#281).
   // It only fetches ahead while the page runs as the installed app; a tab keeps what it has shown.

@@ -6,6 +6,10 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 
 ## Unreleased
 
+**New versions really arrive by themselves.** An app left open in the background kept its old screens
+after an update, and pulling down said "Up to date". It now switches over when you open or leave the
+app, or pull down, and never during a workout, a talk with Coach or while something is typed in.
+
 **Signing in no longer fails when the address was typed with a full stop at the end.** The app now moves
 to the right address by itself.
 

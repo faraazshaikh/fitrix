@@ -5,6 +5,7 @@ import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { getChannel } from '../lib/channel.js'
 import { checkForUpdate, resetUpdateCheck } from '../lib/update.js'
+import { newVersionReady, takeNewVersion } from '../lib/new-version.js'
 import { PULL_MAX, mostlyDown, pullAllowed, pullDistance, pullMayStart, pullPhase } from '../lib/pull-refresh.js'
 import Icon from './Icon.jsx'
 
@@ -16,7 +17,7 @@ export const REFRESH_EVENT = 'fitrix-refresh'
 
 export async function refreshAll() {
   const st = useStore.getState()
-  let update = null
+  let update = null, reloading = false
   await Promise.allSettled([
     st.syncNow(),
     st.pullAssigned(true),
@@ -26,11 +27,11 @@ export async function refreshAll() {
       resetUpdateCheck()
       update = await checkForUpdate()
     })(),
-    // The web app: the browser fetches a new build when its service worker is told to look.
-    (async () => { const reg = await navigator.serviceWorker?.getRegistration?.(); await reg?.update?.() })(),
+    // Newer screens on the server: fetched, and the page loads itself on them (lib/new-version.js).
+    (async () => { reloading = await takeNewVersion() })(),
   ])
   window.dispatchEvent(new Event(REFRESH_EVENT))
-  return { update: !!update?.hasUpdate }
+  return { update: !!update?.hasUpdate, reloading }
 }
 
 export default function PullToRefresh() {
@@ -65,7 +66,9 @@ export default function PullToRefresh() {
       run.current = true
       setBusy(true)
       try {
-        const { update } = await refreshAll()
+        const { update, reloading } = await refreshAll()
+        if (reloading) return
+        if (newVersionReady() && !update) { useUI.getState().toast('A new version is ready. It opens when you finish here.'); return }
         useUI.getState().toast(update ? t('Update available. Check the bell on Home.') : t('Up to date'))
       } finally { run.current = false; setBusy(false) }
     }
