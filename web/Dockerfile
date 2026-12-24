@@ -31,6 +31,9 @@ RUN APP_BUILD="$APP_BUILD" npm run build
 # so a server update reaches the phones without a new .apk. The mobile build of the same code,
 # with the exercise media taken from the server's /exercise-media/ instead of the app's own copy.
 RUN APP_BUILD="$APP_BUILD" VITE_MOBILE=1 VITE_SHELL=1 VITE_IMG_BASE=/exercise-media/still/ VITE_GIF_BASE=/exercise-media/clip/ npx vite build --outDir dist-app
+# The service worker takes a build whole or not at all: a name on its list without a file stops here,
+# not on every phone.
+RUN node scripts/check-sw-list.mjs dist dist-app
 
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine
 # Same reason as in api/Dockerfile: alpine fixes land faster than the nginx image is rebuilt.

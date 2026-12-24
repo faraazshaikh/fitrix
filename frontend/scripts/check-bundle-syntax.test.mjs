@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { missingFiles } from './check-sw-list.mjs'
 import { checkBundle, regexFeatures, unsupportedSyntax } from './check-bundle-syntax.mjs'
 
 const frontend = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -49,12 +50,13 @@ describe('unsupportedSyntax', () => {
 })
 
 describe('the built web bundle', () => {
-  it('has nothing Safari 15.5, the iOS deployment target, cannot run', () => {
+  it('has nothing Safari 15.5, the iOS deployment target, cannot run, and every file its service worker asks for', () => {
     const out = mkdtempSync(join(tmpdir(), 'og-bundle-syntax-'))
     try {
       execFileSync(process.execPath, [join(frontend, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'],
         { cwd: frontend, stdio: 'pipe', env: { ...process.env, NODE_ENV: 'production' } })
       expect(checkBundle(out)).toEqual([])
+      expect(missingFiles(out)).toEqual([])
     } finally { rmSync(out, { recursive: true, force: true }) }
   }, 180_000)
 })

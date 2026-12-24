@@ -73,6 +73,10 @@ const swStamp = {
     const html = join(outDir, 'index.html'), sw = join(outDir, 'sw.js')
     if (!existsSync(html) || !existsSync(sw)) return
     const stamp = createHash('sha256').update(readFileSync(html)).digest('hex').slice(0, 10)
+    // Only what was really written. The build can drop a chunk after generateBundle (one that held
+    // nothing but a stylesheet), and the worker takes a build whole or not at all: a name on the
+    // list with no file behind it would keep every update off every device.
+    lazy = lazy.filter(u => existsSync(join(outDir, u)))
     writeFileSync(sw, stampSw(readFileSync(sw, 'utf8'), { stamp, lazy }))
   }
 }
