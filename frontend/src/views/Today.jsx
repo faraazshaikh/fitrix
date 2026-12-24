@@ -14,7 +14,7 @@ export default function Today() {
   const nav = useNavigate()
   const openSheet = useUI(s => s.openSheet)
   const date = todayISO()
-  const { d, err, away, load } = useFoodDay(date)
+  const { d, err, note, load } = useFoodDay(date)
   const eaten = d?.totals || { kcal: 0, p: 0 }
   const goal = d?.targets || {}
   const kcal = progress(eaten.kcal, goal.kcal)
@@ -37,7 +37,7 @@ export default function Today() {
           {d && (goal.kcal || goal.p
             ? goal.p > 0 && <p className="calm-note">{protein.left > 0 ? gText(protein.left) + ' g protein to go' : 'Protein done'}</p>
             : <button type="button" className="calm-link" onClick={targets}>Set your targets</button>)}
-          {away && <p className="calm-note" role="status">No connection. What you add is kept on this phone and sent later.</p>}
+          {note && <p className="calm-note" role="status">{note}</p>}
         </>}
     </div>
     <button type="button" className="calm-do" disabled={!!err} onClick={() => foodAddSheet({ date, slot: slotFor(new Date().getHours()), done: () => load() })}>Add food</button>

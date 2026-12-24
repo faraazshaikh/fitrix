@@ -63,6 +63,15 @@ describe('api() refuses an answer that is not the server\'s', () => {
     await expect(api('/api/me')).rejects.toMatchObject({ code: 'bad-response', status: 200 })
   })
 
+  // The proxy in front answers for a server that is updating itself: nothing was refused by Fitrix.
+  it('marks an error page that is not the API\'s, and never the API\'s own refusal', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('404 page not found\n', { status: 404, headers: { 'content-type': 'text/plain' } })))
+    await expect(api('/api/diary/day')).rejects.toMatchObject({ status: 404, foreign: true })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'no such food' }), { status: 404, headers: { 'content-type': 'application/json' } })))
+    const e = await api('/api/foods/x').catch(x => x)
+    expect(e).toMatchObject({ status: 404, message: 'no such food' }); expect(e.foreign).toBeUndefined()
+  })
+
   it('a JSON answer still comes back as it is', async () => {
     const { api } = await import('./api.js')
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ ok: true, rev: 4 }), { status: 200, headers: { 'content-type': 'application/json' } }))

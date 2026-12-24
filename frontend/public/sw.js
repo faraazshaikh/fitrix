@@ -116,7 +116,12 @@ self.addEventListener('activate', e => {
       // A build from before MEDIA existed kept its media in its own cache: move it across first,
       // so the first update to this worker does not cost what the device already had offline.
       await Promise.all(old.map(k => adoptMedia(k).catch(() => {})))
-      await Promise.all(old.map(k => caches.delete(k)))
+      // The last whole build stays one update longer (Fitrix, 24 Dec 2026): a page can still be open
+      // on it, in the middle of a workout for an hour, and what it loads on demand (the barcode
+      // reader, a photo) is not on the server any more.
+      let last = null
+      for (const k of old) if (await (await caches.open(k)).match('index.html')) last = k
+      await Promise.all(old.filter(k => k !== last).map(k => caches.delete(k)))
       await trimMedia().catch(() => {})
     }
     await self.clients.claim()
@@ -264,16 +269,66 @@ const API = (() => { try { return new URL('api/', location.href).pathname } catc
 // How long a request for the app itself waits on the network before a cached copy answers it.
 const NET_WAIT_MS = 3000
 
-// The build's own chunks and stylesheets (assets/<name>-<hash>.js|css): the name changes whenever
-// the content does, so a copy in this build's cache is the file, and a start serves them from
+// What this device has for a request: this build's own copy first, then any other. `caches.match`
+// alone goes through the caches oldest first, and the build before this one is still there.
+const stored = req => caches.open(CACHE).then(c => c.match(req, { ignoreSearch: true })).then(hit => hit || caches.match(req, { ignoreSearch: true }))
+
+// The build's own chunks, stylesheets and fonts (assets/<name>-<hash>.js|css|woff2): the name changes
+// whenever the content does, so a copy in this build's cache is the file, and a start serves them from
 // here instead of asking the network about each of them again (40-odd round trips before Home).
-const isHashedAsset = p => /\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css)$/.test(p)
-const cacheFirst = e => caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request).then(res => {
-  // Only a real answer is kept: an auth proxy's login page would otherwise stand in for the chunk
-  // for the rest of this build.
-  if (res.ok && !res.redirected) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {}) }
+const isHashedAsset = p => /\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css|woff2)$/.test(p)
+// Only a real answer is kept: an auth proxy's login page would otherwise stand in for the chunk
+// for the rest of this build.
+const keep = (req, res) => { const copy = res.clone(); return caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}) }
+const cacheFirst = e => stored(e.request).then(hit => hit || fetch(e.request).then(res => {
+  if (res.ok && !res.redirected) keep(e.request, res)
   return res
 }))
+
+// The app's own page, wherever the app is served (/, /app/, /myGym/).
+const HOME = (() => { try { return new URL('./', location.href).pathname } catch { return '/' } })()
+const isShell = p => p === HOME || p === HOME + 'index.html'
+
+/* Opening the app. The server's page comes first, so a new build shows at once, but only together with
+   the code it names (Fitrix, 24 Dec 2026): a page handed over alone, just before the connection went or
+   slowed down, was the logo and nothing else while a whole build sat on the device. So its scripts and
+   styles are fetched first, and when that is not done within NET_WAIT_MS, or there is no network, or
+   the server is away (it is, for some seconds, every time it updates itself), this device's own whole
+   build opens. That one is always this worker's index.html: the server's page is never stored here,
+   where it stood in for it offline with its files missing. What was being fetched goes on and is there
+   the next time. A redirect or a 401 is a sign-in page in front of the server, and goes to the browser
+   as it is. */
+function openApp(e) {
+  const mine = () => stored('index.html')
+  let slow
+  const answer = new Promise(resolve => {
+    slow = setTimeout(() => mine().then(hit => { if (hit) resolve(hit) }, () => {}), NET_WAIT_MS)
+    const page = (async () => {
+      let res = null
+      try {
+        res = await fetch(e.request)
+        if (res.status === 404 || res.status >= 500) return (await mine()) || res
+        if (!res.ok || res.redirected) return res
+        const html = await res.clone().text()
+        const code = [...new Set([...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map(m => m[1]))].filter(u => !/^(?:https?:)?\/\//.test(u))
+        await Promise.all(code.map(async u => {
+          if (await stored(u)) return
+          const r = await fetch(u)
+          if (!r.ok || r.redirected) throw new Error(u + ' ' + r.status)
+          await keep(u, r)
+        }))
+        return res
+      } catch (err) {
+        const hit = await mine().catch(() => undefined)
+        if (hit || res) return hit || res
+        throw err
+      }
+    })()
+    page.then(resolve, () => resolve(Response.error())).then(() => clearTimeout(slow))
+    e.waitUntil?.(page.catch(() => {}))
+  })
+  return answer
+}
 
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url)
@@ -286,6 +341,10 @@ self.addEventListener('fetch', e => {
   }
   if (isHashedAsset(url.pathname)) {
     e.respondWith(cacheFirst(e))
+    return
+  }
+  if (e.request.mode === 'navigate' && isShell(url.pathname)) {
+    e.respondWith(openApp(e))
     return
   }
   // Network first; the copy for the cache is cloned before the response is handed to the page —
@@ -301,8 +360,7 @@ self.addEventListener('fetch', e => {
   // abort used, does not exist before iOS 16: the handler threw before it answered at all, the
   // cache fallback with it). A request the cache cannot answer keeps waiting for the network, as
   // it always did; and the network's answer, whenever it comes, still refreshes the cache.
-  const fromCache = () => caches.match(e.request, { ignoreSearch: true }).then(hit =>
-    hit || (e.request.mode === 'navigate' ? caches.match('index.html') : undefined))
+  const fromCache = () => stored(e.request).then(hit => hit || (e.request.mode === 'navigate' ? stored('index.html') : undefined))
   e.respondWith(new Promise(resolve => {
     const slow = setTimeout(() => fromCache().then(hit => { if (hit) resolve(hit) }, () => {}), NET_WAIT_MS)
     fetch(e.request).then(res => {

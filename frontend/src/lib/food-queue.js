@@ -18,7 +18,7 @@ export const dropWaiting = (uid, id) => drop(uid, String(id).replace(/^w:/, ''))
 
 const newCid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('')
 /** No answer from Fitrix itself: no connection, a time-out, or a proxy saying the server is away. */
-export const noAnswer = e => !!e && e.code !== 'not-paired' && (e.status == null || e.status >= 500 || e.status === 429 || e.code === 'bad-response')
+export const noAnswer = e => !!e && e.code !== 'not-paired' && (e.status == null || e.status >= 500 || e.status === 429 || e.code === 'bad-response' || !!e.foreign)
 
 const takers = new Set(), results = new Map()
 let last = Promise.resolve()

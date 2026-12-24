@@ -127,8 +127,12 @@ async function remoteDir() {
 // answers. The code that reads files is itself loaded on demand from the server, so without a
 // network at the wrong moment it is missing, and that used to count as "no pairing": the app told a
 // paired phone it was not (Fitrix, 24 Dec 2026). Now it is tried again for about three seconds, and
-// then says { mode: 'unreadable' }: the store shows no connection and asks again later.
+// then says { mode: 'unreadable' }: the store shows no connection and asks again later. A file the
+// phone's own storage refuses three times over, tries included, is given up on and counts as none:
+// pairing again is the only way out of that, and only "no pairing" offers it.
 const READ_TRIES = [0, 250, 800, 2000]
+const GIVE_UP_AFTER = 3
+let refusals = 0
 const noSuchFile = e => /not exist|not found|no such file|ENOENT|FILE-0008/i.test(String(e?.code || '') + ' ' + String(e?.message || e))
 
 async function readPairing(Filesystem, Encoding, path, directory) {
@@ -138,13 +142,15 @@ async function readPairing(Filesystem, Encoding, path, directory) {
 }
 
 export async function loadRemoteFile({ tries = READ_TRIES } = {}) {
+  let refused = false
   for (const wait of tries) {
     if (wait) await new Promise(go => setTimeout(go, wait))
+    let Filesystem, Directory, Encoding
+    try { ({ Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')) } catch { refused = false; continue }   // its code is not here yet
     try {
-      const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
       const directory = await remoteDir()
-      // The second name holds a write that was cut off before it took the first one's place.
-      const own = await readPairing(Filesystem, Encoding, REMOTE_FILE, directory) || await readPairing(Filesystem, Encoding, REMOTE_NEW, directory)
+      const own = await readPairing(Filesystem, Encoding, REMOTE_FILE, directory)
+      refusals = 0
       if (own || directory === Directory.Data) return own
       // An iPhone paired before the move: its pairing is still in Documents. Moved once, then the
       // backed-up copy is gone.
@@ -153,8 +159,9 @@ export async function loadRemoteFile({ tries = READ_TRIES } = {}) {
       await Filesystem.writeFile({ path: REMOTE_FILE, directory, data: JSON.stringify(data), encoding: Encoding.UTF8, recursive: true })
       try { await Filesystem.deleteFile({ path: REMOTE_FILE, directory: Directory.Data }) } catch { /* moved; the old copy is only stale */ }
       return data
-    } catch { /* tried again */ }
+    } catch { refused = true }
   }
+  if (refused && ++refusals >= GIVE_UP_AFTER) return null
   return { mode: 'unreadable' }
 }
 
@@ -162,22 +169,19 @@ export async function saveRemoteFile(data) {
   try {
     const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
     const directory = await remoteDir()
-    const body = { directory, data: JSON.stringify(data), encoding: Encoding.UTF8, recursive: true }
-    // Beside the old one first and then moved over it, like the state (nativeSave): a write cut
-    // short must not cost the phone its pairing.
+    const body = { data: JSON.stringify(data), encoding: Encoding.UTF8, recursive: true }
+    // Beside it first and then moved over it, like the state (nativeSave): a write cut short must not
+    // cost the phone its pairing. Beside it means the cache folder, which no backup takes along: the
+    // file holds the session token, and the backup rules leave it out by its one name.
     let moved = false
     if (typeof Filesystem.rename === 'function') {
       try {
-        await Filesystem.writeFile({ path: REMOTE_NEW, ...body })
-        await Filesystem.rename({ from: REMOTE_NEW, to: REMOTE_FILE, directory, toDirectory: directory })
+        await Filesystem.writeFile({ path: REMOTE_NEW, directory: Directory.Cache, ...body })
+        await Filesystem.rename({ from: REMOTE_NEW, to: REMOTE_FILE, directory: Directory.Cache, toDirectory: directory })
         moved = true
-      } catch { /* the plain write below */ }
+      } catch { try { await Filesystem.deleteFile({ path: REMOTE_NEW, directory: Directory.Cache }) } catch { /* there was none */ } }
     }
-    if (!moved) {
-      await Filesystem.writeFile({ path: REMOTE_FILE, ...body })
-      // A copy left under the second name must not outlive this one.
-      if (typeof Filesystem.rename === 'function') try { await Filesystem.deleteFile({ path: REMOTE_NEW, directory }) } catch { /* there was none */ }
-    }
+    if (!moved) await Filesystem.writeFile({ path: REMOTE_FILE, directory, ...body })
     // The plugin marks Library/NoCloud as excluded from backup each time it looks the folder up,
     // which does nothing while the folder does not exist yet: the first write creates it, so
     // one more lookup marks it now rather than on the next launch.

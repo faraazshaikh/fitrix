@@ -140,14 +140,17 @@ describe('sw.js install and activate', () => {
     expect(skipWaiting).toBe(1)
     await fire('activate')
 
-    expect(await globalThis.caches.keys()).toEqual([CACHE])
     const c = await globalThis.caches.open(CACHE)
     expect(c.keys()).toEqual(expect.arrayContaining(['./assets/index-new.js', './assets/index-new.css', 'index.html']))
   })
 
-  it('an install that got the shell takes over and drops the previous build', async () => {
+  // A page can still be open on the build before, mid-workout for an hour, and load more of its code.
+  it('an install that got the shell takes over; the last whole build stays one update longer, the rest goes', async () => {
     await loadSW()
-    await previousBuild()
+    await (await globalThis.caches.open('opengym-rt-older')).put('index.html', { ok: true })
+    const old = await previousBuild()
+    await old.put('./assets/barcode-old.js', { ok: true, body: 'its reader' })
+    await (await globalThis.caches.open('opengym-rt-halfcame')).put('./assets/index-half.js', { ok: true })
     globalThis.fetch = async u => (String(u) === 'index.html'
       ? { ok: true, status: 200, redirected: false, text: async () => shellHtml }
       : { ok: true, status: 200, clone: () => ({}) })
@@ -156,7 +159,8 @@ describe('sw.js install and activate', () => {
     expect(skipWaiting).toBe(1)
     await fire('activate')
 
-    expect(await globalThis.caches.keys()).toEqual([CACHE])
+    expect((await globalThis.caches.keys()).sort()).toEqual([CACHE, 'opengym-rt-oldbuild'].sort())
+    expect(await globalThis.caches.match('./assets/barcode-old.js')).toBeTruthy()
     expect((await globalThis.caches.open(CACHE)).keys()).toContain('index.html')
   })
 })
@@ -208,7 +212,7 @@ describe('sw.js re-registers a rotated push subscription with the page\'s device
     expect(sent[0][1]).toEqual({ subscription: { endpoint: 'https://push.example/e2', keys: { p256dh: 'p2', auth: 'a2' } } })
   })
 
-  it('a new build\'s activate sweeps the old build\'s cache and keeps the device id', async () => {
+  it('a new build\'s activate keeps the device id', async () => {
     await loadSW()
     await previousBuild()
     await (await globalThis.caches.open(DEVICE_CACHE)).put(DEVICE_URL, new Response('dev1234abcd'))
@@ -217,7 +221,7 @@ describe('sw.js re-registers a rotated push subscription with the page\'s device
       : { ok: true, status: 200, clone: () => ({}) })
     await fire('install')
     await fire('activate')
-    expect((await globalThis.caches.keys()).sort()).toEqual([CACHE, DEVICE_CACHE].sort())
+    expect((await globalThis.caches.keys()).sort()).toEqual([CACHE, DEVICE_CACHE, 'opengym-rt-oldbuild'].sort())
     expect(await (await (await globalThis.caches.open(DEVICE_CACHE)).match(DEVICE_URL)).text()).toBe('dev1234abcd')
   })
 })

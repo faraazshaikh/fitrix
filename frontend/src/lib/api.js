@@ -1,6 +1,6 @@
 // Backend + WebAuthn helpers (ported from the vanilla app).
 import { t } from './i18n-core.js'
-import { isLinkUnread } from './link-state.js'
+import { isLinkUnread, setLinkUnread } from './link-state.js'
 import { MOBILE } from './mobile.js'
 import { appBase } from './app-base.js'
 import { nativeFetch } from './capacitor-fetch.js'
@@ -23,7 +23,7 @@ export const webauthnOK = () => typeof window.PublicKeyCredential !== 'undefined
 // same-origin cookies, so remoteBase/remoteToken stay empty and api() behaves exactly as before.
 let remoteBase = ''
 let remoteToken = null
-export function setRemoteAuth(base, token) { remoteBase = base || ''; remoteToken = token || null }
+export function setRemoteAuth(base, token) { remoteBase = base || ''; remoteToken = token || null; setLinkUnread(false) }
 // A Cloudflare Access service token (lib/cf-access.js): sent only to the origin it was entered
 // for, never on a same-origin request, where the browser's own Access session cookie already
 // does the job, and never to a server that merely happens to be paired or typed in.
@@ -102,7 +102,9 @@ async function exchange(url, init) {
   try { data = await r.json() } catch { parsed = false }
   const body = parsed && data && typeof data === 'object' ? data : null
   // The body rides along on the error: a 409 from /api/data carries the server's document.
-  if (!r.ok) { const e = new Error(refusal(r.status, body)); e.status = r.status; e.data = body || {}; throw e }
+  // `foreign`: not Fitrix that answered but something in front of it, as a proxy does with its own 404 or
+  // 502 page while the server updates itself. Nothing has been refused then, only not received.
+  if (!r.ok) { const e = new Error(refusal(r.status, body)); e.status = r.status; e.data = body || {}; if (!body) e.foreign = true; throw e }
   if (!body) throw failure(t('The server answered with something other than Fitrix data.'), 'bad-response', r.status)
   return body
 }

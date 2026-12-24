@@ -48,20 +48,54 @@ describe('Today', () => {
     expect(host.querySelector('svg, .card')).toBeNull()
     await click(host.querySelector('.calm-open')); expect(path).toBe('/food')
   })
-  it('asks nothing before the start is over: a phone does not know its server until then', async () => {
-    const { api } = await import('../lib/api.js'); api.mockClear()
-    await show(<Today />, {}, { ready: false })
-    expect(api).not.toHaveBeenCalled(); expect(host.querySelector('[role=alert]')).toBeNull(); expect(text()).not.toContain('Could not load')
-    await act(async () => { useStore.setState({ ready: true }) }); await act(async () => {})
-    expect(host.querySelector('.calm-num').textContent).toBe('860')
+  it('shows the day this phone knows at once, and the server\'s as it comes', async () => {
+    await show(<Today />); act(() => root.unmount()); root = createRoot(host)
+    let send; const { api } = await import('../lib/api.js'); api.mockImplementationOnce(() => new Promise(r => { send = r }))
+    await show(<Today />)
+    expect(host.querySelector('.calm-num').textContent).toBe('860'); expect(host.querySelector('[role=status]')).toBeNull()
+    await act(async () => send({ ...server.day, totals: { kcal: 1500, p: 88 } }))
+    expect(host.querySelector('.calm-num').textContent).toBe('800')
+  })
+  it('a server that takes its time: the screen is usable meanwhile, and says so', async () => {
+    vi.useFakeTimers()
+    try {
+      let send; const { api } = await import('../lib/api.js'); api.mockImplementationOnce(() => new Promise(r => { send = r }))
+      await show(<Today />)
+      expect(text()).not.toContain('Waiting')
+      await act(async () => { vi.advanceTimersByTime(1500) })
+      expect(text()).toContain('Waiting for your server.'); expect(host.querySelector('.calm-do').disabled).toBe(false)
+      await act(async () => send(server.day))
+      expect(host.querySelector('.calm-num').textContent).toBe('860'); expect(text()).not.toContain('Waiting')
+    } finally { vi.useRealTimers() }
   })
   it('loads by itself once the server answers again', async () => {
     server.err = new Error('no network')
-    await show(<Today />, {}, { sync: { offline: true } })
+    await show(<Today />, {}, { sync: { status: 'ok', lastSynced: 1 } })
     expect(text()).toContain('No connection'); expect(host.querySelector('.calm-do').disabled).toBe(false)
     server.err = null
-    await act(async () => { useStore.setState({ sync: { offline: false } }) }); await act(async () => {})
+    await act(async () => { useStore.setState({ sync: { status: 'ok', lastSynced: 2 } }) }); await act(async () => {})
     expect(host.querySelector('.calm-num').textContent).toBe('860'); expect(text()).not.toContain('No connection')
+  })
+  // The bar on top (SyncBanner) already says there is no connection: one line about it, not two.
+  it('adds no second line to the bar about the connection, unless that bar is switched off', async () => {
+    await show(<Today />); act(() => root.unmount()); root = createRoot(host)
+    server.err = new Error('no network')
+    await show(<Today />, {}, { sync: { status: 'offline', offline: true } })
+    expect(host.querySelector('.calm-num').textContent).toBe('860'); expect(host.querySelector('[role=status]')).toBeNull()
+    await act(async () => { useStore.setState(s => ({ S: { ...s.S, connStatus: false } })) })
+    expect(text()).toContain('No connection')
+  })
+  // 24 Dec 2026: "Could not load today" and a dead button, on a phone that could go on without.
+  it.each([
+    ['a phone that lost its pairing', { status: 0, code: 'not-paired' }],
+    ['a server that refuses this device', { status: 401 }],
+  ])('%s still opens, takes food, and is right again after pairing', async (_, e) => {
+    server.err = Object.assign(new Error('This phone is not connected to a server.'), e)
+    await show(<Today />, {}, { sync: { status: 'auth', auth: true } })
+    expect(host.querySelector('[role=alert]')).toBeNull(); expect(text()).toContain('calories eaten'); expect(host.querySelector('.calm-do').disabled).toBe(false)
+    server.err = null
+    await act(async () => { useStore.setState({ sync: { status: 'ok', auth: false, lastSynced: 5 } }) }); await act(async () => {})
+    expect(host.querySelector('.calm-num').textContent).toBe('860')
   })
   it('says how far over, never a minus', async () => {
     server.day.totals = { kcal: 2500, p: 150 }
@@ -75,9 +109,9 @@ describe('Today', () => {
     await click(button('Set your targets')); expect(useUI.getState().sheets).toHaveLength(1)
   })
   it('says a refusal and tries again', async () => {
-    server.err = Object.assign(new Error('Signed out'), { status: 401, data: { code: 'x' } })
+    server.err = Object.assign(new Error('Not a date'), { status: 400 })
     await show(<Today />)
-    expect(text()).toContain('Signed out')
+    expect(text()).toContain('Not a date')
     server.err = null; await click(button('Try again')); expect(text()).toContain('calories left')
   })
 })

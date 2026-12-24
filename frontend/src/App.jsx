@@ -126,7 +126,7 @@ function Shell() {
   const navigate = useNavigate()
   const loc = useLocation()
   const navType = useNavigationType()
-  const { S, user, ready } = useStore()
+  const { S, user, ready, linked } = useStore()
   // iOS: whether timer sounds get past the ring/silent switch (Settings → Sounds). Page-level,
   // so it is applied here on load and on change rather than at each beep.
   useEffect(() => { setPlayOnSilent(!!S.soundOnSilent) }, [S.soundOnSilent])
@@ -317,18 +317,21 @@ function Shell() {
   // Food logged with no connection (lib/food-queue.js) goes out when there is one, whatever screen is
   // open. Today and Food send for themselves, and say what was refused (lib/use-food-day.js).
   useEffect(() => {
-    if (!user) return
+    if (!user || linked === false) return
     const send = () => { if (document.visibilityState === 'visible' && waiting(user.id).length && !/\/(food|home)$/.test(location.hash + location.pathname)) flush(user.id).catch(() => {}) }
     send()
     document.addEventListener('visibilitychange', send)
     window.addEventListener('online', send)
     return () => { document.removeEventListener('visibilitychange', send); window.removeEventListener('online', send) }
-  }, [user?.id])
+  }, [user?.id, linked])
   // Told whose trainer it is before they see anything (components/TrainerNotice.jsx).
   useTrainerNotice(setupDone)
+  // Nothing is drawn, so nothing asks the server for anything, until this device knows which server
+  // that is (useStore `linked`): a few milliseconds on a phone, none in a browser.
+  const waits = linked === false || (!ready && !authed)
   // The boot screen in index.html covers the start; it goes once there is something to show.
-  useEffect(() => { if (ready || authed) hideBoot() }, [ready, authed])
-  if (!ready && !authed) return (
+  useEffect(() => { if (!waits) hideBoot() }, [waits])
+  if (waits) return (
     <div id="app">
       <div style={{ paddingTop: '44vh', display: 'flex', justifyContent: 'center', fontSize: 34, color: 'var(--label-3)' }}>
         <Logo />
@@ -336,9 +339,6 @@ function Shell() {
     </div>
   )
 
-  // These screens ask the server as they open, and a phone knows its server only once the start is
-  // over (the app can load itself again while one of them is open, lib/new-version.js).
-  const asks = el => (ready ? el : null)
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
       {/* The food diary is on the server: without one, the first screen is Train. */}
@@ -358,15 +358,15 @@ function Shell() {
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}
-      {isOn(S, 'coach') && <Route path="/coach" element={asks(<CoachChat />)} />}
-      {isOn(S, 'coach') && <Route path="/coach/intake" element={asks(<CoachIntake />)} />}
+      {isOn(S, 'coach') && <Route path="/coach" element={<CoachChat />} />}
+      {isOn(S, 'coach') && <Route path="/coach/intake" element={<CoachIntake />} />}
       {isOn(S, 'coach') && <Route path="/coach/proposal" element={<Navigate to="/coach" replace />} />}
-      {isOn(S, 'coach') && <Route path="/coach/setup" element={asks(<CoachSetup />)} />}
-      {isOn(S, 'coach') && <Route path="/coach/checkin" element={asks(<CoachCheckin />)} />}
-      <Route path="/admin" element={user?.admin ? asks(<Admin />) : <Navigate to="/home" replace />} />
-      <Route path="/trainer" element={user?.trainer ? asks(<Trainer />) : <Navigate to="/home" replace />} />
+      {isOn(S, 'coach') && <Route path="/coach/setup" element={<CoachSetup />} />}
+      {isOn(S, 'coach') && <Route path="/coach/checkin" element={<CoachCheckin />} />}
+      <Route path="/admin" element={user?.admin ? <Admin /> : <Navigate to="/home" replace />} />
+      <Route path="/trainer" element={user?.trainer ? <Trainer /> : <Navigate to="/home" replace />} />
       <Route path="/food" element={<Food />} />
-      <Route path="/week" element={asks(<Week />)} />
+      <Route path="/week" element={<Week />} />
       <Route path="*" element={<Navigate to="/home" replace />} />
     </Routes>
   ))

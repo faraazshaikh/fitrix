@@ -56,6 +56,13 @@ describe('food logged with or without a connection', () => {
     for (const s of [500, 502, 503, 504, 429]) expect(noAnswer({ status: s })).toBe(true)
     for (const s of [400, 401, 404]) expect(noAnswer({ status: s })).toBe(false)
   })
+  // While the server updates itself, the proxy in front answers with a 404 page of its own.
+  it('a page from the proxy in front is no refusal: nothing logged is thrown away', async () => {
+    net.answer = () => { throw Object.assign(new Error('HTTP 404'), { status: 404, data: {}, foreign: true }) }
+    expect(await log('u1', '/api/diary/food', { date: '2026-12-24' }, { name: 'Dal' })).toEqual({ waiting: true })
+    expect(await flush('u1')).toEqual([])
+    expect(waiting('u1').map(x => x.show.name)).toEqual(['Dal'])
+  })
   it('shows what waits in the day: food, totals, water and ticks', () => {
     const food = { id: 'x', name: 'Dal', per100: { kcal: 120, p: 6, c: 15, f: 4 }, serving: { unit: 'bowl', g: 250 } }
     const d = { food: [{ id: 'e1', slot: 'lunch', kcal: 100 }], totals: { kcal: 100, p: 5, c: 0, f: 0 }, water: 250, habits: { a: true } }

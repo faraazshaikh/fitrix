@@ -15,16 +15,15 @@ export const GLASS = 250
 
 export default function Food() {
   const user = useStore(s => s.user)
-  const ready = useStore(s => s.ready)
   const nav = useNavigate()
   const openSheet = useUI(s => s.openSheet)
   const toast = useUI(s => s.toast)
   const today = todayISO()
   const [date, setDate] = useState(today)
-  const { d, err, away, partial, busy, load, water } = useFoodDay(date)
+  const { d, err, note, busy, load, water } = useFoodDay(date)
   const [foods, setFoods] = useState(null)
   const [adding, setAdding] = useState(false)
-  useEffect(() => { if (user && ready) api('/api/foods/status').then(setFoods).catch(() => {}) }, [user?.id, ready])
+  useEffect(() => { if (user) api('/api/foods/status').then(setFoods).catch(() => {}) }, [user?.id])
 
   const back = <button type="button" className="calm-corner" data-back="/home" onClick={() => nav('/home')}>Back</button>
   if (!user) return <div className="calm"><div className="calm-top">{back}</div>
@@ -50,7 +49,7 @@ export default function Food() {
     {!err && <h1 className="calm-big">{d ? kcalText(d.totals?.kcal || 0) + ' eaten' : '\u00a0'}</h1>}
     {d && <button type="button" className="calm-link quiet" onClick={() => openSheet(close => <TargetsSheet current={d.targetsFrom ? goal : null} from={d.targetsFrom} done={() => load()} close={close} />)}>
       {goal.kcal ? 'of ' + kcalText(goal.kcal) : 'Set your targets'}</button>}
-    {away && <p className="calm-note" role="status">No connection. What you add is kept on this phone and sent later.{partial ? ' What you logged before for this day shows again then.' : ''}</p>}
+    {note && <p className="calm-note" role="status">{note}</p>}
 
     <ul className="calm-list">
       {(d?.food || []).map(e => <li key={e.id}><button type="button" className="calm-row" aria-label={[e.name, amountText(e), kcalText(e.kcal) + ' calories', e.waiting ? 'waiting to be sent' : ''].filter(Boolean).join(', ')}

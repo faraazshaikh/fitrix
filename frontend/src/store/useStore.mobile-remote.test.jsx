@@ -17,15 +17,15 @@ import { syncFingerprint } from '../lib/sync-changes.js'
 const h = vi.hoisted(() => {
   vi.stubEnv('VITE_MOBILE', '1')   // lib/mobile.js: MOBILE = import.meta.env.VITE_MOBILE === '1'
   // `refuse`: file names whose writes fail, like a full disk.
-  return { files: new Map(), server: null, calls: [], refuse: new Set(), noFiles: false }
+  return { files: new Map(), server: null, calls: [], refuse: new Set(), noFiles: false, hang: null }
 })
 
 vi.mock('@capacitor/filesystem', () => ({
-  Directory: { Data: 'DATA', Documents: 'DOCUMENTS', Cache: 'CACHE' },
+  get Directory() { if (h.noFiles) throw new TypeError('Failed to fetch dynamically imported module'); return { Data: 'DATA', Documents: 'DOCUMENTS', Cache: 'CACHE' } },
   Encoding: { UTF8: 'utf8' },
   Filesystem: {
     readFile: async ({ path, directory }) => {
-      if (h.noFiles) throw new TypeError('Failed to fetch dynamically imported module')
+      if (h.hang) await h.hang
       const k = directory + '/' + path
       if (!h.files.has(k)) throw new Error('File does not exist')
       return { data: h.files.get(k) }
@@ -247,7 +247,7 @@ describe('boot when the server refuses the pairing token', () => {
 })
 
 describe('a phone whose pairing could not be read at the start', () => {
-  afterEach(() => { h.noFiles = false })
+  afterEach(() => { h.noFiles = false; h.hang = null })
   it('says there is no connection, never "not paired", keeps what is logged, and picks up by itself', async () => {
     pairedPhone(); const srv = serverWith(SERVER_STATE); h.server = srv.handle
     h.noFiles = true
@@ -267,6 +267,43 @@ describe('a phone whose pairing could not be read at the start', () => {
     expect(h.calls.every(c => c.url.startsWith(BASE) && c.auth)).toBe(true)
     await useStore.getState().pushState()
     expect(srv.doc.workouts.map(w => w.id)).toContain('w-gap')
+  })
+
+  // App.jsx draws no screen before `linked`: it must come, and soon, whatever happens to the file.
+  it('the screens wait for it, but no longer than a few seconds, and nothing says "not paired" meanwhile', async () => {
+    pairedPhone(); h.server = serverWith(SERVER_STATE).handle
+    let answer; h.hang = new Promise(r => { answer = r })
+    const useStore = await freshStore()
+    const { api } = await import('../lib/api.js')
+    expect(useStore.getState().linked).toBe(false)
+    const start = useStore.getState().boot()
+    await expect(api('/api/me')).rejects.toMatchObject({ code: 'link-unread', status: undefined })
+    await sleep(3400); expect(useStore.getState().linked).toBe(false)
+    await sleep(200); expect(useStore.getState()).toMatchObject({ linked: true, ready: false })
+    expect(h.calls).toHaveLength(0)
+    h.hang = null; answer(); await start
+    expect(useStore.getState()).toMatchObject({ ready: true, sync: { status: 'ok' } })
+  })
+
+  it('is known a moment after the file is read, before the first answer of the server', async () => {
+    pairedPhone()
+    let answer; h.server = () => new Promise(r => { answer = r })
+    const useStore = await freshStore()
+    const start = useStore.getState().boot()
+    await sleep(0); await sleep(0)
+    expect(useStore.getState()).toMatchObject({ linked: true, ready: false })
+    answer(json(401, { error: 'not signed in' })); await start
+    expect(useStore.getState()).toMatchObject({ ready: true, sync: { status: 'auth' } })
+  })
+
+  it('a phone kept local, or never set up, is not kept waiting either', async () => {
+    for (const file of [{ mode: 'local' }, null]) {
+      h.files.clear(); localStorage.clear()
+      if (file) h.files.set('DATA/opengym-remote.json', JSON.stringify(file))
+      const useStore = await freshStore()
+      await useStore.getState().boot()
+      expect(useStore.getState()).toMatchObject({ linked: true, ready: true, needsMobileOnboarding: !file })
+    }
   })
 })
 

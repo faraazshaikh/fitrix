@@ -82,6 +82,7 @@ function logoutOwed(on) {
 const MIRROR_OWNER_FILE = 'opengym-state-owner.json'
 const CHECK_MIN_MS = 3000    // rev checks closer together than this are the same event (focus + visibility)
 const POLL_MS = 30000        // while the app is open and signed in, ask the server for its revision this often
+const LINK_WAIT_MS = 3500     // a phone reading which server it belongs to: the screens wait no longer than this
 const AUTO_BACKUP_SOON_MS = 2000   // several photos picked at once make one backup
 // Whether `next` has a workout photo or video that `prev` had on none of its workouts.
 const workoutMediaHashes = S => (Array.isArray(S?.workouts) ? S.workouts : [])
@@ -722,9 +723,7 @@ export const useStore = create((set, get) => {
   let relinking = null
   const relink = () => (relinking ||= (async () => {
     const r = await loadRemote()
-    if (r?.mode === 'unreadable') return
-    setLinkUnread(false)
-    await get().boot()
+    if (r?.mode !== 'unreadable') await get().boot()
   })().finally(() => { relinking = null }))
 
   // A signed-in device shows what the server has. Coming back — to the tab, the window, the app,
@@ -1403,6 +1402,7 @@ export const useStore = create((set, get) => {
   meta.set(S0, { base: readStoredSync(), owed: storedOwed() })
   const user0 = (() => { try { return JSON.parse(localStorage.getItem('gym_user')) || null } catch { return null } })()
   adoptHold = !!user0 && readAdopt()?.uid === user0.id
+  setLinkUnread(MOBILE && !!user0)   // until boot has read it
   const sync0 = { offline: false, pending: storedOwed(), auth: false, lastError: null, lastSynced: (() => { try { return +localStorage.getItem(SYNCED_AT_KEY) || 0 } catch { return 0 } })(), server: serverBase(), held: adoptHold }
   sync0.status = statusOf(sync0, user0)
 
@@ -1410,6 +1410,10 @@ export const useStore = create((set, get) => {
     S: S0,
     user: user0,
     ready: false,
+    // Whether this device knows which server it talks to. A browser always does. A phone reads it from
+    // a file first, and App.jsx draws no screen before: one drawn earlier asked for its data with
+    // nobody to ask, and showed an error at every start (Fitrix, 24 Dec 2026).
+    linked: !MOBILE,
     // The connection as the screens show it — see statusOf above for every field.
     sync: sync0,
     /* Instance capabilities from GET /api/config. `config.coach` is present only when the owner
@@ -2056,23 +2060,32 @@ export const useStore = create((set, get) => {
       // device was paired to a server ("connect to my server" mode, lib/remote.js), in which
       // case it behaves exactly like the signed-in web flow below, straight from here.
       if (MOBILE) {
+        // A few milliseconds, as a rule. Whatever holds it up, the screens do not wait for longer than
+        // this: they show what the phone keeps.
+        const late = setTimeout(() => set({ linked: true }), LINK_WAIT_MS)
         const remote = await loadRemote()
         const unread = remote?.mode === 'unreadable'
-        setLinkUnread(unread && !!get().user)
         if (unread && get().user) {
+          clearTimeout(late)
+          setLinkUnread(true)
           // Nothing is known to be wrong with the pairing, so nothing says so: no connection for now.
           failed({ code: 'link-unread' }, { pending: owes() })
           syncReminder(get().S)
-          finishBoot()
+          finishBoot({ linked: true })
           return
         }
         // Before the first request: a server behind Cloudflare Access answers nothing without it.
         await loadCfAccess({ pairedBase: remote?.mode === 'remote' ? remote.base : '' })
-        set({ coachLocal: coachDeviceSettings(await loadCoachDevice()) })
         if (remote?.mode === 'remote') {
           setRemoteAuth(remote.base, remote.token)
           pairedBase = remote.base || null
           setSync({ server: pairedBase })
+        }
+        clearTimeout(late)
+        setLinkUnread(false)
+        set({ linked: true })
+        set({ coachLocal: coachDeviceSettings(await loadCoachDevice()) })
+        if (remote?.mode === 'remote') {
           await restoreFromMirror(remote)
           try {
             const me = await api('/api/me')   // also catches a token revoked elsewhere (sign out everywhere)
