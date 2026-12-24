@@ -81,7 +81,7 @@ describe('Show connection status', () => {
     mocks.MOBILE = true
     mount()
     expect(row()).toBeTruthy()
-    expect(row().textContent).toContain('A dot on Home still warns when syncing is stuck.')
+    expect(row().textContent).toContain('A dot on Today still warns when syncing is stuck.')
     expect(row().querySelector('[role="switch"]').getAttribute('aria-checked')).toBe('true')
   })
 
@@ -108,7 +108,7 @@ describe('Show connection status', () => {
 describe('guest footers', () => {
   const footers = () => [...host.querySelectorAll('.sect-f')].map(f => f.textContent)
 
-  it('Look & Home does not promise a guest that anything syncs with a profile', () => {
+  it('Appearance does not promise a guest that anything syncs with a profile', () => {
     mount()
     expect(host.textContent).not.toContain('synced with your profile')
     mocks.user = { id: 'u1' }

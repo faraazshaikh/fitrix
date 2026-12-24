@@ -1662,7 +1662,6 @@ export const useStore = create((set, get) => {
     // Public config from /api/config (invite_only, allow_guest). null until the first successful
     // fetch — the login screen and boot both read it, so it is fetched once and cached here
     // rather than by each screen that happens to need it.
-    config: null,
     async loadConfig() {
       if (get().config) return get().config
       return get().refreshConfig()

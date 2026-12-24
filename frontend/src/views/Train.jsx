@@ -44,7 +44,8 @@ export default function Train() {
   const next = !active && !plan.length ? nextTrainingDay(S, today) : null
   const count = plan.reduce((n, r) => n + (r.ex?.length || 0), 0)
   const minutes = usualMinutes(S.workouts, ids)
-  const none = !S.routines.length
+  // Routines nobody has put an exercise in yet are no plan either, unless one is set for today.
+  const none = !S.routines.length || (!plan.length && !S.routines.some(r => r.ex?.length))
 
   const go = () => nav('/workout')
   const view = active ? { title: active.name || 'Workout', note: editing ? 'You are editing this workout' : <>Running for <Elapsed start={active.start} /></>, action: editing ? 'Keep editing' : 'Resume', run: go }

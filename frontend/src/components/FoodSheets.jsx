@@ -1,5 +1,5 @@
-// The Food screen's sheets: add a food (search, portion, Quick add), our foods and recipes, habits,
-// and targets. Everything is saved on the server (api/diary.js, api/household.js), which works the
+// The Food screen's sheets: add a food (search, portion, Quick add), our foods and recipes, and
+// targets. Everything is saved on the server (api/diary.js, api/household.js), which works the
 // numbers out again; the preview here uses the same maths (api/food-core.js). English only, like
 // the rest of the Fitrix additions.
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -7,7 +7,7 @@ import { useUI } from '../store/useUI.js'
 import { useStore } from '../store/useStore.js'
 import { api } from '../lib/api.js'
 import { dropWaiting, keepFood, keepRecent, keptFood, keptRecent, log, noAnswer, showFood } from '../lib/food-queue.js'
-import { SLOTS, portionOptions, gramsFor, macrosFor, kcalText, gText, SUGGESTED_HABITS } from '../lib/food-diary.js'
+import { SLOTS, portionOptions, gramsFor, macrosFor, kcalText, gText } from '../lib/food-diary.js'
 import { ACTIVITY_LEVELS } from '../lib/body-calc.js'
 import Icon from './Icon.jsx'
 import { Button, NumberField, Segmented, SearchField, Stepper, TextField, SelectRow } from './ui.jsx'
@@ -17,6 +17,9 @@ const toast = msg => useUI.getState().toast(msg)
 const uid = () => useStore.getState().user?.id
 const KEPT = 'Kept on this phone. It is sent when you are back online.'
 const SLOT_OPTIONS = SLOTS.map(s => ({ value: s.id, label: s.label }))
+
+/** One line of a form: a word, what you type, and its unit. */
+const Field = ({ label, unit, children }) => <label className="calm-field"><span>{label}</span>{children}{unit && <i>{unit}</i>}</label>
 
 function MacroLine({ m }) {
   return <span className="muted small">{kcalText(m.kcal)} kcal · P {gText(m.p)} · C {gText(m.c)} · F {gText(m.f)}</span>
@@ -90,12 +93,12 @@ function QuickAdd({ date, slot, setSlot, back, done }) {
     <h3 style={{ marginTop: 0 }}>Quick add</h3>
     <div className="muted small" style={{ marginBottom: 10 }}>For a restaurant meal or a packet with the numbers on it.</div>
     <Segmented options={SLOT_OPTIONS} value={slot} onChange={setSlot} />
-    <div className="calc-form" style={{ marginTop: 12 }}>
-      <label className="measure-field"><span>Name</span><TextField value={name} onChange={e => setName(e.target.value)} placeholder="Restaurant thali" maxLength={80} /></label>
-      <label className="measure-field"><span>Calories</span><NumberField nullable decimal={false} value={kcal} onChange={setKcal} /><span className="muted">kcal</span></label>
-      <label className="measure-field"><span>Protein</span><NumberField nullable value={p} onChange={setP} /><span className="muted">g</span></label>
-      <label className="measure-field"><span>Carbs</span><NumberField nullable value={c} onChange={setC} /><span className="muted">g</span></label>
-      <label className="measure-field"><span>Fat</span><NumberField nullable value={f} onChange={setF} /><span className="muted">g</span></label>
+    <div className="calm-fields">
+      <Field label="Name"><TextField value={name} onChange={e => setName(e.target.value)} placeholder="Restaurant thali" maxLength={80} /></Field>
+      <Field label="Calories" unit="kcal"><NumberField nullable decimal={false} value={kcal} onChange={setKcal} /></Field>
+      <Field label="Protein" unit="g"><NumberField nullable value={p} onChange={setP} /></Field>
+      <Field label="Carbs" unit="g"><NumberField nullable value={c} onChange={setC} /></Field>
+      <Field label="Fat" unit="g"><NumberField nullable value={f} onChange={setF} /></Field>
     </div>
     <div style={{ height: 12 }} />
     <Button variant="primary" disabled={kcal == null || busy} onClick={save}>Add</Button>
@@ -173,7 +176,9 @@ export function EntrySheet({ entry, date, done, close }) {
   </>
 }
 
-/** Edit the habit list (up to 8). */
+const GOALS = [{ value: 'lose', label: 'Lose' }, { value: 'maintain', label: 'Keep' }, { value: 'gain', label: 'Gain' }]
+
+/** Own targets, worked out or typed; or back to the trainer's plan. */
 export function TargetsSheet({ current, from, done, close }) {
   const t0 = current || {}
   const [kcal, setKcal] = useState(t0.kcal ?? null)
@@ -193,7 +198,7 @@ export function TargetsSheet({ current, from, done, close }) {
     try { await post('/api/diary/targets', body); done(); close() }
     catch (e) { toast(e.message || 'Could not save') } finally { setBusy(false) }
   }
-  const field = (label, v, set, unit, decimal = false) => <label className="measure-field"><span>{label}</span><NumberField nullable decimal={decimal} value={v} onChange={set} /><span className="muted">{unit}</span></label>
+  const field = (label, v, set, unit, decimal = false) => <Field label={label} unit={unit}><NumberField nullable decimal={decimal} value={v} onChange={set} /></Field>
   return <>
     <h3>Daily targets</h3>
     {from === 'plan' && <div className="muted small" style={{ marginBottom: 10 }}>These come from your trainer's plan. Saving here sets your own instead.</div>}
@@ -201,7 +206,7 @@ export function TargetsSheet({ current, from, done, close }) {
     {calc && <div className="card">
       <div className="muted small" style={{ marginBottom: 8 }}>The same maths and safety limits as a coach's plan. Weight loss is capped at 1% of body weight a week.</div>
       <Segmented options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} value={inp.sex} onChange={v => setInp({ ...inp, sex: v })} />
-      <div className="calc-form" style={{ marginTop: 10 }}>
+      <div className="calm-fields">
         {field('Age', inp.age, v => setInp({ ...inp, age: v }), 'years')}
         {field('Height', inp.heightCm, v => setInp({ ...inp, heightCm: v }), 'cm', true)}
         {field('Weight', inp.weightKg, v => setInp({ ...inp, weightKg: v }), 'kg', true)}
@@ -211,7 +216,7 @@ export function TargetsSheet({ current, from, done, close }) {
       <div style={{ height: 10 }} />
       <Button variant="primary" size="sm" onClick={workOut}>Work out</Button>
     </div>}
-    <div className="calc-form" style={{ marginTop: 12 }}>
+    <div className="calm-fields">
       {field('Calories', kcal, setKcal, 'kcal')}
       {field('Protein', p, setP, 'g')}
       {field('Carbs', c, setC, 'g')}
@@ -239,16 +244,16 @@ function NewFood({ back, saved }) {
     <button type="button" className="btn ghost sm" onClick={back}><Icon name="chevronLeft" /> Back</button>
     <h3>New food</h3>
     <div className="muted small" style={{ marginBottom: 10 }}>From a label: per 100 g, or per serving.</div>
-    <label className="measure-field"><span>Name</span><TextField value={name} onChange={e => setName(e.target.value)} maxLength={80} /></label>
+    <Field label="Name"><TextField value={name} onChange={e => setName(e.target.value)} maxLength={80} /></Field>
     <div style={{ height: 8 }} />
     <Segmented options={[{ value: '100g', label: 'Per 100 g' }, { value: 'serving', label: 'Per serving' }]} value={basis} onChange={setBasis} />
-    <div className="calc-form" style={{ marginTop: 10 }}>
-      <label className="measure-field"><span>Serving</span><TextField value={servingName} onChange={e => setServingName(e.target.value)} placeholder="bar, slice, katori" maxLength={30} /></label>
-      <label className="measure-field"><span>Serving weight</span><NumberField nullable value={servingG} onChange={setServingG} /><span className="muted">g</span></label>
-      <label className="measure-field"><span>Calories</span><NumberField nullable value={kcal} onChange={setKcal} /><span className="muted">kcal</span></label>
-      <label className="measure-field"><span>Protein</span><NumberField nullable value={p} onChange={setP} /><span className="muted">g</span></label>
-      <label className="measure-field"><span>Carbs</span><NumberField nullable value={c} onChange={setC} /><span className="muted">g</span></label>
-      <label className="measure-field"><span>Fat</span><NumberField nullable value={f} onChange={setF} /><span className="muted">g</span></label>
+    <div className="calm-fields">
+      <Field label="Serving"><TextField value={servingName} onChange={e => setServingName(e.target.value)} placeholder="bar, slice, katori" maxLength={30} /></Field>
+      <Field label="Serving weight" unit="g"><NumberField nullable value={servingG} onChange={setServingG} /></Field>
+      <Field label="Calories" unit="kcal"><NumberField nullable value={kcal} onChange={setKcal} /></Field>
+      <Field label="Protein" unit="g"><NumberField nullable value={p} onChange={setP} /></Field>
+      <Field label="Carbs" unit="g"><NumberField nullable value={c} onChange={setC} /></Field>
+      <Field label="Fat" unit="g"><NumberField nullable value={f} onChange={setF} /></Field>
     </div>
     <div style={{ height: 12 }} />
     <Button variant="primary" disabled={!name.trim() || kcal == null} onClick={save}>Save</Button>
@@ -276,19 +281,18 @@ function NewRecipe({ back, saved }) {
     <button type="button" className="btn ghost sm" onClick={back}><Icon name="chevronLeft" /> Back</button>
     <h3>New recipe</h3>
     <div className="muted small" style={{ marginBottom: 10 }}>Weigh what goes in, and the pot when it is done. Then either of you can log a katori of it.</div>
-    <label className="measure-field"><span>Name</span><TextField value={name} onChange={e => setName(e.target.value)} placeholder="Our toor dal" maxLength={80} /></label>
+    <Field label="Name"><TextField value={name} onChange={e => setName(e.target.value)} placeholder="Our toor dal" maxLength={80} /></Field>
     <div className="muted small" style={{ margin: '12px 2px 4px' }}>Ingredients</div>
-    {items.map((i, k) => <div key={i.ref + k} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 2px', borderBottom: '1px solid var(--sep)' }}>
-      <span style={{ flex: 1 }}>{i.name}</span>
-      <NumberField value={i.g} onChange={v => setItems(items.map((x, j) => j === k ? { ...x, g: v } : x))} /><span className="muted small">g</span>
+    <div className="calm-fields">{items.map((i, k) => <div key={i.ref + k} className="calm-field"><span>{i.name}</span>
+      <NumberField aria-label={i.name + ', grams'} value={i.g} onChange={v => setItems(items.map((x, j) => j === k ? { ...x, g: v } : x))} /><i>g</i>
       <button type="button" className="iconbtn" aria-label={'Remove ' + i.name} onClick={() => setItems(items.filter((_, j) => j !== k))}><Icon name="xmark" /></button>
-    </div>)}
+    </div>)}</div>
     <SearchField value={q} onChange={e => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Add an ingredient" />
     {hits.map(h => <FoodRow key={h.id} f={h} onPick={x => { setItems([...items, { ref: x.id, name: x.name, g: 100 }]); setQ('') }} />)}
-    <div className="calc-form" style={{ marginTop: 12 }}>
-      <label className="measure-field"><span>Cooked weight</span><NumberField nullable value={cookedG} onChange={setCookedG} placeholder={total ? String(Math.round(total)) : ''} /><span className="muted">g</span></label>
-      <label className="measure-field"><span>Servings</span><NumberField nullable decimal={false} value={servings} onChange={setServings} /></label>
-      <label className="measure-field"><span>Serving is a</span><TextField value={servingName} onChange={e => setServingName(e.target.value)} maxLength={30} /></label>
+    <div className="calm-fields">
+      <Field label="Cooked weight" unit="g"><NumberField nullable value={cookedG} onChange={setCookedG} placeholder={total ? String(Math.round(total)) : ''} /></Field>
+      <Field label="Servings"><NumberField nullable decimal={false} value={servings} onChange={setServings} /></Field>
+      <Field label="Serving is a"><TextField value={servingName} onChange={e => setServingName(e.target.value)} maxLength={30} /></Field>
     </div>
     <div className="muted small" style={{ marginTop: 6 }}>No cooked weight? The ingredients' total ({Math.round(total)} g) is used.</div>
     <div style={{ height: 12 }} />

@@ -2,6 +2,7 @@ import { Component } from 'react'
 import { useStore } from '../store/useStore.js'
 import { t } from '../lib/i18n.js'
 import { markDiscarded } from '../lib/watch-sync.js'
+import { hideBoot } from '../lib/boot.js'
 import Icon from './Icon.jsx'
 import { Button } from './ui.jsx'
 
@@ -11,12 +12,13 @@ import { Button } from './ui.jsx'
  * the running workout is persisted, do it again on every reload.
  *
  * Sits inside #app so the tab bar stays usable; the shell keys this subtree on the route,
- * so switching tabs re-mounts it and clears the error by itself.
+ * so switching tabs re-mounts it and clears the error by itself. main.jsx has one more around
+ * the whole app, for what is not a screen.
  */
 export default class ErrorBoundary extends Component {
   constructor(props) { super(props); this.state = { failed: false } }
   static getDerivedStateFromError() { return { failed: true } }
-  componentDidCatch(err) { console.error('Fitrix render error:', err) }
+  componentDidCatch(err) { console.error('Fitrix render error:', err); hideBoot() }   // at the start, the logo would stay over this
 
   render() {
     if (!this.state.failed) return this.props.children

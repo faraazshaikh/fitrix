@@ -7,11 +7,6 @@ export const ORIGIN = 'http://localhost:8080';
 const b64u = b => Buffer.from(b).toString('base64url');
 const sha = b => crypto.createHash('sha256').update(b).digest();
 
-const mintSession = (uid, sv = 0) => {
-  const payload = `${uid}:${Date.now() + 86400000}:${sv}`;
-  return 'gymsid=' + payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
-};
-
 // Just enough CBOR for an attestation object: a map of text keys to text, bytes or an empty map.
 const cborHead = (major, n) => n < 24 ? Buffer.from([(major << 5) | n])
   : n < 256 ? Buffer.from([(major << 5) | 24, n]) : Buffer.from([(major << 5) | 25, n >> 8, n & 255]);

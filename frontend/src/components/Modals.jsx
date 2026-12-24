@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { Component, useEffect, useLayoutEffect, useRef } from 'react'
 import { useUI } from '../store/useUI.js'
 import { keyboardOpen } from '../lib/viewport-guard.js'
+import { t } from '../lib/i18n.js'
+import { Button } from './ui.jsx'
 
 // Putting the page back after a sheet closes takes up to three goes (see the un-pin below): now,
 // next frame, and once the keyboard's dismiss animation is over. Anything else that wants to
@@ -146,6 +148,26 @@ function Sheet({ sheet }) {
   )
 }
 
+/* A sheet that cannot be drawn says so and closes, whatever it was, a locked one too. Without this the
+   error took the whole app with it: a white page (Fitrix, 24 Dec 2026, "Work it out for me"). */
+class SheetGuard extends Component {
+  constructor(props) { super(props); this.state = { failed: false } }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch(err) { console.error('Fitrix sheet error:', err) }
+  render() {
+    if (!this.state.failed) return this.props.children
+    return <div role="alertdialog" aria-label={t('Something went wrong')}>
+      <div className="mback" onClick={this.props.close} />
+      <div className="sheet">
+        <div className="grab" />
+        <h3>{t('Something went wrong')}</h3>
+        <p className="muted" style={{ margin: '0 0 18px' }}>{t('This screen could not be drawn. Your data is safe on this device.')}</p>
+        <Button variant="primary" onClick={this.props.close}>{t('Close')}</Button>
+      </div>
+    </div>
+  }
+}
+
 export default function Modals() {
   const sheets = useUI(s => s.sheets)
   const closeSheet = useUI(s => s.closeSheet)
@@ -275,7 +297,7 @@ export default function Modals() {
   if (!sheets.length) return null
   return (
     <div id="modal-root" className="open">
-      {sheets.map(s => <Sheet key={s.id} sheet={s} />)}
+      {sheets.map(s => <SheetGuard key={s.id} close={() => closeSheet(s.id)}><Sheet sheet={s} /></SheetGuard>)}
     </div>
   )
 }

@@ -69,7 +69,7 @@ export default function PullToRefresh() {
         const { update, reloading } = await refreshAll()
         if (reloading) return
         if (newVersionReady() && !update) { useUI.getState().toast('A new version is ready. It opens when you finish here.'); return }
-        useUI.getState().toast(update ? t('Update available. Check the bell on Home.') : t('Up to date'))
+        useUI.getState().toast(update ? 'Update available. Tap Update on Today.' : t('Up to date'))
       } finally { run.current = false; setBusy(false) }
     }
     document.addEventListener('touchstart', start, { passive: true })

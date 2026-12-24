@@ -54,7 +54,7 @@ describe('pull to refresh', () => {
     mount('/plan')
     await pull(330)
     await settle()
-    expect(mocks.toast).toHaveBeenCalledWith('Update available. Check the bell on Home.')
+    expect(mocks.toast).toHaveBeenCalledWith('Update available. Tap Update on Today.')
   })
 
   it('does not look for an app update in the web app or a store build', async () => {

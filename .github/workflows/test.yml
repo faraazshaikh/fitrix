@@ -60,6 +60,7 @@ jobs:
             frontend:
               - '.github/workflows/test.yml'
               - 'scripts/ci/**'
+              - 'scripts/lint/**'
               - 'frontend/src/**'
               - 'frontend/public/**'
               - 'frontend/scripts/**'
@@ -135,6 +136,12 @@ jobs:
       # --ignore-scripts: nothing the tests or the web build need runs an install script.
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: frontend
+      # A name that does not exist builds without a word and breaks when that one line runs
+      # (scripts/lint/eslint.config.mjs). First, because it takes seconds.
+      - name: Names that do not exist
+        run: |
+          npm ci --prefix scripts/lint --ignore-scripts --no-audit --no-fund
+          node scripts/lint/node_modules/eslint/bin/eslint.js -c scripts/lint/eslint.config.mjs frontend/src frontend/public/sw.js frontend/scripts frontend/vite.config.js api mcp scripts
       # Unit + component suite with v8 coverage and a JSON report for the stats step. No
       # retries: a test that only passes the second time is a bug. Order, time zone and clock
       # are shaken weekly in audit.yml.

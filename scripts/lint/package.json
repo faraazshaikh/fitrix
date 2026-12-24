@@ -1,0 +1,12 @@
+{
+  "name": "fitrix-lint",
+  "private": true,
+  "description": "Finds names that do not exist (docs in eslint.config.mjs). Apart from the app's own packages, so no image and no phone build ever installs it.",
+  "type": "module",
+  "scripts": { "lint": "eslint -c eslint.config.mjs" },
+  "devDependencies": {
+    "eslint": "9.39.1",
+    "eslint-plugin-react": "7.37.5",
+    "globals": "16.5.0"
+  }
+}

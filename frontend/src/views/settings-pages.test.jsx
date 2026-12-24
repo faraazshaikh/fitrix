@@ -128,7 +128,7 @@ describe('the root', () => {
     expect(rowTitled('Plan & schedule').querySelector('.lrow-v').textContent).toMatch(/^Fixed Week · Mon/)
     expect(rowTitled('Equipment').querySelector('.lrow-v').textContent).toBe('Everything')
     mount('appearance')
-    expect(titles()).toEqual(['Look & Home', 'Units & language'])
+    expect(titles()).toEqual(['Appearance', 'Units & language'])
     expect(rowTitled('Units & language').querySelector('.lrow-v').textContent).toBe('kg · English')
     mount('data-backup')
     expect(titles()).toEqual(['Export & import', 'About & updates'])
@@ -143,7 +143,7 @@ describe('the root', () => {
     mount('plan-equipment')
     expect(rowTitled('Plan & schedule').classList.contains('sp-root-row')).toBe(true)
     mount('appearance')
-    for (const r of ['Units & language', 'Look & Home'].map(rowTitled)) expect(r.classList.contains('sp-root-row')).toBe(true)
+    for (const r of ['Units & language', 'Appearance'].map(rowTitled)) expect(r.classList.contains('sp-root-row')).toBe(true)
     // index.css: the marked rows' value may wrap, and never shrinks below its longest word
     const css = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
     const rule = css.match(/^\.lrow\.sp-root-row \.lrow-v\{([^}]*)\}/m)?.[1] || ''

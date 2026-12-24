@@ -138,6 +138,13 @@ describe('Train', () => {
     await show(<Train />, { routines: R, week: { [wday(0)]: 'r1' }, workouts: [W(today)] })
     expect(host.querySelector('h1').textContent).toBe('Done'); expect(text()).toContain('Train again')
   })
+  it('routines that are still empty are no plan either, but one set for today asks for its exercises', async () => {
+    const empty = [{ id: 'e1', name: 'New routine', ex: [] }, { id: 'e2', name: 'New routine', ex: [] }]
+    await show(<Train />, { routines: empty })
+    expect(host.querySelector('h1').textContent).toBe('No plan yet'); expect(button('Choose a plan')).toBeTruthy(); expect(text()).not.toContain('Rest day')
+    await show(<Train />, { routines: empty, week: { [wday(0)]: 'e1' } })
+    expect(host.querySelector('h1').textContent).toBe('New routine'); expect(button('Add exercises')).toBeTruthy()
+  })
   it('with no routines offers a ready-made plan or your own', async () => {
     await show(<Train />, { routines: [] })
     await click(button('Choose a plan')); expect(useUI.getState().sheets).toHaveLength(1)

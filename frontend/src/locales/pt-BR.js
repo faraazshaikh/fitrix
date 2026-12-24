@@ -826,7 +826,6 @@ export const PT_BR_OVERRIDES = {
   'Could not start the scanner': 'Não foi possível iniciar o scanner',
   'Gym check-in': 'Check-in na academia',
   'Show a card on Home with your membership QR codes.': 'Mostra no Início um cartão com seus códigos QR de sócio.',
-  'Show the body weight card on Home.': 'Mostra o cartão de peso corporal no Início.',
   'Point the camera at the QR code': 'Aponte a câmera para o código QR',
   'No camera available here. Import a photo or type the code instead.': 'Sem câmera disponível aqui. Importe uma foto ou digite o código.',
   'Camera access was denied. Allow it in your browser and try again.': 'O acesso à câmera foi negado. Permita no navegador e tente de novo.',
@@ -1129,7 +1128,6 @@ export const PT_BR_OVERRIDES = {
   '{0} exercises no longer exist and were left out.': '{0} exercícios não existem mais e ficaram de fora.',
   // --- show connection status, and the dot when it is off (#369, #330) ---
   'Show connection status': 'Mostrar o status da conexão',
-  'Off: the bar at the top is hidden. A dot on Home still warns when syncing is stuck.': 'Desligado: a barra no topo fica oculta. Um ponto no Início continua avisando quando a sincronização fica parada.',
   'Connection problem': 'Problema de conexão',
   // --- auto-backup into a folder chosen on Android (#161) ---
   'Backup folder': 'Pasta de backup',
@@ -1191,7 +1189,7 @@ export const PT_BR_OVERRIDES = {
   'Planned sets per week, from your plan.': 'Séries planejadas por semana, a partir do seu plano.',
   // --- Settings (v1.3.11) ---
   'Plan & schedule': 'Plano e agenda',
-  'Look & Home': 'Aparência e Início',
+  'Appearance': 'Aparência',
   'Data & backup': 'Dados e backup',
   'Logging': 'Registro',
   'Buttons on the workout screen': 'Botões na tela de treino',
@@ -2206,7 +2204,6 @@ export const PT_BR_OVERRIDES = {
   "One notification on 1 December when your year is ready.": "Uma notificação em 1º de dezembro quando seu ano estiver pronto.",
   // --- weigh-ins with a time (#859), recovery hint ---
   "A few sets today would be nice.": "Umas séries hoje cairiam bem.",
-  "A small hint on Home about what has rested and what is still recovering.": "Uma dica rápida no Início: o que já descansou e o que ainda está se recuperando.",
   "Before breakfast is the one to compare.": "Antes do café da manhã é a que vale comparar.",
   "Go a bit lighter today, or swap the session.": "Pegue mais leve hoje, ou troque a sessão.",
   "Rest day, good timing.": "Dia de descanso, na hora certa.",
@@ -2286,7 +2283,6 @@ export const PT_BR_OVERRIDES = {
   "Hide until next month": "Ocultar até o próximo mês",
   "Gold month. Take a bow.": "Mês de ouro. Pode agradecer os aplausos.",
   "Every challenge you finish puts a badge here, one shelf per month.": "Cada desafio concluído deixa uma medalha aqui, uma prateleira por mês.",
-  "Three goals a month on Home, sized to how you train.": "Três metas por mês no Início, sob medida para você.",
   // --- v1.4.4: LAN http for the phone Coach (#913), freestyle progression (#910), watch idle finish (#904) ---
   "Plain http:// only works for an address on your home network, like 192.168.x.x, a .local name or a Tailscale 100.x address. Anything on the internet needs https://.": "O http:// sem criptografia só funciona para um endereço da sua rede de casa, como 192.168.x.x, um nome .local ou um endereço 100.x do Tailscale. Tudo o que está na internet precisa de https://.",
   "Plain http only on your home network": "http sem criptografia só na rede de casa",
@@ -2340,7 +2336,6 @@ export const PT_BR_OVERRIDES = {
   "A small ↑, = or ↓ on each set you finish, in the workout and in History.": "Um pequeno ↑, = ou ↓ em cada série que você termina, no treino e no histórico.",
   "{0} of {1} left this week": "Faltam {0} de {1} nesta semana",
   "All done this week. Nice.": "Tudo feito nesta semana. Mandou bem.",
-  "No weekly countdown on Home.": "Sem contagem semanal no Início.",
   "{0} kilo": "{0} quilo",
   "{0} kilos": "{0} quilos",
   "{0} pound": "{0} libra",
@@ -2385,8 +2380,6 @@ export const PT_BR_OVERRIDES = {
   "{0}: low end": "{0}: mínimo",
   "{0}: high end": "{0}: máximo",
   "Back to the defaults": "Voltar aos padrões",
-  "Weekly sets on Home": "Séries semanais no Início",
-  "The muscle with the most room left this week, under your streak.": "O músculo com mais espaço nesta semana, embaixo da sua sequência.",
   "The range each muscle aims for": "A faixa que cada músculo busca",
   "Beginner lifter": "Iniciante",
   "Novice lifter": "Novato",
@@ -2418,8 +2411,6 @@ export const PT_BR_OVERRIDES = {
   "Put it away": "Guardar",
   "Your week": "Sua semana",
   "Your month": "Seu mês",
-  "Week and month recap": "Resumo da semana e do mês",
-  "A small card when a new week or month starts: what the last one added up to.": "Um cartãozinho quando começa uma semana ou um mês: como foi o anterior.",
   // --- redesign 1.4.5: the Library's Filters sheet, the Stats index ---
   "Filters": "Filtros",
   "Exercise type": "Tipo de exercício",
@@ -2474,7 +2465,6 @@ export const PT_BR_OVERRIDES = {
   "Simple settings": "Configurações simples",
   "Only the basics on this screen. Everything else is under All settings, and search still finds it.": "Só o básico nesta tela. Todo o resto está em “Todas as configurações”, e a busca continua encontrando.",
   "Up to date": "Tudo atualizado",
-  "Update available. Check the bell on Home.": "Atualização disponível. Veja o sininho no Início.",
   "Or start one of these": "Ou comece um destes",
 }
 

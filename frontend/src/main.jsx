@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.jsx'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { MOBILE, SHELL } from './lib/mobile.js'
 import { useStore } from './store/useStore.js'
 import { startMediaSync } from './lib/media-sync.js'
@@ -32,7 +33,9 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
 if (!MOBILE) guardFocusZoom()
 
 createRoot(document.getElementById('root')).render(
-  <StrictMode><App /></StrictMode>
+  // The screens have a boundary each (App.jsx), and so have the sheets (Modals.jsx). This one is for the
+  // frame around them: whatever breaks there still leaves a way to reload, not a white page.
+  <StrictMode><ErrorBoundary><App /></ErrorBoundary></StrictMode>
 )
 
 // The photos and videos of custom exercises, in every build (the phone and the demo included):

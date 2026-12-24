@@ -74,5 +74,3 @@ export function shiftDay(date, n) {
   d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
 }
-
-export const SUGGESTED_HABITS = ['10k steps', '7 hours of sleep', 'No sugary drinks', 'Fruit or veg with every meal', 'Protein at every meal', '10 minutes of walking after dinner']
