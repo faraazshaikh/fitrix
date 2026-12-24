@@ -40,6 +40,7 @@ main() {
     local id now
     now=$(images)
     for id in $BEFORE; do
+      docker image inspect "$id" > /dev/null 2>&1 || continue   # newer Docker drops a replaced image itself
       case "$now" in *"$id"*) ;; *) docker image rm "$id" >> "$LOG" 2>&1 || log "could not remove the old image ${id:7:12}" ;; esac
     done
     docker builder prune -f --filter until=336h > /dev/null 2>&1 || true
