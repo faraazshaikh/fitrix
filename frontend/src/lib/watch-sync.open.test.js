@@ -13,6 +13,9 @@ vi.mock('./health-sync.js', () => ({
 import { shouldOpenOnWatch, startWatchSync, applyEvents, bindWatchAppActions, _setWatchPluginForTest, _resetWatchSync, OPEN_ON_WATCH_WINDOW_MS } from './watch-sync.js'
 import { WATCH_DEFAULTS, writeWatchPrefs } from './watch-settings.js'
 
+// Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
+vi.mock('./modules.js', () => ({ isOn: () => true, CUT: new Set() }))
+
 const now = 1_800_000_000_000
 const live = (over = {}) => ({ id: 'w-9', start: now - 1000, entries: [], ...over })
 

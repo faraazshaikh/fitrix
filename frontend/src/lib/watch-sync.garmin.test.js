@@ -10,6 +10,9 @@ import { startWatchSync, startLinkSync, _setWatchPluginForTest, _resetWatchSync 
 import { readGarminLink, writeWatchPrefs } from './watch-settings.js'
 import { GARMIN_SNAPSHOT_VERSION } from './garmin-snapshot.js'
 
+// Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
+vi.mock('./modules.js', () => ({ isOn: () => true, CUT: new Set() }))
+
 function store(initial) {
   let st = initial
   const subs = new Set()
@@ -65,18 +68,6 @@ describe('a Garmin on the watch link', () => {
     stop()
   })
 
-  it('pauses with the Watch module: told there is nothing, still linked', async () => {
-    const b = bridge()
-    const { stop } = await run(b, { ...S0, active, modules: { watch: false } })
-    const call = lastCall(b)
-    expect(JSON.parse(call.json).active).toBe(null)
-    const g = JSON.parse(call.garmin)
-    expect(g.active).toBe(null)
-    expect(g.ready).toBe(null)
-    expect(g.streak).toBe(null)
-    expect(readGarminLink()).toBe(true)
-    stop()
-  })
 
   it('pauses with the watch\'s own switch too', async () => {
     writeWatchPrefs({ enabled: false })

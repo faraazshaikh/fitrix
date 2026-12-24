@@ -157,7 +157,7 @@ export function handleTagLink(url, now = Date.now()) {
     case 'open-start': toWorkout(); break
     case 'checkin':
       if (r.card && r.card !== S.lastGymCardId) useStore.getState().update(s => { s.lastGymCardId = r.card })
-      nav('/checkin')
+      nav('/train')
       break
     case 'jump':
       useStore.getState().update(s => { if (s.active?.entries?.[r.idx]) s.active.cur = r.idx })

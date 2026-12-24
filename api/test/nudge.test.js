@@ -79,7 +79,7 @@ test('a malformed state reads as nothing to nudge about', () => {
   assert.equal(nudgeFor(S({ workouts: [null, w('2026-09-04')] }), '2026-09-07'), 'push');
   assert.equal(toneOf({ tone: 'mean' }), 'friendly');
   assert.equal(toneOf(undefined), 'friendly');
-  assert.equal(toneOf({ tone: 'drill' }), 'drill');
+  assert.equal(toneOf({ tone: 'drill' }), 'friendly');   // picked before Dec 2026: no row left to change it
 });
 
 test('push text: by tone, one line per date, routine name filled in, localized', () => {

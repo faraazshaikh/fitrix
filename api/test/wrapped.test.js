@@ -23,12 +23,12 @@ test('due on Dec 1 from 18:00 to the end of the day, server time, and never else
 test('the summary is a few small facts whatever the state holds', () => {
   const workouts = Array.from({ length: 5000 }, (_, i) => ({ d: `${2000 + (i % 30)}-06-01` }));
   const sum = wrappedSummary({ workouts: [...workouts, { d: 'x'.repeat(1e5) }, null, { d: 7 }], wrapped: { phone: 2026, opened: Array(1e4).fill(1) }, lang: 'x'.repeat(500) });
-  assert.deepEqual(sum, { notify: true, phone: 2026, lang: 'en', years: [2029, 2028, 2027] });
+  assert.deepEqual(sum, { notify: false, phone: 2026, lang: 'en', years: [2029, 2028, 2027] });
   assert.ok(JSON.stringify(sum).length < 100);
-  assert.deepEqual(wrappedSummary(null), { notify: true, phone: null, lang: 'en', years: [] });
+  assert.deepEqual(wrappedSummary(null), { notify: false, phone: null, lang: 'en', years: [] });
   // Settings → Modules: Motivation off is the push off too; on or unset keeps it.
   assert.equal(wrappedSummary({ modules: { motivation: false } }).notify, false);
-  assert.equal(wrappedSummary({ modules: { motivation: true } }).notify, true);
+  assert.equal(wrappedSummary({ wrappedNotify: true, modules: { motivation: true } }).notify, false);   // no screen for it since Dec 2026
   assert.equal(wrappedSummary({ wrappedNotify: false }).notify, false);
   assert.equal(wrappedSummary({ wrapped: { phone: '2026' } }).phone, null);
   assert.equal(wrappedSummary({ lang: 'pt-BR' }).lang, 'pt-BR');

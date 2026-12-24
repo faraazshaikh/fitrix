@@ -4,9 +4,8 @@ import { useUI } from '../store/useUI.js'
 import { getChannel } from '../lib/channel.js'
 import { checkForUpdate, APP_DOWNLOAD } from '../lib/update.js'
 import { buildNotices } from '../lib/notices.js'
-import Icon from './Icon.jsx'
 
-// The bell on Home: a dot when there is something to read, and a sheet that lists it. What it can
+// The notice on Today: a word when there is something to read, and a sheet that lists it. What it can
 // say is decided in lib/notices.js. The update notice is only for the app installed from the
 // download (channel 'sideload'): the web version updates with its server, and the stores update
 // their own apps. The download goes straight to the newest release, so it never goes stale.
@@ -22,6 +21,7 @@ function NoticeSheet({ notices, close }) {
   </>
 }
 
+// Quiet: nothing at all until there is something to say, then one word.
 export default function NotificationBell() {
   const user = useStore(s => s.user)
   const openSheet = useUI(s => s.openSheet)
@@ -35,8 +35,8 @@ export default function NotificationBell() {
     return () => { live = false; window.removeEventListener('fitrix-refresh', look) }
   }, [])
   const notices = buildNotices({ user, update, downloadUrl: APP_DOWNLOAD })
-  return <button className="iconbtn" data-tour="notifications" aria-label={notices.length ? `Notifications, ${notices.length} new` : 'Notifications'}
-    onClick={() => openSheet(close => <NoticeSheet notices={notices} close={close} />)}>
-    <Icon name="bell" />{notices.length > 0 && <span className="tab-dot" aria-hidden="true" />}
+  if (!notices.length) return null
+  return <button type="button" className="calm-corner on" onClick={() => openSheet(close => <NoticeSheet notices={notices} close={close} />)}>
+    {notices.some(n => n.kind === 'update') ? 'Update' : 'Notice'}
   </button>
 }

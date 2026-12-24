@@ -137,11 +137,11 @@ describe('a tapped sticker', () => {
     expect(startFlow).toHaveBeenCalledTimes(1)
   })
 
-  it('a check-in sticker opens the code screen on its card', () => {
+  it('a check-in sticker from before Dec 2026 opens Train, as its code screen is gone', () => {
     m.S.gymCards = [{ id: 'c1' }, { id: 'c2' }]
     handleTagLink('https://opengym.ch/nfc?do=checkin&card=c2', 1000)
     expect(m.S.lastGymCardId).toBe('c2')
-    expect(m.navs).toEqual(['/checkin'])
+    expect(m.navs).toEqual(['/train'])
   })
 
   it('a machine sticker jumps to its exercise in the session', () => {

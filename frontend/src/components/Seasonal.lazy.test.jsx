@@ -7,6 +7,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+// Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
+vi.mock('../lib/modules.js', () => ({ isOn: () => true, CUT: new Set() }))
+
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const st = vi.hoisted(() => ({ S: {}, loaded: 0, xmas: 0, tour: false }))

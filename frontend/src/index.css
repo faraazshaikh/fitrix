@@ -114,9 +114,9 @@
 }
 
 :root[data-theme="light"] {
-  --bg:        #f2f2f7;
-  --bg-el:     #f7f7fa;
-  --surface:   #ffffff;
+  --bg:        #ffffff;
+  --bg-el:     #ffffff;
+  --surface:   #f6f6f7;   /* white page, faint grey groups (Dec 2026) */
   --surface-2: #ececef;
   --surface-3: #e3e3e8;
   --surface-raised: #ffffff;

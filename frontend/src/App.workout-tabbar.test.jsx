@@ -44,16 +44,15 @@ afterEach(() => {
 
 // The owner, 2026-10-14: no extra bottom button to complete or finish during a workout (#563 is
 // undone). The running workout has the whole screen again; Finish lives in its header.
-it('a running workout has no tab bar and no bottom action; minimized, the tabs are back and Home offers Resume', async () => {
+it('a running workout has no tab bar and no bottom action; minimized, the tabs are back and Train offers Resume', async () => {
   await act(async () => root.render(<App />))
   expect(host.querySelector('#tabbar')).toBeNull()
   expect(document.body.classList.contains('no-tabbar')).toBe(true)
   await act(async () => host.querySelector('.whdr button[aria-label="Minimize"]').click())
-  expect(host.querySelectorAll('#tabbar button')).toHaveLength(4)
-  // Start and Resume live on Home now, not in the bar
-  expect(host.querySelector('#tabbar .start')).toBeNull()
-  expect(host.querySelector('.home-start').getAttribute('aria-label')).toBe('Resume')
-  await act(async () => host.querySelector('.home-start').click())
+  expect(host.querySelectorAll('#tabbar button')).toHaveLength(2)
+  // Resume is Train's one button
+  expect(host.querySelector('.calm-do').textContent).toBe('Resume')
+  await act(async () => host.querySelector('.calm-do').click())
   expect(host.querySelector('#tabbar')).toBeNull()
   expect(useStore.getState().S.active.entries[0].sets.map(s => s.done)).toEqual([false, false])
 })

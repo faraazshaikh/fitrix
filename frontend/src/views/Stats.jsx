@@ -219,7 +219,7 @@ function MusclesCard({ S, planFocus = false }) {
   const toggleSel = m => setSel(s => (s === m ? null : m))
   const reset = () => { setSel(null); setMore(false) }
   // The exercises for a muscle (#553): the untrained chips, and an untrained muscle picked.
-  const openMuscle = m => nav('/muscles?m=' + encodeURIComponent(m), { state: { from: '/stats' } })
+  const openMuscle = m => nav('/library', { state: { q: t(MUSCLE_NAME[m]) } })
   const findExercises = m => <button type="button" className="mchip mfind" data-find-exercises={m}
     aria-label={t('Exercises for {0}', t(MUSCLE_NAME[m]))} onClick={() => openMuscle(m)}>{t('Exercises')}<Icon name="chevronRight" /></button>
   const selFatigue = sel ? (fatigue[sel] || 0) : 0
@@ -862,7 +862,6 @@ export default function Stats() {
       value={(S.measurements || []).length ? fmtDate(S.measurements[S.measurements.length - 1].d, true) : null}
       onClick={() => nav('/measurements')} />,
     bodyOn && (workouts.length > 0 || dayPhotosOf(S).length > 0) && <Row key="p" title={t('Progress photos')} accessory="chevron" className="stats-link" onClick={() => nav('/progress-photos')} />,
-    workouts.length > 0 && <Row key="b" title={t('Structural balance')} subtitle={t('See which lift is holding back the rest.')} accessory="chevron" className="stats-link" onClick={() => nav('/structural-balance')} />,
     ...wrapped.map(y => <Row key={y} title={t('Your year')} value={y === thisYear ? t('So far') : String(y)} accessory="chevron"
       className="stats-link" onClick={() => openWrapped(y)} />),
   ].filter(Boolean)
@@ -872,6 +871,7 @@ export default function Stats() {
   </>
 
   return <>
+    <button type="button" className="calm-back" data-back="/me" onClick={() => nav('/me')}>Back</button>
     <div className="hdr"><SeasonDeco spot="stats-hdr" /><div><h1>{t('Progress')}</h1><div className="sub">{t('Progress & history')}</div></div>
       <div className="row" style={{ gap: 8 }}>
         {/* Fitrix: the week and the check-in (views/Week.jsx), kept on the server. */}

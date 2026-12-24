@@ -35,13 +35,11 @@ export const CHANGE_TYPES = [
   'routine-prog', 'exercise-prog', 'inc',
   'add-routine', 'remove-routine', 'rename-routine',
   'week',
-  // v1.4.5: how an exercise warms up, and a multi-week programme (frontend lib/programmes.js).
-  'warmup', 'programme'
+  // v1.4.5: how an exercise warms up. A multi-week programme is not a change any more (Fitrix, Dec
+  // 2026): it has no screen in the app, so a proposal that writes one is refused like any unknown type.
+  'warmup'
 ];
 export const WARMUP_MODES = ['auto', 'own', 'none'];
-const MAX_PROGRAMME_WEEKS = 16;
-const MAX_WEEK_TARGETS = 24;
-const halfStep = v => Math.round(v * 2) / 2;
 const POLICIES = ['off', 'linear', 'greyskull', 'double', 'triple', 'time'];
 const MODES = ['reps', 'time', 'cardio'];
 const MAX_INC = 50;
@@ -300,9 +298,9 @@ export function validateReview(data, plan, ctx = {}) {
     const target = c.target || {};
     const routine = target.routineId ? routines.get(target.routineId) : null;
 
-    // Targets: everything but add-routine, week and programme must name a routine that exists;
+    // Targets: everything but add-routine and week must name a routine that exists;
     // anything touching an exercise must name one that is actually in it.
-    if (!['add-routine', 'week', 'programme'].includes(c.type)) {
+    if (!['add-routine', 'week'].includes(c.type)) {
       if (!routine) { errors.push(`${where}.target.routineId "${target.routineId}" is not one of the routines in the plan`); return; }
     }
     const needsEx = ['remove-exercise', 'swap-exercise', 'sets', 'reps', 'repsMin', 'repsMax', 'sec', 'cardio', 'exercise-prog', 'inc', 'superset', 'warmup'];
@@ -331,7 +329,6 @@ export function validateReview(data, plan, ctx = {}) {
         ...(isStr(target.routineId) ? { routineId: clampStr(target.routineId, 40) } : {}),
         ...(isStr(target.exId) ? { exId: clampStr(target.exId, 40) } : {}),
         ...(isInt(target.weekday, 0, 6) ? { weekday: target.weekday } : {}),
-        ...(c.type === 'programme' && isStr(target.programmeId) ? { programmeId: clampStr(target.programmeId, 64) } : {})
       },
       why: clampStr(c.why, 600),
       // The screen had no way to say WHICH routine: "Remove a routine" was the entire card, and
@@ -519,45 +516,6 @@ export function validateReview(data, plan, ctx = {}) {
         out.after = { mode: 'own', rows: clean };
         break;
       }
-      case 'programme': {
-        // A block of weeks over the plan's routines (frontend lib/programmes.js): a new one, or a
-        // revision of one the payload lists. The targets name exercises of the plan.
-        const a = c.after || {};
-        const existing = isStr(target.programmeId) ? (plan?.programmes || []).find(p => p.id === target.programmeId) : null;
-        if (isStr(target.programmeId) && !existing) { errors.push(`${where}.target.programmeId "${target.programmeId}" is not one of plan.programmes — leave it out to write a new programme`); return; }
-        if (!existing && !isStr(a.name)) { errors.push(`${where}.after.name is required for a new programme`); return; }
-        const weeks = Array.isArray(a.weeks) ? a.weeks : [];
-        if (!weeks.length || weeks.length > MAX_PROGRAMME_WEEKS) { errors.push(`${where}.after.weeks must list 1-${MAX_PROGRAMME_WEEKS} weeks`); return; }
-        const inPlan = new Map([...routines.values()].map(r => [r.id, new Set((r.ex || []).map(e => e.id))]));
-        const anywhere = id => [...inPlan.values()].some(set => set.has(id));
-        const outWeeks = [];
-        for (let k = 0; k < weeks.length; k++) {
-          const w = weeks[k] || {};
-          const week = {};
-          if (w.deload === true) week.deload = true;
-          if (w.rpe != null) {
-            if (!isNum(w.rpe) || w.rpe < 6 || w.rpe > 10) { errors.push(`${where}.after.weeks[${k}].rpe must be 6-10`); return; }
-            week.rpe = halfStep(w.rpe);
-          }
-          const targets = Array.isArray(w.targets) ? w.targets.slice(0, MAX_WEEK_TARGETS) : [];
-          const t = {};
-          for (let j = 0; j < targets.length; j++) {
-            const x = targets[j] || {};
-            const at = `${where}.after.weeks[${k}].targets[${j}]`;
-            if (!isStr(x.exId) || !anywhere(x.exId)) { errors.push(`${at}.exId must be an exercise of the plan`); return; }
-            if (isStr(x.routineId) && !inPlan.get(x.routineId)?.has(x.exId)) { errors.push(`${at}.routineId must be a routine of the plan that has exercise "${x.exId}"`); return; }
-            const pct = isNum(x.pct) && x.pct >= 30 && x.pct <= 110 ? halfStep(x.pct) : null;
-            const rpe = isNum(x.rpe) && x.rpe >= 6 && x.rpe <= 10 ? halfStep(x.rpe) : null;
-            if (pct == null && rpe == null) { errors.push(`${at} needs pct (30-110, a share of the best estimated 1RM) or rpe (6-10)`); return; }
-            t[isStr(x.routineId) ? `${x.routineId}:${x.exId}` : x.exId] = { ...(pct != null ? { pct } : {}), ...(rpe != null ? { rpe } : {}) };
-          }
-          if (Object.keys(t).length) week.t = t;
-          outWeeks.push(week);
-        }
-        out.after = { ...(isStr(a.name) ? { name: clampStr(a.name, 60) } : existing ? { name: clampStr(existing.name || '', 60) } : {}), weeks: outWeeks };
-        out.before = existing ? { name: existing.name || '', weeks: existing.weeks.length } : null;
-        break;
-      }
       case 'week': {
         if (!isInt(target.weekday, 0, 6)) { errors.push(`${where}.target.weekday must be 0-6`); return; }
         // null/'rest' clears the day; anything else has to be a routine that exists.
@@ -596,7 +554,6 @@ export function validateReview(data, plan, ctx = {}) {
   const removedRoutines = new Set();
   const addsPerRoutine = new Map();
   let addedRoutines = 0;
-  let programmeChanges = 0;
 
   // A change whose `after` already equals the plan is dropped rather than refused: one
   // redundant entry should not cost the whole review, and as padding around something
@@ -623,7 +580,6 @@ export function validateReview(data, plan, ctx = {}) {
     }
     if (ch.type === 'remove-routine') removedRoutines.add(rid);
     if (ch.type === 'add-routine') addedRoutines++;
-    if (ch.type === 'programme' && ++programmeChanges === 2) errors.push('only one programme change per review — write or revise one programme at a time');
     if (ch.type === 'add-exercise') addsPerRoutine.set(rid, (addsPerRoutine.get(rid) || 0) + 1);
     if (ch.type === 'week') {
       const d = ch.target.weekday;

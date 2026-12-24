@@ -12,7 +12,6 @@ import { DEF, useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { exercisePicker } from './sheets.jsx'
 import Library from './views/Library.jsx'
-import Muscles from './views/Muscles.jsx'
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => () => {}, useLocation: () => ({ pathname: '/muscles', state: null }), useSearchParams: () => [new URLSearchParams()] }))
 
@@ -88,15 +87,6 @@ describe('exercise list or cards', () => {
     expect(toggle(host).getAttribute('aria-pressed')).toBe('true')
     act(() => toggle(host).click())
     expect(isCards(host)).toBe(false)
-  })
-
-  it('Muscles page: the results follow the setting, with the button beside their search', () => {
-    setView('cards')
-    const host = render(<Muscles />)
-    pickMuscle(host)
-    expect(isCards(host)).toBe(true)
-    expect(besideSearch(toggle(host))).toBe(true)
-    expect(toggle(host).closest('.hdr')).toBeNull()
   })
 
   // The desktop layout turns every #app list into two columns and forces every sheet list back

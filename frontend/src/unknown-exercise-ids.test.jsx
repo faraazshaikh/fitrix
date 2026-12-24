@@ -15,14 +15,13 @@ import { EXIDX, exOr } from './lib/exercises.js'
 import { mergeStates } from './lib/sync-merge.js'
 import { todayISO } from './lib/format.js'
 import { beginWorkout, exerciseDetailSheet, exerciseHistorySheet, workoutDetailSheet, finishWorkout } from './sheets.jsx'
-import Home from './views/Home.jsx'
+import Train from './views/Train.jsx'
 import Plan from './views/Plan.jsx'
 import RoutineEdit from './views/RoutineEdit.jsx'
 import Workout from './views/Workout.jsx'
 import History from './views/History.jsx'
 import Stats from './views/Stats.jsx'
 import Library from './views/Library.jsx'
-import StructuralBalance from './views/StructuralBalance.jsx'
 
 vi.mock('./lib/sound.js', () => ({ beep: vi.fn(), vibrate: vi.fn(), alertBuzz: vi.fn(), unlock: vi.fn(), restOver: vi.fn() }))
 vi.mock('./lib/api.js', async importOriginal => ({ ...(await importOriginal()), api: vi.fn(() => Promise.resolve({})), beacon: vi.fn() }))
@@ -105,24 +104,23 @@ describe('exercise ids this build does not know', () => {
     expect(exOr(UNK)).toMatchObject({ id: UNK, missing: true })
   })
 
-  it('Home, the plan, the routine editor and the Library draw it', () => {
+  it('Train, the plan, the routine editor and the Library draw it', () => {
     seed()
-    expect(render(<Home />).textContent).toContain('Push')
+    expect(render(<Train />).textContent).toContain('Push')
     render(<Plan />)
     const edit = render(<Routes><Route path="/plan/r/:id" element={<RoutineEdit />} /></Routes>, '/plan/r/r1')
     expect(edit.textContent).toContain('Unknown exercise')
     render(<Library />)
-    render(<StructuralBalance />)
     expectKept(useStore.getState().S)
   })
 
-  it('Home draws it on a rotation too', () => {
+  it('Train draws it on a rotation too', () => {
     seed('cards', {
       rotation: { id: 'rot1', sequence: ['r1'], label: 'Loop' },
       queue: { ids: ['r1'], since: Date.now() - DAY, startsOn: todayISO(), label: 'Loop', rotationId: 'rot1' },
       scheduleMode: 'rotation',
     })
-    render(<Home />)
+    render(<Train />)
     render(<Plan />)
     expectKept(useStore.getState().S)
   })

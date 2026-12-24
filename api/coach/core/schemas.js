@@ -31,7 +31,7 @@ export const REVIEW_SCHEMA = {
           type: STR,
           target: {
             type: 'object',
-            properties: { routineId: STR, exId: STR, weekday: { type: 'integer' }, programmeId: STR }
+            properties: { routineId: STR, exId: STR, weekday: { type: 'integer' } }
           },
           before: ANY,
           after: ANY,

@@ -1,0 +1,141 @@
+// @vitest-environment happy-dom
+// The three screens (Dec 2026): one number or title, one button each, and what each says in the states
+// a real day goes through.
+import React, { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { DEF, useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
+import { EXDB } from '../lib/exercises.js'
+import { isoOf, todayISO } from '../lib/format.js'
+
+const server = vi.hoisted(() => ({ day: null, err: null }))
+vi.mock('../lib/api.js', () => ({ api: vi.fn(async path => { if (server.err) throw server.err; if (path.startsWith('/api/diary/day')) return server.day; throw new Error('unexpected ' + path) }), IS_ANDROID: false, DEMO: false }))
+import Today from './Today.jsx'
+import Train, { usualMinutes, weekDots } from './Train.jsx'
+import Me, { photoNear, weightLine, whenText } from './Me.jsx'
+
+let host, root, was, path
+const today = todayISO()
+const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoOf(d) }
+const Where = () => { path = useLocation().pathname; return null }
+const show = async (el, S = {}, extra = {}) => {
+  useStore.setState({ S: { ...JSON.parse(JSON.stringify(DEF)), ...S }, user: { id: 'u1', name: 'Ann' }, ...extra })
+  await act(async () => { root.render(<MemoryRouter><Where /><Routes><Route path="*" element={el} /></Routes></MemoryRouter>) })
+  await act(async () => {})
+}
+const text = () => host.textContent
+const button = label => [...host.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(label))
+const click = b => act(async () => b.click())
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  was = useStore.getState(); localStorage.clear(); server.err = null
+  server.day = { food: [], totals: { kcal: 1440, p: 88 }, water: 0, targets: { kcal: 2300, p: 140 }, targetsFrom: 'own' }
+  host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove(); useStore.setState({ S: was.S, user: was.user, config: was.config }); useUI.setState({ sheets: [] }) })
+const wday = n => String(new Date(addDays(today, n) + 'T12:00:00').getDay())
+const R = [{ id: 'r1', name: 'Upper body', ex: EXDB.slice(0, 2).map(e => ({ id: e.id, sets: 3, reps: 10 })) }]
+const W = (d, over = {}) => ({ id: 'w' + d, d, name: 'Upper body', routineId: 'r1', routineIds: ['r1'], start: Date.parse(d + 'T10:00:00Z'), end: Date.parse(d + 'T10:50:00Z'), entries: [], ...over })
+
+describe('Today', () => {
+  it('is what is left to eat, the protein to go, and Add food', async () => {
+    await show(<Today />)
+    expect(host.querySelector('.calm-num').textContent).toBe('860')
+    expect(text()).toContain('calories left'); expect(text()).toContain('52 g protein to go')
+    expect(host.querySelectorAll('.calm-do')).toHaveLength(1)
+    expect(host.querySelector('svg, .card')).toBeNull()
+    await click(host.querySelector('.calm-open')); expect(path).toBe('/food')
+  })
+  it('says how far over, never a minus', async () => {
+    server.day.totals = { kcal: 2500, p: 150 }
+    await show(<Today />)
+    expect(host.querySelector('.calm-num').textContent).toBe('200'); expect(text()).toContain('calories over'); expect(text()).toContain('Protein done')
+  })
+  it('with no targets shows what was eaten and offers to set them', async () => {
+    server.day.targets = {}; server.day.targetsFrom = null
+    await show(<Today />)
+    expect(host.querySelector('.calm-num').textContent).toBe('1,440'); expect(text()).toContain('calories eaten')
+    await click(button('Set your targets')); expect(useUI.getState().sheets).toHaveLength(1)
+  })
+  it('says a refusal and tries again', async () => {
+    server.err = Object.assign(new Error('Signed out'), { status: 401, data: { code: 'x' } })
+    await show(<Today />)
+    expect(text()).toContain('Signed out')
+    server.err = null; await click(button('Try again')); expect(text()).toContain('calories left')
+  })
+})
+
+describe('Train', () => {
+  it("is today's workout and Start", async () => {
+    await show(<Train />, { routines: R, week: { [wday(0)]: 'r1' }, workouts: [W(addDays(today, -7))] })
+    expect(host.querySelector('h1').textContent).toBe('Upper body')
+    expect(text()).toContain('2 exercises, about 50 minutes')
+    expect(host.querySelector('.calm-do').textContent).toBe('Start')
+    await click(host.querySelector('.calm-week')); expect(path).toBe('/plan')
+  })
+  it('a rest day names the next one and still lets you train', async () => {
+    await show(<Train />, { routines: R, week: { [wday(1)]: 'r1' } })
+    expect(text()).toContain('Rest day'); expect(text()).toContain('Next: Upper body')
+    await click(button('Train anyway')); expect(path).toBe('/workout')
+  })
+  it('a running workout is Resume, even on a rest day', async () => {
+    await show(<Train />, { routines: R, active: { id: 'a', name: 'Legs', start: Date.now() - 1000, entries: [] } })
+    expect(host.querySelector('h1').textContent).toBe('Legs')
+    await click(button('Resume')); expect(path).toBe('/workout')
+  })
+  it('logged today is Done', async () => {
+    await show(<Train />, { routines: R, week: { [wday(0)]: 'r1' }, workouts: [W(today)] })
+    expect(host.querySelector('h1').textContent).toBe('Done'); expect(text()).toContain('Train again')
+  })
+  it('with no routines offers a ready-made plan or your own', async () => {
+    await show(<Train />, { routines: [] })
+    await click(button('Choose a plan')); expect(useUI.getState().sheets).toHaveLength(1)
+    await click(button('Build my own')); expect(path).toBe('/plan')
+  })
+  it('usualMinutes: the middle of the last few, to five minutes, nothing without a real one', () => {
+    const w = m => W(today, { start: 1e12, end: 1e12 + m * 60000 })
+    expect(usualMinutes([w(41), w(50), w(90)], ['r1'])).toBe(50)
+    expect(usualMinutes([w(1)], ['r1'])).toBeNull(); expect(usualMinutes([w(50)], ['r2'])).toBeNull()
+  })
+  it('weekDots: seven days, done ones filled, no plan shown for days gone', () => {
+    const S = { ...DEF, weekStart: 1, routines: R, week: { 1: 'r1', 3: 'r1', 5: 'r1' }, workouts: [W('2026-12-21')] }
+    const d = weekDots(S, '2026-12-24')
+    expect(d.map(x => x.iso)).toEqual(['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27'])
+    expect(d.map(x => (x.done ? 'd' : x.planned ? 'p' : '-')).join('')).toBe('d---p--'); expect(d[3].today).toBe(true)
+  })
+})
+
+describe('Me', () => {
+  const bw = [[-30, 83], [-20, 82.4], [-10, 81.8], [0, 81]].map(([n, w]) => ({ d: addDays(today, n), w }))
+  it('is the weight, and dragging the line goes back in time', async () => {
+    await show(<Me />, { bodyweight: bw }, { config: {} })
+    expect(host.querySelector('.calm-num').textContent).toBe('81'); expect(text()).toContain('kg, today'); expect(text()).toContain('Down 2 kg since')
+    const r = host.querySelector('input[type=range]')
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '330'); r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })) })
+    expect(host.querySelector('.calm-num').textContent).toBe('82.4'); expect(text()).toContain('Down 0.6 kg since')
+  })
+  it('starts empty with Weigh in, and Settings a tap away', async () => {
+    await show(<Me />, { bodyweight: [] }, { config: {} })
+    expect(text()).toContain('No weight yet'); expect(host.querySelector('.calm-drag')).toBeNull(); expect(button('Talk to Coach')).toBeUndefined()
+    await click(button('Weigh in')); expect(useUI.getState().sheets).toHaveLength(1)
+    await click(button('Settings')); expect(path).toBe('/settings')
+  })
+  it('Talk to Coach is there when the server has the Coach', async () => {
+    await show(<Me />, { bodyweight: bw }, { config: { coach: { enabled: true } } })
+    await click(button('Talk to Coach')); expect(path).toBe('/coach/checkin')
+  })
+  it('weightLine: one point a day, the last twelve weeks, bad rows left out', () => {
+    const l = weightLine([{ d: '2026-01-01', w: 90 }, { d: '2026-12-20', w: 81 }, { d: '2026-12-20', w: 80.5 }, { d: '2026-12-22', w: 0 }, null, { d: '2026-12-24', w: 80 }], '2026-12-24')
+    expect(l.map(p => p.w)).toEqual([80.5, 80]); expect(l[0].x).toBeLessThan(l[1].x); expect(l.every(p => Number.isFinite(p.y))).toBe(true)
+    expect(weightLine([{ d: '2026-12-24', w: 80 }], '2026-12-24')).toHaveLength(1)
+  })
+  it('photoNear: the closest within ten days, else none', () => {
+    const p = ['2026-12-01', '2026-12-18'].map(d => ({ d }))
+    expect(photoNear(p, '2026-12-16').d).toBe('2026-12-18'); expect(photoNear(p, '2026-10-01')).toBeNull()
+  })
+  it('whenText reads like a person', () => {
+    expect(['2026-12-24', '2026-12-23', '2026-12-20', '2026-11-06'].map(d => whenText(d, '2026-12-24'))).toEqual(['today', 'yesterday', '4 days ago', '6 Nov'])
+  })
+})

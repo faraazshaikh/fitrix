@@ -196,7 +196,8 @@ describe('staleness', () => {
 describe('applying changes', () => {
   it('has an implementation for every type the server can send', async () => {
     const { CHANGE_TYPES: serverTypes } = await import('../../../api/coach/core/validate.js')
-    expect([...CHANGE_TYPES].sort()).toEqual([...serverTypes].sort())
+    // `programme` stays on this side only: a review from before Dec 2026 can still be undone.
+    expect(CHANGE_TYPES.filter(x => x !== 'programme').sort()).toEqual([...serverTypes].sort())
   })
 
   it('sets, reps, rep floor, rep ceiling, hold time, load step and policies', () => {

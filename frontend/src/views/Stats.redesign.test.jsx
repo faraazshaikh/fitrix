@@ -67,15 +67,12 @@ const btn = (scope, text) => [...scope.querySelectorAll('button')].find(b => b.t
 const click = el => act(() => el.click())
 
 describe('Stats redesign: Overview', () => {
-  it('shows the streak once, folds Challenges, lists three recent workouts and History has the rest', () => {
+  it('has no streak or challenges, lists three recent workouts and History has the rest', () => {
     mount(Object.assign(clone(DEF), buildDemoState()))
     const overview = card('#stats-overview')
     const kpis = overview.querySelector('[data-tour="stats-tiles"]')
     expect([...kpis.querySelectorAll('.tile .l')].map(l => l.textContent)).toEqual(['Workouts', 'This month', 'Weight 30d', 'Lifted in total'])
-    expect(host.textContent.match(/Week streak/g)).toHaveLength(1)
-    expect(host.querySelectorAll('[data-streak-card]')).toHaveLength(1)
-    const fold = overview.querySelector('[data-challenge-shelf] .card-fold')
-    if (fold) expect(fold.getAttribute('aria-expanded')).toBe('false')
+    expect(host.querySelector('[data-streak-card], [data-challenge-shelf]')).toBeNull()
     expect(overview.querySelectorAll('[data-workout-row]')).toHaveLength(3)
     const all = btn(overview, `All ${mocks.S.workouts.length}`)
     click(all)
@@ -86,8 +83,7 @@ describe('Stats redesign: Overview', () => {
     mount(Object.assign(clone(DEF), buildDemoState()))
     const list = card('#stats-body [data-stats-links]')
     const titles = [...list.querySelectorAll('.lrow-t')].map(t => t.textContent)
-    expect(titles.slice(0, 3)).toEqual(['Body measurements', 'Progress photos', 'Structural balance'])
-    expect(titles).toContain('Your year')
+    expect(titles).toEqual(['Body measurements', 'Progress photos'])
     // rows, not cards with a paragraph and an Open button
     expect(btn(host, 'Open')).toBeUndefined()
     expect(list.querySelector('[data-tour="stats-measure"]')).toBeTruthy()
@@ -190,7 +186,7 @@ describe('Stats redesign: Muscles', () => {
     expect(chips.length).toBe(MUSCLES.length - 1 - (onRows.size - 1))
     for (const c of chips) expect(onRows.has(c.dataset.muscle)).toBe(false)
     click(chips[0])
-    expect(mocks.nav).toHaveBeenCalledWith('/muscles?m=' + chips[0].dataset.muscle, { state: { from: '/stats' } })
+    expect(mocks.nav).toHaveBeenCalledWith('/library', { state: { q: expect.any(String) } })
   })
 
   it('a muscle picked on the map shows its row, and its exercises when it was not trained', () => {
@@ -200,7 +196,7 @@ describe('Stats redesign: Muscles', () => {
     const find = muscles().querySelector('[data-find-exercises="chest"]')
     expect(find.getAttribute('aria-label')).toBe('Exercises for Chest')
     click(find)
-    expect(mocks.nav).toHaveBeenCalledWith('/muscles?m=chest', { state: { from: '/stats' } })
+    expect(mocks.nav).toHaveBeenCalledWith('/library', { state: { q: 'Chest' } })
   })
 
   it('opens on Planned and scrolls itself into view when Plan links here', () => {

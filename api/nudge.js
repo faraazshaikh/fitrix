@@ -11,7 +11,8 @@ export const NUDGE_MAX_MISSES = 3;
 export const NUDGE_LOOKBACK_DAYS = 14;
 const EVENING = 20 * 60, LATEST = 21 * 60 + 30, AFTER_REMINDER = 120;
 
-export const toneOf = r => (NUDGE_TONES.includes(r?.tone) ? r.tone : 'friendly');
+// Always the friendly one (Fitrix, Dec 2026): a tone picked earlier has no row left to change it.
+export const toneOf = () => 'friendly';
 
 const hhmmToMin = v => {
   const m = /^(\d{2}):(\d{2})$/.exec(v || '');

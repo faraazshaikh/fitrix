@@ -15,7 +15,6 @@ vi.mock('../lib/api.js', () => ({
     if (path.startsWith('/api/diary/day')) { const w = server.slow[path.slice(-10)]; if (w) return w; return server.day }
     if (path === '/api/foods/status') return server.status
     if (path === '/api/diary/water') { const b = JSON.parse(opts.body); server.day.water = Math.max(0, server.day.water + b.ml); return { ok: true, water: server.day.water } }
-    if (path === '/api/diary/habit') { const b = JSON.parse(opts.body); return { ok: true, habits: b.done ? { [b.id]: true } : {} } }
     throw new Error('unexpected ' + path)
   }),
 }))
@@ -52,41 +51,32 @@ describe('the Food screen', () => {
     expect(calls).toEqual([])
   })
 
-  it('shows the day against the targets, by meal, calmly', async () => {
+  it('is one flat list with the water last, and no meals, macros or habits', async () => {
     await mount({ id: 'u1', name: 'Ann' })
-    expect(host.textContent).toContain('420')
-    expect(host.textContent).toContain('1,380 left of 1,800')
-    expect(host.querySelector('[data-slot="lunch"]').textContent).toContain('Dal tadka')
-    expect(host.querySelector('[data-slot="lunch"]').textContent).toContain('1 bowl')
-    expect(host.querySelector('[data-slot="snacks"]').textContent).toContain('Quick add')
-    expect(host.textContent).toContain('750 ml of 2.5 l')
+    expect(host.querySelector('h1').textContent).toBe('420 eaten')
+    expect(host.textContent).toContain('of 1,800')
+    expect([...host.querySelectorAll('.calm-row')].map(r => r.textContent)).toEqual(['Dal tadka300', 'Biscuits120', 'Water, 750 ml+ glass'])
+    expect(host.querySelector('.calm-row').getAttribute('aria-label')).toBe('Dal tadka, 1 bowl, 300 calories')
+    for (const gone of ['Lunch', 'Carbs', 'Fat', 'Habits', '10k steps']) expect(host.textContent).not.toContain(gone)
   })
 
-  it('says how far over, in the same words and colours as under', async () => {
-    server.day.totals.kcal = 2000
+  it('a glass of water is one tap, and one more takes it back', async () => {
     await mount({ id: 'u1', name: 'Ann' })
-    expect(host.textContent).toContain('200 over your 1,800')
-  })
-
-  it('adds water and ticks a habit through the server', async () => {
-    await mount({ id: 'u1', name: 'Ann' })
-    await act(async () => { button('+ 250 ml').click() })
+    await act(async () => { button('+ glass').click() })
     expect(calls.find(c => c[0] === '/api/diary/water')[1]).toMatchObject({ ml: 250 })
-    expect(host.textContent).toContain('1 l of 2.5 l')
-    const box = host.querySelector('.food-habits input[type="checkbox"], .food-habits [role="checkbox"]')
-    await act(async () => { box.click() })
-    expect(calls.at(-1)[0]).toBe('/api/diary/habit')
-    expect(calls.at(-1)[1]).toMatchObject({ id: 'h1', done: true })
+    expect(host.textContent).toContain('Water, 1 l')
+    const [, { onAction }] = useUI.getState().toast.mock.calls.at(-1)
+    await act(async () => { await onAction() })
+    expect(host.textContent).toContain('Water, 750 ml')
   })
 
   it('offers the admin the food list download, and only the admin', async () => {
     await mount({ id: 'u1', name: 'Ann' })
-    expect(host.textContent).toContain('not on this server yet')
-    expect(button('Add the food list')).toBeUndefined()
+    expect(button('Add the Indian food list')).toBeUndefined()
     await act(async () => { root.unmount() })
     root = createRoot(host)
     await mount({ id: 'a1', name: 'Boss', admin: true })
-    expect(button('Add the food list')).toBeTruthy()
+    expect(button('Add the Indian food list')).toBeTruthy()
   })
 
   it('M4: a slow answer for one day is never shown under another', async () => {
@@ -95,9 +85,10 @@ describe('the Food screen', () => {
     const y = calls.find(c => c[0].startsWith('/api/diary/day'))[0].slice(-10)
     const before = new Date(Date.parse(y + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10)
     server.slow[before] = new Promise(r => { answer = r })
-    await act(async () => { host.querySelector('[aria-label="Day before"]').click() })
+    const day = v => act(async () => { const el = host.querySelector('.calm-day input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })) })
+    await day(before)
     expect(host.textContent).not.toContain('Dal tadka')
-    await act(async () => { host.querySelector('[aria-label="Day after"]').click() }); await act(async () => {})
+    await day(y); await act(async () => {})
     await act(async () => { answer({ ...server.day, food: [{ id: 'old', slot: 'lunch', name: 'Yesterday poha', kcal: 1 }] }) })
     expect(host.textContent).toContain('Dal tadka')
     expect(host.textContent).not.toContain('Yesterday poha')
@@ -105,9 +96,9 @@ describe('the Food screen', () => {
   it('M5: with no connection the day still opens, takes water, and sends it when back', async () => {
     await mount({ id: 'u1', name: 'Ann' })
     server.off = true
-    await act(async () => { button('+ 250 ml').click() }); await act(async () => {})
+    await act(async () => { button('+ glass').click() }); await act(async () => {})
     expect(host.textContent).toContain('kept on this phone')
-    expect(host.querySelector('.food-water').textContent).toContain('1 l of')
+    expect(host.textContent).toContain('Water, 1 l')
     server.off = false; calls.length = 0
     await act(async () => { window.dispatchEvent(new Event('online')) }); await act(async () => {}); await act(async () => {})
     expect(calls.filter(c => c[0] === '/api/diary/water')).toHaveLength(1)

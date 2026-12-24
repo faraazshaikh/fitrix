@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
 // The monthly challenges on Home and Stats (components/Challenges.jsx, lib/challenges.js).
 import React, { act } from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { DEF, useStore } from '../store/useStore.js'
 import { ChallengesCard, ChallengesStatsCard } from './Challenges.jsx'
 import { monthKeyOf, shiftMonth } from '../lib/challenges.js'
 import { searchSettings } from '../views/settings-pages.js'
 import { buildWidgetSnapshot } from '../lib/widgets.js'
+
+// Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
+vi.mock('../lib/modules.js', () => ({ isOn: () => true, CUT: new Set() }))
 
 const clone = v => JSON.parse(JSON.stringify(v))
 // Mid-month, so the "new month" line stays out of it unless a test wants it.

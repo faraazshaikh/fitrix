@@ -1,10 +1,13 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   yearStats, wrappedYears, workoutsOfYear, seasonYear, homeCardYear, notificationPlan, withYear, wrappedOf,
   comparisonFor, personalityOf, longestStreak, biggestPr, bodyChange, daypartOf, wrappedNow, NOW_KEY, NOTIFY_HOUR,
 } from './wrapped.js'
 import { LB_KG } from './units.js'
+
+// Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
+vi.mock('./modules.js', () => ({ isOn: () => true, CUT: new Set() }))
 
 const BENCH = '0025'      // barbell bench press (chest)
 const SQUAT = '0043'      // barbell full squat (quads)

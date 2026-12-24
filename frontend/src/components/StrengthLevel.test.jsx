@@ -2,11 +2,14 @@
 // Strength level per lift: the exercise-details block, the Stats card, hidden without a weigh-in,
 // and the About you sheet that the levels read.
 import React, { act } from 'react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { StrengthLevelBlock, StrengthLevelsCard, aboutYouSheet } from './StrengthLevel.jsx'
+
+// Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
+vi.mock('../lib/modules.js', () => ({ isOn: () => true, CUT: new Set() }))
 
 const BENCH = '0025'
 const mounted = []

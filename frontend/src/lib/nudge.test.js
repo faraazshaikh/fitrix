@@ -49,7 +49,7 @@ describe('nudgeFor', () => {
     expect(nudgeMinute('08:00')).toBe(1200)
     expect(nudgeMinute('19:15')).toBe(1275)
     expect(nudgeMinute('20:00')).toBeNull()
-    expect(toneOf({ tone: 'guilt' })).toBe('guilt')
+    expect(toneOf({ tone: 'guilt' })).toBe('friendly')
     expect(toneOf({ tone: 'nope' })).toBe('friendly')
     for (const k of NUDGE_TONES) expect(NUDGE_COPY[k].lines.length).toBeGreaterThanOrEqual(3)
   })
@@ -82,9 +82,9 @@ describe('buildNudgeNotifications (mobile)', () => {
     const n = buildNudgeNotifications(S({ workouts: [w('2026-09-04')], dayNotes: { '2026-09-07': { tag: 'travel', _ts: 1 } } }), now)
     expect(n[0].schedule.at.getDate()).toBe(9)
   })
-  it('takes the tone, and runs 2 hours after a late reminder', () => {
+  it('is friendly whatever tone was picked before, and runs 2 hours after a late reminder', () => {
     const n = buildNudgeNotifications(S({ workouts: [w('2026-09-04')], reminder: { on: true, time: '19:00', nudge: true, tone: 'drill' } }), now)
-    expect(n[0].title).toBe(NUDGE_COPY.drill.title)
+    expect(n[0].title).toBe(NUDGE_COPY.friendly.title)
     expect([n[0].schedule.at.getHours(), n[0].schedule.at.getMinutes()]).toEqual([21, 0])
   })
 })

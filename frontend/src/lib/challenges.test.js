@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   monthKeyOf, shiftMonth, weeksOfMonth, factsFor, levelOf, stretch, pickChallenges, CHALLENGES, CHALLENGE_IDS,
   monthChallenges, progressOf, newlyDone, savePicks, markDone, isGold, cleanChallenges, mergeChallenges,
@@ -7,6 +7,9 @@ import {
 import { mergeStates } from './sync-merge.js'
 import { convertStateUnit } from './units.js'
 import * as api from '../../../api/sync-stamps.js'
+
+// Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
+vi.mock('./modules.js', () => ({ isOn: () => true, CUT: new Set() }))
 
 // Catalogue ids: barbell bench press, full squat, curl, cable row, floor crunch, band shoulder
 // press, pull-up, chin-up, push-up, run.

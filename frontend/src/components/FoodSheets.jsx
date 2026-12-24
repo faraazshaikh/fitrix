@@ -174,34 +174,6 @@ export function EntrySheet({ entry, date, done, close }) {
 }
 
 /** Edit the habit list (up to 8). */
-export function HabitsSheet({ habits, done, close }) {
-  const [list, setList] = useState(() => habits.map(h => h.name))
-  const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState(false)
-  const add = name => { const n = name.trim(); if (n && list.length < 8 && !list.some(x => x.toLowerCase() === n.toLowerCase())) setList([...list, n]); setDraft('') }
-  const save = async () => {
-    setBusy(true)
-    try { await post('/api/diary/habits', { habits: list }); done(); close() }
-    catch (e) { toast(e.message || 'Could not save') } finally { setBusy(false) }
-  }
-  return <>
-    <h3>Habits</h3>
-    <div className="muted small" style={{ marginBottom: 10 }}>Small things you want to do most days. The week shows how often, as a %, with no streak to break.</div>
-    {list.map((h, i) => <div key={h} className="row between" style={{ padding: '8px 2px', borderBottom: '1px solid var(--sep)' }}>
-      <span>{h}</span><button type="button" className="iconbtn" aria-label={'Remove ' + h} onClick={() => setList(list.filter((_, j) => j !== i))}><Icon name="xmark" /></button></div>)}
-    {list.length < 8 && <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-      <TextField value={draft} onChange={e => setDraft(e.target.value)} placeholder="New habit" maxLength={40} onKeyDown={e => { if (e.key === 'Enter') add(draft) }} />
-      <Button size="sm" onClick={() => add(draft)} disabled={!draft.trim()}>Add</Button></div>}
-    {list.length < 8 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
-      {SUGGESTED_HABITS.filter(s => !list.some(x => x.toLowerCase() === s.toLowerCase())).map(s => <Button key={s} size="sm" variant="ghost" onClick={() => add(s)}>+ {s}</Button>)}</div>}
-    <div style={{ height: 14 }} />
-    <Button variant="primary" disabled={busy} onClick={save}>Save</Button>
-  </>
-}
-
-const GOALS = [{ value: 'lose', label: 'Lose' }, { value: 'maintain', label: 'Keep' }, { value: 'gain', label: 'Gain' }]
-
-/** Own targets, worked out or typed; or back to the trainer's plan. */
 export function TargetsSheet({ current, from, done, close }) {
   const t0 = current || {}
   const [kcal, setKcal] = useState(t0.kcal ?? null)

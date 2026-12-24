@@ -20,7 +20,7 @@ import { isFav, sortFavouritesFirst, sortYoursFirst, usageOf } from '../lib/favo
 export default function Library() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(() => window.history.state?.usr?.q || '')   // Progress sends a muscle to look for
   const [bp, setBp] = useState('')
   const [eq, setEq] = useState('')
   const [cat, setCat] = useState('')
@@ -86,8 +86,8 @@ export default function Library() {
   }
 
   return <>
+    <button type="button" className="calm-back" data-back="/plan" onClick={() => nav('/plan')}>Back</button>
     <div className="hdr lib-hdr"><div><h1>{t('Exercises')}</h1></div>
-      <Button size="sm" variant="tinted" icon="figureStrength" onClick={() => nav('/muscles')}>{t('By muscle')}</Button>
       <div className="sub lib-count">{ownCount
         ? tn('{1} animated exercises + 1 of your own', '{1} animated exercises + {0} of your own', ownCount, EXDB.length)
         : t('{0} exercises with animations', EXDB.length)}</div>

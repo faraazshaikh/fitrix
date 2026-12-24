@@ -3,6 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { THEMES, inSeason, seasonChoice, themeOn, activeSeason, seasonAccent, seasonInWorkout, onceToday, doneToday } from './seasonal.js'
 
+// Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
+vi.mock('./modules.js', () => ({ isOn: () => true, CUT: new Set() }))
+
 const local = (y, m, d, h = 12, min = 0) => new Date(y, m - 1, d, h, min)
 
 describe('the Halloween window', () => {

@@ -124,9 +124,7 @@ if you want to try it before installing anything.
 
 **Only what you use**
 
-- [Modules](docs/MODULES.md): switch whole parts of the app on and off in Settings → Modules, from
-  "Just training" to "Everything". Body, Health, Motivation, the Coach, seasonal themes and more
-  each disappear completely while they're off, and nothing is deleted.
+- [What is in the app](docs/MODULES.md): the three screens, and the parts of openGym that are switched off.
 
 **Optional extras, off by default**
 

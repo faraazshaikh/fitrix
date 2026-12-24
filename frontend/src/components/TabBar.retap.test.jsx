@@ -42,8 +42,8 @@ afterEach(() => {
 })
 
 describe('tapping the tab you are on', () => {
-  it.each(['Home', 'Plan', 'Progress', 'You'])('%s scrolls its page to the top, smoothly', async label => {
-    const path = { Home: '/home', Plan: '/plan', Progress: '/stats', You: '/settings' }[label]
+  it.each(['Today', 'Train', 'Me'])('%s scrolls its page to the top, smoothly', async label => {
+    const path = { Today: '/home', Train: '/train', Me: '/me' }[label]
     await act(async () => router.navigate(path))
     const key = router.state.location.key
     at(3000)
@@ -55,13 +55,13 @@ describe('tapping the tab you are on', () => {
   it('jumps with Reduce Motion on', async () => {
     reduce = true
     at(3000)
-    await tap('Home')
+    await tap('Today')
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' })
   })
 
   it('at the top of another tab does nothing', async () => {
-    await act(async () => router.navigate('/plan'))
-    await tap('Plan')
+    await act(async () => router.navigate('/train'))
+    await tap('Train')
     expect(window.scrollTo).not.toHaveBeenCalled()
     expect(document.activeElement).not.toBe(page.querySelector('.search input'))
   })
@@ -69,22 +69,22 @@ describe('tapping the tab you are on', () => {
   it('leaves the page alone under an open sheet', async () => {
     at(3000)
     document.body.style.position = 'fixed'
-    await tap('Home')
+    await tap('Today')
     expect(window.scrollTo).not.toHaveBeenCalled()
   })
 })
 
 it('a tap on another tab switches as before and does not scroll', async () => {
   at(3000)
-  await tap('Progress')
-  expect(router.state.location.pathname).toBe('/stats')
+  await tap('Me')
+  expect(router.state.location.pathname).toBe('/me')
   expect(window.scrollTo).not.toHaveBeenCalled()
 })
 
-it('History lights Progress, and a tap there goes to Stats rather than up History', async () => {
+it('History lights Me, and a tap there goes to Me rather than up History', async () => {
   await act(async () => router.navigate('/history'))
   at(3000)
-  await tap('Progress')
-  expect(router.state.location.pathname).toBe('/stats')
+  await tap('Me')
+  expect(router.state.location.pathname).toBe('/me')
   expect(window.scrollTo).not.toHaveBeenCalled()
 })

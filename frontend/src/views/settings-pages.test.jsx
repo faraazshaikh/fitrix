@@ -3,6 +3,7 @@
 // knows has to be a row on its page, and every page and row title has a word in each pack.
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { isOn } from '../lib/modules.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -119,7 +120,7 @@ describe('the root', () => {
   it('each group lists its pages, with value previews', () => {
     // a guest in a browser has no reminders (no push server) and no Coach page (the server's Coach)
     mount('workouts')
-    expect(titles()).toEqual(['Workout', 'Timer alerts', 'Modules'])
+    expect(titles()).toEqual(['Workout', 'Timer alerts'])
     expect(rowTitled('Workout').querySelector('.lrow-v').textContent).toBe('1:30 rest · Cards')
     expect(rowTitled('Timer alerts').querySelector('.lrow-v').textContent).toBe('Sound · Vibrate')
     mount('plan-equipment')
@@ -129,8 +130,6 @@ describe('the root', () => {
     mount('appearance')
     expect(titles()).toEqual(['Look & Home', 'Units & language'])
     expect(rowTitled('Units & language').querySelector('.lrow-v').textContent).toBe('kg · English')
-    mount('health')
-    expect(titles()).toEqual(['Integrations'])
     mount('data-backup')
     expect(titles()).toEqual(['Export & import', 'About & updates'])
     expect(rowTitled('About & updates').querySelector('.lrow-v').textContent).toMatch(/^v\d|^vtest/)
@@ -260,7 +259,7 @@ describe('the search lands on a row', () => {
     setUp()
     const ctx = ctxNow()
     const byPage = {}
-    for (const e of SEARCH) if (pageVisible(PAGES[e.page].parent || e.page, ctx) && (!e.when || e.when(ctx))) (byPage[e.page] ||= []).push(e.title)
+    for (const e of SEARCH) if (pageVisible(PAGES[e.page].parent || e.page, ctx) && (!e.when || e.when(ctx)) && isOn(null, e.mod) && isOn(null, PAGES[e.page].mod)) (byPage[e.page] ||= []).push(e.title)
     for (const [page, want] of Object.entries(byPage)) {
       if (page === 'coach') continue
       mount(page)
@@ -274,7 +273,6 @@ describe('the search lands on a row', () => {
     const tr = s => s
     const web = { ...guestWeb, user: { id: 'u' }, synced: true, pushOK: true, reminderOn: true, nudge: true }
     expect(searchSettings('reminder time', web, tr).map(h => h.title)).toEqual(['Reminder time'])
-    expect(searchSettings('tone', web, tr).map(h => h.title)).toContain('Nudge tone')
     expect(searchSettings('test notification', web, tr).map(h => h.title)).toEqual(['Send test notification'])
     expect(searchSettings('server', web, tr).map(h => h.title)).toContain('Sync now')
     expect(searchSettings('sync', web, tr).map(h => h.title)).toContain('Sync now')
@@ -349,8 +347,8 @@ describe('the search query', () => {
 describe('the pages', () => {
   it('each search entry is a row on its page (guest in a browser)', () => {
     const byPage = {}
-    for (const e of SEARCH) if (pageVisible(PAGES[e.page].parent || e.page, guestWeb) && (!e.when || e.when(guestWeb))) (byPage[e.page] ||= []).push(e.title)
-    expect(Object.keys(byPage).sort()).toEqual(['about', 'advanced', 'alerts', 'data', 'equipment', 'integrations', 'look', 'modules', 'plan', 'themes', 'units', 'workout'])
+    for (const e of SEARCH) if (pageVisible(PAGES[e.page].parent || e.page, guestWeb) && (!e.when || e.when(guestWeb)) && isOn(null, e.mod) && isOn(null, PAGES[e.page].mod)) (byPage[e.page] ||= []).push(e.title)
+    expect(Object.keys(byPage).sort()).toEqual(['about', 'advanced', 'alerts', 'data', 'equipment', 'look', 'plan', 'units', 'workout'])
     for (const [page, want] of Object.entries(byPage)) {
       mount(page)
       // A row, or a button with the same words (the "Works with" chips on Integrations).
@@ -501,8 +499,7 @@ describe('searchSettings', () => {
     expect(searchSettings('nudge', { ...guestWeb, user: { id: 'u' }, pushOK: true }, tr)).toEqual([])   // the reminder is off
     expect(searchSettings('nudge', { ...guestWeb, user: { id: 'u' }, pushOK: true, reminderOn: true }, tr).map(h => h.title)).toEqual(['Nudge me when I skip a planned workout'])
     expect(searchSettings('nudge', { ...guestWeb, mobile: true, reminderOn: true }, tr).map(h => h.title)).toEqual(['Nudge me when I skip a planned workout'])
-    // the AI Coach module's own row on Settings → Modules is the one hit a web guest gets
-    expect(searchSettings('coach', guestWeb, tr).filter(h => h.page !== 'modules')).toEqual([])
+    expect(searchSettings('coach', guestWeb, tr)).toEqual([])
     expect(searchSettings('coach', { ...guestWeb, mobile: true }, tr)[0].page).toBe('coach')
     expect(searchSettings('vibrate silent', { ...guestWeb, mobile: true, android: true }, tr).map(h => h.title)).toEqual(['Vibrate on silent too'])
     expect(searchSettings('   ', guestWeb, tr)).toEqual([])
@@ -538,7 +535,7 @@ describe('searchSettings', () => {
       expect(titles).not.toContain('Weight and reps buttons')
       expect(titles).not.toContain('Superset buttons in the exercise header')
     } finally { await setLang('en') }
-    expect(searchSettings('tone', { ...guestWeb, user: { id: 'u' }, pushOK: true, reminderOn: true, nudge: true }, s => s).map(h => h.title)).toContain('Nudge tone')
+    expect(searchSettings('tone', { ...guestWeb, user: { id: 'u' }, pushOK: true, reminderOn: true, nudge: true }, s => s).map(h => h.title)).not.toContain('Nudge tone')
     expect(searchSettings('json', guestWeb, s => s).map(h => h.title)).toContain('Export backup (JSON)')
   })
 })
@@ -562,13 +559,13 @@ describe('translations', () => {
     expect(top.filter(id => !seen.includes(id))).toEqual([])
   })
   it('a group shows the pages this device has, and is left out when it has none', () => {
-    const web = { user: null, mobile: false, ios: false, android: false }
-    expect(hubPages('workouts', web)).toEqual(['workout', 'alerts', 'modules'])
-    expect(hubVisible('health', web)).toBe(true)
-    expect(hubPages('health', web)).toEqual(['integrations'])
-    const android = { user: null, mobile: true, ios: false, android: true }
-    expect(hubPages('health', android)).toEqual(['health-connect', 'integrations'])
-    expect(hubPages('workouts', android)).toEqual(['workout', 'alerts', 'reminders', 'modules', 'coach'])
+    const mod = id => isOn(null, id)
+    const web = { user: null, mobile: false, ios: false, android: false, mod }
+    expect(hubPages('workouts', web)).toEqual(['workout', 'alerts'])
+    expect(hubVisible('health', web)).toBe(false)
+    const android = { user: null, mobile: true, ios: false, android: true, mod }
+    expect(hubPages('health', android)).toEqual(['health-connect'])
+    expect(hubPages('workouts', android)).toEqual(['workout', 'alerts', 'reminders', 'coach'])
   })
 })
 

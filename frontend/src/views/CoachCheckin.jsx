@@ -118,7 +118,7 @@ export default function CoachCheckin() {
 
   return <div className="narrow chat">
     <div className="chat-hdr">
-      <button className="iconbtn" data-back="/week" onClick={() => nav('/week')} aria-label="Back"><Icon name="chevronLeft" /></button>
+      <button className="iconbtn" data-back="/me" onClick={() => nav('/me')} aria-label="Back"><Icon name="chevronLeft" /></button>
       <div className="chat-av"><Icon name="sparkles" /></div>
       <div className="grow">
         <h1>Coach</h1>

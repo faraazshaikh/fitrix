@@ -68,7 +68,7 @@ test('context: the active gym loads by size only, never by name; challenges are 
   assert.equal(challengesOf({ ...S, monthlyChallenges: false }, NOW), null);
 });
 
-test('review payload: warm-ups, programmes, muscles, gym, challenges and the daily weigh-in value', () => {
+test('review payload: warm-ups, programmes, muscles, gym and the daily weigh-in value', () => {
   const p = payloadLib.build(S, { handle: H, kind: 'review', now: NOW });
   assert.equal(p.meta.warmups, 'compounds');
   const [bench, curl] = p.plan.routines[0].ex;
@@ -80,7 +80,8 @@ test('review payload: warm-ups, programmes, muscles, gym, challenges and the dai
   assert.equal(prog.id, 'p1');
   assert.deepEqual(prog.weeks[1].targets, [{ exId: '0025', routineId: 'push', pct: 80, rpe: 8 }]);
   assert.deepEqual(prog.running, { startedOn: day(9), week: 2 });
-  assert.ok(p.muscles.length && p.gym && p.challenges);
+  assert.ok(p.muscles.length && p.gym);
+  assert.equal(p.challenges, undefined);   // hidden in the app (Fitrix, Dec 2026), so never mentioned to the Coach
   assert.equal(p.bodyweight.daily, 'avg');
   assert.equal(payloadLib.build({ ...S, bwDaily: undefined }, { handle: H, kind: 'review', now: NOW }).bodyweight.daily, undefined);
   assert.deepEqual(p.bodyweight.series.find(b => b.n), { d: day(3), w: 80.4, n: 2 });
@@ -188,40 +189,18 @@ test('review: warm-up changes, explained and bounded', () => {
   bad({ mode: 'own', rows: [{ pct: 120, reps: 5 }] }, /0-95/);
 });
 
-test('review: a programme, new or revised, over exercises of the plan', () => {
+test('review: a programme is refused, since the app has no screen for one (Fitrix, Dec 2026)', () => {
   const plan = payloadLib.cleanPlan(S);
-  const fresh = validateReview({ coach_contract: 1, summary: 's', changes: [{ id: 'c1', type: 'programme', target: {}, after: {
-    name: 'Squat 4 weeks', weeks: [
-      { targets: [{ exId: '0043', pct: 72.3 }] }, { targets: [{ exId: '0043', pct: 77.5, rpe: 8 }] }, { rpe: 8.5, targets: [{ exId: '0043', routineId: 'legs', pct: 82.5 }] }, { deload: true }
-    ] }, why: 'You asked for a block before the meet: three climbing weeks, then an easy one.' }] }, plan, {});
-  assert.equal(fresh.ok, true, JSON.stringify(fresh.errors));
-  const after = fresh.proposal.changes[0].after;
-  assert.equal(after.name, 'Squat 4 weeks');
-  assert.deepEqual(after.weeks[0], { t: { '0043': { pct: 72.5 } } });
-  assert.deepEqual(after.weeks[2], { rpe: 8.5, t: { 'legs:0043': { pct: 82.5 } } });
-  assert.deepEqual(after.weeks[3], { deload: true });
-  assert.equal(fresh.proposal.changes[0].before, null);
+  for (const [target, after] of [[{}, { name: 'Squat 4 weeks', weeks: [{ targets: [{ exId: '0043', pct: 72.5 }] }] }], [{ programmeId: 'p1' }, { weeks: [{ deload: true }] }]]) {
+    const x = validateReview({ coach_contract: 1, summary: 's', changes: [{ id: 'c1', type: 'programme', target, after, why: 'w' }] }, plan, {});
+    assert.equal(x.ok, false);
+    assert.match(x.errors.join(' '), /type/);
+  }
+});
 
-  const revise = validateReview({ coach_contract: 1, summary: 's', changes: [{ id: 'c1', type: 'programme', target: { programmeId: 'p1' }, after: { weeks: [{ targets: [{ exId: '0025', pct: 70 }] }] }, why: 'Your last two bench sessions missed the last set.' }] }, plan, {});
-  assert.equal(revise.ok, true, JSON.stringify(revise.errors));
-  assert.deepEqual(revise.proposal.changes[0].before, { name: 'Bench block', weeks: 3 });
-  assert.equal(revise.proposal.changes[0].after.name, 'Bench block');
-
-  const bad = (target, after, msg) => {
-    const x = validateReview({ coach_contract: 1, summary: 's', changes: [{ id: 'c', type: 'programme', target, after, why: 'w' }] }, plan, {});
-    assert.equal(x.ok, false); assert.match(x.errors.join(' '), msg);
-  };
-  bad({ programmeId: 'gone' }, { weeks: [{}] }, /not one of plan.programmes/);
-  bad({}, { weeks: [{}] }, /name is required/);
-  bad({}, { name: 'x', weeks: Array.from({ length: 17 }, () => ({})) }, /1-16/);
-  bad({}, { name: 'x', weeks: [{ targets: [{ exId: '9999', pct: 70 }] }] }, /exercise of the plan/);
-  bad({}, { name: 'x', weeks: [{ targets: [{ exId: '0043', routineId: 'push', pct: 70 }] }] }, /routine of the plan/);
-  bad({}, { name: 'x', weeks: [{ targets: [{ exId: '0043' }] }] }, /needs pct/);
-  const two = validateReview({ coach_contract: 1, summary: 's', changes: [
-    { id: 'a', type: 'programme', target: {}, after: { name: 'A', weeks: [{}] }, why: 'w' },
-    { id: 'b', type: 'programme', target: {}, after: { name: 'B', weeks: [{}] }, why: 'w' }
-  ] }, plan, {});
-  assert.match(two.errors.join(' '), /one programme change/);
+test('the prompts never offer a programme or this month\'s challenges', async () => {
+  const { buildPromptParts } = await import('../coach/core/prompt.js');
+  for (const kind of ['create', 'review', 'debrief', 'ask', 'adapt']) assert.doesNotMatch(buildPromptParts(kind, {}).system, /`programme`|programmeId|`challenges`/, kind);
 });
 
 test('the system prompt stays a prompt: every task under 20k characters', async () => {

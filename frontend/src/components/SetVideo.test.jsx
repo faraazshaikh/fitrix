@@ -18,6 +18,9 @@ import { createMediaStore, memoryBackend, _setMediaStore } from '../lib/media-st
 import { filmSetSheet, FormVideosSection, FormVideoPlayer, CompareVideos } from './SetVideo.jsx'
 import { formVideosFor } from '../lib/set-videos.js'
 
+// Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
+vi.mock('../lib/modules.js', () => ({ isOn: () => true, CUT: new Set() }))
+
 bindUI(useUI)
 
 const mounted = []

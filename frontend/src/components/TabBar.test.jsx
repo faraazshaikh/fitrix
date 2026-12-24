@@ -16,12 +16,13 @@ vi.mock('react-router-dom', () => ({
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
-let host, root, originalS, originalUser
+let host, root, originalS, originalUser, originalGuest
 
 beforeEach(() => {
   const store = useStore.getState()
   originalS = store.S
   originalUser = store.user
+  originalGuest = store.isGuest
   useStore.setState({ S: JSON.parse(JSON.stringify(DEF)), user: { id: 1, name: 'test' } })
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -31,7 +32,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
-  useStore.setState({ S: originalS, user: originalUser })
+  useStore.setState({ S: originalS, user: originalUser, isGuest: originalGuest })
   where.loc = { pathname: '/home' }
 })
 
@@ -41,7 +42,7 @@ describe('the tab bar across a store write', () => {
   it('keeps the very same buttons instead of rebuilding them every tick', () => {
     act(() => { root.render(<TabBar />) })
     const before = tabs()
-    expect(before).toHaveLength(5)
+    expect(before).toHaveLength(3)
 
     // What a rest does once a second: S is replaced, so everything reading it re-renders.
     act(() => { useStore.getState().update(s => { s.restSec = 91 }, false) })
@@ -57,63 +58,58 @@ describe('the tab bar across a store write', () => {
     expect(tabs()[1].className).toBe('')
     expect(tabs()[2].className).toBe('')
 
-    // a running session changes nothing on the bar: Start and Resume are on Home now
+    // a running session is a dot on Train, where Resume is
     act(() => { useStore.getState().update(s => { s.active = { id: 'a', entries: [], cur: 0 } }, false) })
-    expect(tabs()).toHaveLength(5)
+    expect(tabs()).toHaveLength(3)
     expect(tabs()[0].className).toBe('on')
+    expect(tabs()[1].getAttribute('aria-label')).toBe('Train, workout running')
+  })
+
+  it('has no Today without a server to keep the food diary on', () => {
+    useStore.setState({ user: null, isGuest: () => true })
+    act(() => { root.render(<TabBar />) })
+    expect(tabs().map(b => b.textContent)).toEqual(['Train', 'Me'])
   })
 })
 
-// Settings → "Show connection status" off (#369, #330): a stuck sync shows as a dot on You, the
+// Settings → "Show connection status" off (#369, #330): a stuck sync shows as a dot on Me, the
 // tab Settings lives under, and the tab's name says it.
-describe('the connection dot on You', () => {
-  const you = () => tabs()[tabs().length - 1]
+describe('the connection dot on Me', () => {
+  const me = () => tabs()[tabs().length - 1]
   it('is there for a sync problem only while the banner is switched off', () => {
     const original = useStore.getState().sync
     try {
       useStore.setState({ sync: { status: 'error', lastError: { status: 502 }, pending: true } })
       act(() => { root.render(<TabBar />) })
-      expect(you().querySelector('.tab-dot')).toBeNull()
+      expect(me().querySelector('.tab-dot')).toBeNull()
       act(() => { useStore.getState().update(s => { s.connStatus = false }, false) })
-      expect(you().querySelector('.tab-dot')).not.toBeNull()
-      expect(you().getAttribute('aria-label')).toBe('You, Connection problem')
+      expect(me().querySelector('.tab-dot')).not.toBeNull()
+      expect(me().getAttribute('aria-label')).toBe('Me, Connection problem')
       act(() => { useStore.setState({ sync: { status: 'ok', lastError: null, pending: false } }) })
-      expect(you().querySelector('.tab-dot')).toBeNull()
-      expect(you().getAttribute('aria-label')).toBeNull()
+      expect(me().querySelector('.tab-dot')).toBeNull()
+      expect(me().getAttribute('aria-label')).toBeNull()
       expect(tabs()[0].querySelector('.tab-dot')).toBeNull()
     } finally { useStore.setState({ sync: original }) }
   })
 })
 
-// One icon per concept. Four tabs, each with its name under the icon: Home, Plan, Progress, You.
-// Start moved to a big button on Home, and Exercises opens from Plan.
-describe('the tab icons and labels', () => {
-  const icon = el => el.querySelector('svg')?.getAttribute('data-icon')
-  const label = el => el.querySelector('span:last-child').textContent
-  it('labels every tab and uses one icon per concept', () => {
-    act(() => { root.render(<TabBar />) })
-    expect(tabs().map(icon)).toEqual(['house', 'calendar', 'flame', 'chart', 'personCircle'])
-    expect(tabs().map(label)).toEqual(['Home', 'Plan', 'Food', 'Progress', 'You'])
-  })
+it('three plain words, no icons', () => {
+  act(() => { root.render(<TabBar />) })
+  expect(tabs().map(b => b.textContent)).toEqual(['Today', 'Train', 'Me'])
+  expect(host.querySelector('svg')).toBeNull()
+  expect(tabs().map(b => b.getAttribute('aria-current'))).toEqual(['page', null, null])
 })
 
-// A screen without a tab of its own keeps the tab it was opened from lit: Settings and the admin
-// dashboard light You, the Exercises library and the muscle map light Plan.
+// A screen without a tab of its own keeps the tab it was opened from lit.
 describe('the tab a screen without its own lights', () => {
   const lit = () => tabs().filter(b => b.classList.contains('on')).map(b => b.textContent)
   it.each([
-    ['/stats', 'Progress'], ['/history', 'Progress'], ['/structural-balance', 'Progress'], ['/progress-photos', 'Progress'], ['/measurements', 'Progress'],
-    ['/settings', 'You'], ['/settings/units', 'You'], ['/settings/appearance', 'You'], ['/admin', 'You'],
-    ['/checkin', 'Home'], ['/library', 'Plan'], ['/muscles', 'Plan'],
+    ['/food', 'Today'], ['/plan', 'Train'], ['/plan/r/x', 'Train'], ['/library', 'Train'],
+    ['/stats', 'Me'], ['/history', 'Me'], ['/progress-photos', 'Me'], ['/measurements', 'Me'], ['/week', 'Me'],
+    ['/settings', 'Me'], ['/settings/units', 'Me'], ['/admin', 'Me'], ['/trainer', 'Me'],
   ])('%s lights %s', (pathname, tab) => {
     where.loc = { pathname }
     act(() => { root.render(<TabBar />) })
     expect(lit()).toEqual([tab])
-  })
-
-  it('Muscles opened from Progress lights Progress, the way its back button goes', () => {
-    where.loc = { pathname: '/muscles', state: { from: '/stats' } }
-    act(() => { root.render(<TabBar />) })
-    expect(lit()).toEqual(['Progress'])
   })
 })

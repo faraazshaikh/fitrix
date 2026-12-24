@@ -12,7 +12,7 @@
  */
 import { glyphStr } from './glyphs.js';
 import { LIBRARY, LIB_BY_ID, libraryHas, libraryName, librarySlice, swapSlice, isStretch, MAX_LIBRARY, ownsNoDumbbells } from './library.js';
-import { muscleLoad, gymOf, challengesOf } from './context.js';
+import { muscleLoad, gymOf } from './context.js';
 
 export const CONTRACT = 1;
 // Bounds from FR-22. A review reads a training block, not a training career: more history
@@ -627,15 +627,13 @@ export function build(S, opts = {}) {
     plan: cleanPlan(S, now)
   };
   // The newer picture (core/context.js): weekly sets and recovery per muscle, the active gym's
-  // loading, this month's challenges. Each only when there is something in it; a debrief reads
+  // loading. Each only when there is something in it; a debrief reads
   // one session and gets none of it.
   if (opts.kind !== 'debrief') {
     const muscles = muscleLoad(S, now);
     if (muscles.length && opts.kind !== 'create') p.muscles = muscles;
     const gym = gymOf(S);
     if (gym) p.gym = gym;
-    const challenges = opts.kind === 'review' || opts.kind === 'ask' ? challengesOf(S, now) : null;
-    if (challenges) p.challenges = challenges;
   }
   // Someone who set up a home gym under Settings → Equipment and left the Coach's own equipment
   // question empty was handed the whole catalogue, leverage machines and all. The profile they

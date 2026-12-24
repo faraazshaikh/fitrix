@@ -24,19 +24,16 @@ async function mount(el) {
 beforeEach(() => { mocks.user = { id: 'u' }; mocks.channel = 'sideload'; mocks.update = null; mocks.sheets.length = 0 })
 afterEach(() => { act(() => { mounted.splice(0).forEach(({ root, host }) => { root.unmount(); host.remove() }) }) })
 
-describe('the notification bell', () => {
-  it('has no dot and says "all caught up" when there is nothing to tell', async () => {
+describe('the notice on Today', () => {
+  it('is not there at all when there is nothing to tell', async () => {
     const page = await mount(<NotificationBell />)
-    expect(page.querySelector('.tab-dot')).toBeNull()
-    page.querySelector('button').click()
-    const sheet = await mount(mocks.sheets[0](() => {}))
-    expect(sheet.textContent).toContain("You're all caught up.")
+    expect(page.innerHTML).toBe('')
   })
 
-  it('shows a dot and the warning when the access is about to end', async () => {
+  it('shows one word and the warning when the access is about to end', async () => {
     mocks.user = { id: 'u', expiresAt: new Date(Date.now() + 3 * 86400000).toISOString() }
     const page = await mount(<NotificationBell />)
-    expect(page.querySelector('.tab-dot')).toBeTruthy()
+    expect(page.textContent).toBe('Notice')
     page.querySelector('button').click()
     const sheet = await mount(mocks.sheets[0](() => {}))
     expect(sheet.textContent).toContain('Your access ends in')
@@ -46,6 +43,7 @@ describe('the notification bell', () => {
     mocks.update = { hasUpdate: true, latestVersion: '1.4.7' }
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
     const page = await mount(<NotificationBell />)
+    expect(page.textContent).toBe('Update')
     page.querySelector('button').click()
     const close = vi.fn()
     const sheet = await mount(mocks.sheets[0](close))
@@ -60,6 +58,6 @@ describe('the notification bell', () => {
     mocks.channel = 'web'
     mocks.update = { hasUpdate: true, latestVersion: '1.4.7' }
     const page = await mount(<NotificationBell />)
-    expect(page.querySelector('.tab-dot')).toBeNull()
+    expect(page.innerHTML).toBe('')
   })
 })

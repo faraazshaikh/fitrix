@@ -61,7 +61,8 @@ export const NUDGE_COPY = {
   },
 }
 
-export const toneOf = r => (NUDGE_TONES.includes(r?.tone) ? r.tone : 'friendly')
+// Always the friendly one (Fitrix, Dec 2026): a tone picked earlier has no row left to change it.
+export const toneOf = () => 'friendly'
 
 const hhmmToMin = v => {
   const m = /^(\d{2}):(\d{2})$/.exec(v || '')

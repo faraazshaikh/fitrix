@@ -4,7 +4,6 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { presetModules } from '../lib/modules.js'
 import Stats from './Stats.jsx'
 
 const mocks = vi.hoisted(() => ({ S: null }))
@@ -35,33 +34,16 @@ const parts = () => [...host.querySelectorAll('.stats-index .seg button')].map(b
 const kpis = () => [...host.querySelectorAll('.kpis .tile .l')].map(e => e.textContent)
 const links = () => [...host.querySelectorAll('[data-stats-links] .lrow-t')].map(e => e.textContent)
 
-describe('Stats follows the modules', () => {
-  it('Everything: Body and Effort in the index, the weight tile, the streak, the links under Body', () => {
-    mount(undefined)
+describe('Stats keeps Body and Effort whatever a profile stored', () => {
+  it('Body and Effort in the index, the weight tile, no streak, the links under Body', () => {
+    mount({ body: false, effort: false })
     expect(parts()).toEqual(['Overview', 'Body', 'Lifts', 'Effort'])
     expect(kpis()).toContain('Weight 30d')
     expect(host.querySelector('#stats-body [data-stats-links]')).toBeTruthy()
     expect(links()).toContain('Body measurements')
     expect(host.querySelector('.kpis.two')).toBeFalsy()
+    expect(host.textContent).not.toContain('Week streak')
   })
 
-  it('Just training: no Body, no Effort, no streak; Structural balance moves to the end of Lifts', () => {
-    mount(presetModules('training'))
-    // Effort stays in "Just training": the part is there
-    expect(parts()).toEqual(['Overview', 'Lifts', 'Effort'])
-    expect(host.querySelector('#stats-body')).toBeFalsy()
-    expect(kpis()).not.toContain('Weight 30d')
-    expect(host.querySelector('.kpis.two')).toBeTruthy()
-    expect(host.querySelector('#stats-lifts [data-stats-links]')).toBeTruthy()
-    expect(links()).toEqual(['Structural balance'])
-  })
 
-  it('Effort off takes its part and the effort chart away; on brings them back', () => {
-    mount({ effort: false })
-    expect(parts()).not.toContain('Effort')
-    expect(host.querySelector('#stats-effort')).toBeFalsy()
-    expect(host.textContent).not.toMatch(/RIR \d/)
-    mount({ effort: true })
-    expect(parts()).toContain('Effort')
-  })
 })

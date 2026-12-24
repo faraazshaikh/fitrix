@@ -1,9 +1,8 @@
-/* Settings → Modules (lib/modules.js) syncs per module: two devices that each switch a different
+/* The choices from the old Modules screen (S.modules) still sync per module: two devices that each switch a different
    module keep both, and the server stamps a writer that does not stamp per module too. */
 import { describe, expect, it } from 'vitest'
 import { mergeStates, stampEdits } from './sync-merge.js'
 import { stampPut } from '../../../api/sync-stamps.js'
-import { isOn } from './modules.js'
 
 const clone = v => JSON.parse(JSON.stringify(v))
 
@@ -15,9 +14,7 @@ describe('modules sync per module', () => {
     const laptop = clone(base); laptop.modules = { seasonal: false }; laptop._ts = 300
     stampEdits(base, laptop, 300)
     for (const out of [mergeStates(phone, laptop), mergeStates(laptop, phone)]) {
-      expect(isOn(out, 'body')).toBe(false)
-      expect(isOn(out, 'seasonal')).toBe(false)
-      expect(isOn(out, 'coach')).toBe(true)
+      expect(out.modules).toEqual({ body: false, seasonal: false })
     }
   })
 

@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { relayBridge, relayChanged, relayPairCode, relayUnlink, relayLinks } from './watch-relay.js'
 import { startLinkSync, bindWatchActions, _resetWatchSync } from './watch-sync.js'
 
+// Switched off for everybody since Dec 2026 (lib/modules.js CUT); what is kept of it still has to work.
+vi.mock('./modules.js', () => ({ isOn: () => true, CUT: new Set() }))
+
 beforeEach(() => { localStorage.clear(); _resetWatchSync() })
 afterEach(() => { _resetWatchSync(); vi.useRealTimers() })
 
