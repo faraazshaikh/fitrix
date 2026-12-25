@@ -330,7 +330,7 @@ test('H8: "forget" clears the check-in chats, keeps the food and the no-cuts dat
 
 test('first setup: own only, checked, worked out by the server, and an allergy marks foods', async t => {
   const h = await start(t);
-  const answers = { goal: 'lose', sex: 'female', dob: '1990-01-01', heightCm: 165, weightKg: 80, days: 3, minutes: 60, place: 'full', experience: 'regular', job: 'desk', injuries: ['knee'], allergies: ['gluten', 'other'], diet: 'halal', meals: 3, dislikes: '', health: [] };
+  const answers = { goal: 'lose', sex: 'female', dob: '1990-01-01', heightCm: 165, weightKg: 80, days: 3, minutes: 60, place: 'full', experience: 'regular', job: 'desk', injuries: ['knee'], allergies: ['gluten', 'other'], allergyNote: 'kiwi', diet: 'halal', meals: 3, dislikes: '', health: [] };
   const state = async who => (await h.call('GET', '/api/diary/day?date=' + today, undefined, as(who))).body.setup;
   for (const [m, p] of [['GET', '/api/setup'], ['POST', '/api/setup'], ['POST', '/api/setup/preview'], ['POST', '/api/setup/skip']]) assert.equal((await h.call(m, p, m === 'POST' ? { answers } : undefined)).status, 401, p);
   assert.equal(await state(A), 'new');
@@ -343,13 +343,15 @@ test('first setup: own only, checked, worked out by the server, and an allergy m
   assert.equal((await h.call('POST', '/api/setup', { answers }, as(A))).status, 200);
   const d = (await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A))).body;
   assert.equal(d.setup, 'done'); assert.equal(d.targets.kcal, p.body.targets.kcal); assert.equal(d.targets.water, 3100); assert.equal(d.targetsFrom, 'own');
-  assert.deepEqual((await h.call('GET', '/api/setup', undefined, as(A))).body, { state: 'done', answers });
+  assert.deepEqual((await h.call('GET', '/api/setup', undefined, as(A))).body, { state: 'done', answers: { ...answers, injuryNote: '', allergyNote: 'kiwi', dietNote: '', doctorOk: false } });
   assert.deepEqual((await h.call('GET', '/api/setup', undefined, as(C))).body, { state: 'new', answers: null });
   // A partner sees the week, never the answers.
   const code = (await h.call('POST', '/api/partner/code', {}, as(A))).body.code; await h.call('POST', '/api/partner/join', { code }, as(B));
-  assert.ok(!/knee|gluten|"dob"|1990-01-01/.test(JSON.stringify((await h.call('GET', '/api/partner', undefined, as(B))).body)));
+  assert.ok(!/knee|kiwi|gluten|"dob"|1990-01-01/.test(JSON.stringify((await h.call('GET', '/api/partner', undefined, as(B))).body)));
   await h.call('POST', '/api/household/food', { name: 'Wheat roti', basis: '100g', kcal: 300 }, as(A));
   const find = async who => (await h.call('GET', '/api/foods/search?q=roti', undefined, as(who))).body.ours.find(f => f.name === 'Wheat roti');
+  await h.call('POST', '/api/household/food', { name: 'Kiwi roti roll', basis: '100g', kcal: 300 }, as(A));
+  assert.deepEqual((await h.call('GET', '/api/foods/search?q=kiwi', undefined, as(A))).body.ours[0].may, ['gluten', 'kiwi']);
   assert.deepEqual((await find(A)).may, ['gluten']); assert.equal((await find(B)).may, undefined, 'only for the one who is allergic');
   await h.call('POST', '/api/diary/reset', {}, as(A)); assert.equal(await state(A), 'new'); assert.equal((await h.call('GET', '/api/setup', undefined, as(A))).body.answers, null);
 });

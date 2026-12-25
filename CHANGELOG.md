@@ -14,12 +14,17 @@ app, or pull down, and never during a workout, a talk with Coach or while someth
 muscle, body recomp, get stronger, general fitness or endurance. A few short questions later you have
 your calories and protein for the day. Change your answers any time in Settings, Goal and answers.
 
-**It takes care.** With a health condition, or at a low weight, Fitrix never cuts your calories. If you
-are pregnant or breastfeeding it gives no number and sends you to your doctor or midwife. It is for
-people of 18 or over. Your answers stay on your own server, and a partner or trainer never sees them.
+**Aim for a body fat %.** Say what you have now and what you want. Don't know yours? Fitrix works it out
+from a tape. You see the weight it stands for and about how long it takes. It goes no lower than 10% for
+men and 18% for women.
 
-**Allergies.** Foods that may contain something you are allergic to now say so. It goes by the name of
-the food and can miss some, so always check the label.
+**It takes care.** With a health condition Fitrix does not cut your calories until your doctor is fine
+with it, and at a low weight it never does. With an eating disorder, or when pregnant or breastfeeding,
+it gives no calorie number. With kidney disease it gives no protein number. It is for people of 18 or
+over. Your answers stay on your own server, and a partner or trainer never sees them.
+
+**Allergies.** Foods that may contain something you are allergic to now say so, also for one you type
+yourself, like sesame. It goes by the name of the food and can miss some, so always check the label.
 
 **Helplines first, everywhere.** If something you write to Coach sounds like danger, helplines now come
 first in every Coach box, not only in the weekly check-in. No AI sees those words.

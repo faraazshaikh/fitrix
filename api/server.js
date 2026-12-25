@@ -38,11 +38,11 @@ import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from 
 import { effectiveRoutineId } from './queue.js';
 import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned } from './assigned-plan.js';
 import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
-import { loadFoods, importIndb, searchFoods, UNITS, UNIT_LABEL } from './foods.js';
+import { loadFoods, importIndb, searchFoods, otherWords, UNITS, UNIT_LABEL } from './foods.js';
 import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, once, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
 import { brainFacts } from './coach-brain.js';
 import { answersOf, cleanSetup, cutsPaused, saveSetup, setupState, skipSetup, workOut } from './setup.js';
-import { allergensOf, checkable } from './allergens.js';
+import { allergensOf, checkable, typedAllergens } from './allergens.js';
 import { checkinRoutes, keepSafe } from './coach-checkin-routes.js';
 import { dropConvos } from './coach-checkin.js';
 import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
@@ -1471,12 +1471,12 @@ function foodCard(x) {
 // Foods whose name points to an allergy this person ticked in the setup carry it as `may`. A name cannot
 // show everything that is in a dish, so the app says "may contain" and to check the label.
 function withAllergies(doc) {
-  const mine = checkable(answersOf(doc)?.allergies);
+  const a = answersOf(doc), mine = checkable(a?.allergies), typed = typedAllergens(a?.allergyNote, otherWords);
   return x => {
-    if (!mine.length || !x) return x;
+    if ((!mine.length && !typed.length) || !x) return x;
     const names = [x.name, ...(x.ingredients || []).map(i => i.name)];
-    const may = mine.filter(a => names.some(n => allergensOf(n).includes(a)));
-    return may.length ? { ...x, may } : x;
+    const may = [...mine.filter(k => names.some(n => allergensOf(n).includes(k))), ...typed.filter(t => names.some(t.test)).map(t => t.label)];
+    return may.length ? { ...x, may: [...new Set(may)] } : x;
   };
 }
 

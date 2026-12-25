@@ -72,6 +72,39 @@ export function allergensOf(name) {
   return TAGGED.filter(a => { const x = n.replace(NOT[a], ' '); return RULES[a].test(x) || !!(JOINED[a] && JOINED[a].test(x)); });
 }
 
+// Allergies people type that a food's name often hides (the setup's "Something else").
+const HIDES = {
+  fish: ['machli', 'machhli', 'macher', 'maach', 'meen', 'pomfret', 'rohu', 'hilsa', 'ilish', 'surmai', 'bangda', 'mackerel', 'salmon', 'tuna', 'sardine', 'cod', 'anchovy', 'haddock', 'trout', 'basa', 'bhetki', 'katla', 'worcestershire'],
+  sesame: ['til', 'tilgul', 'tahini', 'gingelly', 'hummus', 'houmous', 'gajak'],
+  mustard: ['sarson', 'rai', 'kasundi'],
+  seafood: ['fish', 'machli', 'machhli', 'pomfret', 'rohu', 'hilsa', 'surmai', 'mackerel', 'salmon', 'tuna', 'sardine', 'anchovy'],
+  celery: ['celeriac', 'ajmod'],
+  mushroom: ['khumb', 'dhingri'],
+  chickpea: ['chana', 'channa', 'chole', 'besan', 'gram flour', 'hummus', 'houmous'],
+};
+// One of the ticked ones, typed instead.
+const TYPED_TAG = { nut: 'nuts', 'tree nut': 'nuts', peanut: 'nuts', milk: 'dairy', lactose: 'dairy', dairy: 'dairy', cheese: 'dairy', egg: 'eggs', wheat: 'gluten', gluten: 'gluten', soy: 'soy', soya: 'soy', shellfish: 'shellfish', prawn: 'shellfish', seafood: 'shellfish' };
+const single = w => (w.length > 4 && /(oes|shes|ches|ies)$/.test(w) ? (w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.slice(0, -2)) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+
+/**
+ * What someone typed under "Something else", as rules a food's name can be checked with: [{ label, test }].
+ * Split at commas, "and" and new lines; the usual other words for it count too. A word it does not know
+ * is looked for as typed, so the app keeps saying to check the label.
+ */
+export function typedAllergens(note, otherWords = () => []) {
+  const out = [];
+  for (const part of String(note || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').split(/[,;/&+.\n]|\band\b|\bor\b/)) {
+    const label = part.replace(/\b(i am|i'm|im|allergic to|allergy|allergies|intolerant to|intolerance|all|any)\b/g, ' ').replace(/[^\p{L}\p{N} -]/gu, ' ').replace(/\s+/g, ' ').trim();
+    if (label.length < 3 || out.length >= 12 || out.some(o => o.label === label)) continue;
+    const w = single(label), all = [...(HIDES[w] || []), ...otherWords(w)];
+    // The word itself also starts longer ones ("corn" in "cornflour"); a short other word stands alone ("til").
+    const own = w.endsWith('y') ? esc(w.slice(0, -1)) + '(y|ies)' : esc(w), rest = all.map(x => (x.length < 5 ? esc(x) + '(s|es)?(?!\\p{L})' : esc(x)));
+    const re = new RegExp(`(^|[^\\p{L}])(${[own, ...rest].join('|')})`, 'u'), tag = TYPED_TAG[w];
+    out.push({ label, test: name => re.test(String(name || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')) || (!!tag && allergensOf(name).includes(tag)) });
+  }
+  return out;
+}
+
 /** Allergies a person ticked that have a rule here ("other" has none and stays with the trainer). */
 export const checkable = allergies => (Array.isArray(allergies) ? allergies : []).filter(a => TAGGED.includes(a));
 

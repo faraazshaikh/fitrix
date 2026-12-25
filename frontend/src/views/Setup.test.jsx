@@ -36,11 +36,12 @@ const press = async l => { expect(button(l), l).toBeTruthy(); await act(async ()
 const go = () => press(host.querySelector('.calm-do').textContent)
 const field = l => [...host.querySelectorAll('.calm-field')].find(x => x.querySelector('span').textContent === l).querySelector('input,select')
 const put = async (l, v) => { const f = field(l); await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), 'value').set.call(f, v); f.dispatchEvent(new Event(f.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })) }) }
+const write = async (l, v) => { const f = host.querySelector(`[aria-label="${l}"]`); await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(f, v); f.dispatchEvent(new Event('input', { bubbles: true })) }) }
 const about = async () => { await put('Sex', 'male'); await put('Date of birth', '1994-03-12'); await put('Height', '172'); await put('Weight', '78') }
 const toHealth = async () => {
-  await press('Lose fat'); await go(); await go(); await about(); await go()
+  await press('Lose fat'); await go(); await press('No old data'); await go(); await about(); await go()
   await put('Where', 'full'); await put('Experience', 'regular'); await put('Job', 'desk'); await go()
-  await go(); await go(); await press('Halal'); await go()
+  await press('None'); await go(); await press('None'); await go(); await press('Halal'); await go()
 }
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true; window.scrollTo = vi.fn()
@@ -56,24 +57,33 @@ describe('the first setup', () => {
     await press('Lose fat')
     const titles = []
     const one = () => { titles.push(host.querySelector('h1').textContent); expect(host.querySelectorAll('.calm-do')).toHaveLength(1); expect(host.querySelector('svg, .card')).toBeNull() }
-    one(); await go(); one(); await go(); one()
+    one(); await go(); expect(host.querySelector('.calm-do').disabled).toBe(true); await press('No old data'); one(); await go(); one()
     expect(field('Sex').value).toBe(''); expect(host.querySelector('.calm-do').disabled).toBe(true)
     await about(); await go(); one()
     await put('Where', 'full'); await put('Experience', 'regular'); await put('Job', 'desk'); await go(); one()
     await press('Knee'); await go(); one()
-    expect(host.querySelector('.calm-do').textContent).toBe('No allergies'); await press('Nuts'); expect(host.querySelector('.calm-do').textContent).toBe('Continue'); await go(); one()
+    expect(host.querySelector('.calm-do').disabled).toBe(true); await press('None'); expect(host.querySelector('.calm-do').disabled).toBe(false)
+    await press('Nuts'); expect(button('None').getAttribute('aria-pressed')).toBe('false')
+    await press('Something else'); expect(host.querySelector('.calm-do').disabled).toBe(true); await write('What are you allergic to?', 'kiwi'); await go(); one()
     await press('Halal'); await go(); one()
     expect(server.calls.map(c => c[0])).toEqual(['/api/setup'])
-    await press('None of these'); one()
-    expect(titles).toEqual(['What do you want to achieve?', 'Do you have old data?', 'About you', 'Gym or home workout', 'Any injuries?', 'Any allergies?', 'Dietary preference', 'Do any of these apply?', 'Your target to lose fat'])
+    await press('None of these'); await go(); one()
+    expect(titles).toEqual(['What do you want to achieve?', 'Do you have old data?', 'About you', 'Workout preference', 'Any injuries?', 'Any allergies?', 'Dietary preference', 'Do any of these apply?', 'Your target to lose fat'])
     expect(host.querySelector('.calm-num').textContent).toBe('1,940')
     await press('Start')
-    expect(server.calls.at(-1)).toEqual(['/api/setup', { answers: expect.objectContaining({ goal: 'lose', injuries: ['knee'], allergies: ['nuts'], diet: 'halal', weightKg: 78 }) }])
+    expect(server.calls.at(-1)).toEqual(['/api/setup', { answers: expect.objectContaining({ goal: 'lose', injuries: ['knee'], allergies: ['nuts', 'other'], allergyNote: 'kiwi', diet: 'halal', weightKg: 78 }) }])
     expect(at).toBe('/home'); expect(useStore.getState().S.bodyweight.at(-1).w).toBe(78)
   })
   it('Back goes one question back and keeps the answers', async () => {
     await show(); await press('Build muscle'); await go(); expect(at).toBe('/setup?q=2')
     await press('Back'); expect(host.querySelector('h1').textContent).toMatch(/achieve/); expect(button('Build muscle').getAttribute('aria-pressed')).toBe('true')
+  })
+  it('"No old data" tapped by mistake can be taken back, with and without data', async () => {
+    await show({ workouts: [{ id: 'w', d: '2026-12-01', entries: [] }] }); await press('Lose fat'); await go()
+    const off = () => host.querySelector('.calm-do').disabled
+    expect(off()).toBe(false); await press('No old data'); expect(off()).toBe(false); await press('No old data'); expect(off()).toBe(false)
+    await act(async () => useStore.setState(s => ({ S: { ...s.S, workouts: [] } }))); forgetDraft(); act(() => root.unmount()); root = createRoot(host)
+    await show(); await press('Lose fat'); await go(); expect(off()).toBe(true); await press('No old data'); await press('No old data'); expect(off()).toBe(true)
   })
   it('an address further on than the answers opens the first one missing', async () => {
     await show({}, '/setup?q=9'); expect(host.querySelector('h1').textContent).toMatch(/achieve/)
@@ -82,17 +92,28 @@ describe('the first setup', () => {
     await show(); await press('Skip'); expect(server.calls.at(-1)[0]).toBe('/api/setup/skip'); expect(at).toBe('/home')
   })
   it('under 18 stops there', async () => {
-    await show(); await press('Lose fat'); await go(); await go(); await about(); await put('Date of birth', new Date().getFullYear() - 16 + '-01-01')
+    await show(); await press('Lose fat'); await go(); await press('No old data'); await go(); await about(); await put('Date of birth', new Date().getFullYear() - 16 + '-01-01')
     expect(host.querySelector('[role=alert]').textContent).toMatch(/18 or over/); expect(host.querySelector('.calm-do').disabled).toBe(true)
   })
-  it('a health answer: no cut, and a doctor first. Pregnant: no number at all', async () => {
+  it('a health answer: no cut until the doctor is fine with it. Eating disorder: no number at all', async () => {
     await show(); await toHealth(); await press('Diabetes'); await go()
     expect(host.querySelector('.calm-num').textContent).toBe('2,340'); expect(text()).toMatch(/won't cut your calories/); expect(text()).toMatch(/see a doctor before you start/)
-    await press('Back'); await press('Pregnant or breastfeeding'); await go()
-    expect(host.querySelector('.calm-num')).toBeNull(); expect(text()).toContain('No calorie target'); expect(text()).toMatch(/doctor or midwife/)
+    await press('Back'); expect(button('Pregnant or breastfeeding')).toBeFalsy()   // he said male
+    await press('My doctor is fine with my goal'); await go(); expect(host.querySelector('.calm-num').textContent).toBe('1,940')
+    await press('Back'); await press('Eating disorder, now or before'); expect(button('My doctor is fine with my goal')).toBeFalsy(); await go()
+    expect(host.querySelector('.calm-num')).toBeNull(); expect(text()).toContain('No calorie target'); expect(text()).toMatch(/GP/)
+  })
+  it('a body fat goal: its own question, a tape for who does not know, and the weight it stands for', async () => {
+    await show({ measurements: [{ d: '2026-12-01', waist: 92, neck: 38 }] }); await press('Reach a body fat %'); await go(); await press('No old data'); await go(); await about(); await go()
+    expect(host.querySelector('h1').textContent).toBe('Body fat'); await put('Goal', '18'); expect(host.querySelector('.calm-do').disabled).toBe(true)
+    await press('Measure it with a tape'); expect(field('Waist').value).toBe('36.2'); expect(Number(field('Now').value)).toBeGreaterThan(18)
+    await put('Now', '25'); expect(text()).toContain('About 6.7 kg of fat to lose, to about 71 kg.'); await go()
+    await put('Where', 'full'); await put('Experience', 'regular'); await put('Job', 'desk'); await go(); await press('None'); await go(); await press('None'); await go(); await press('Halal'); await go(); await press('None of these'); await go()
+    expect(text()).toContain('Your target to reach 18% body fat'); expect(host.querySelector('.calm-num').textContent).toBe('1,940'); expect(text()).toContain('about 19 weeks')
+    await press('Start'); expect(server.calls.at(-1)[1].answers.fat).toEqual({ now: 25, goal: 18 }); expect(useStore.getState().S.targetW).toBe(71.3)
   })
   it('no answer from the server at the end: the answers stay and Try again works', async () => {
-    await show(); await toHealth(); server.fail = new Error('no network'); await go()
+    await show(); await toHealth(); await press('None of these'); server.fail = new Error('no network'); await go()
     expect(text()).toMatch(/Your answers are still here/); expect(host.querySelector('.calm-do').disabled).toBe(true)
     server.fail = null; await press('Try again'); expect(host.querySelector('.calm-num').textContent).toBe('1,940')
     server.fail = new Error('no network'); await press('Start'); expect(at).toBe('/setup?q=9'); expect(useStore.getState().S.bodyweight).toHaveLength(0)

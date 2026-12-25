@@ -2,18 +2,18 @@
  * can talk round. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanSetup, workOut, saveSetup, skipSetup, setupState, coachLimit, cutsPaused, ageOf, GOALS, HEALTH } from '../setup.js';
+import { cleanSetup, workOut, saveSetup, skipSetup, setupState, coachLimit, cutsPaused, ageOf, weightAtFat, GOALS, HEALTH } from '../setup.js';
 import { targetsFor, FLOOR_KCAL } from '../nutrition.js';
 import { brainFacts } from '../coach-brain.js';
 
 const NOW = Date.UTC(2026, 11, 25);
-const RAW = { goal: 'recomp', sex: 'male', dob: '1994-03-12', heightCm: 172, weightKg: 78, days: 3, minutes: 60, place: 'full', experience: 'regular', job: 'desk', injuries: [], allergies: [], diet: 'non-veg', meals: 3, dislikes: '', health: [] };
+const RAW = { goal: 'recomp', sex: 'male', dob: '1994-03-12', heightCm: 172, weightKg: 78, days: 3, minutes: 60, place: 'full', experience: 'regular', job: 'desk', injuries: [], allergies: [], diet: 'non-veg', meals: 3, dislikes: '', health: [], fat: { now: 25, goal: 18 } };
 const clean = (over = {}) => { const r = cleanSetup({ ...RAW, ...over }, NOW); assert.equal(r.error, undefined, r.error); return r.answers; };
 const out = (over, opts = {}) => workOut(clean(over), { now: NOW, ...opts });
 
 test('every goal: the approved numbers', () => {
   // 10 x 78 + 6.25 x 172 - 5 x 32 + 5 = 1,700; x 1.375 = 2,337.5
-  assert.deepEqual(Object.fromEntries(GOALS.map(g => [g, out({ goal: g }).targets.kcal])), { lose: 1940, gain: 2640, recomp: 2220, strength: 2340, general: 2340, endurance: 2340 });
+  assert.deepEqual(Object.fromEntries(GOALS.map(g => [g, out({ goal: g }).targets.kcal])), { lose: 1940, fat: 1940, gain: 2640, recomp: 2220, strength: 2340, general: 2340, endurance: 2340 });
   const r = out({});
   assert.equal(r.targets.p, 140); assert.equal(r.burn, 2340); assert.equal(r.held, null); assert.equal(r.real, false);
   const t = r.targets; assert.ok(Math.abs(t.p * 4 + t.c * 4 + t.f * 9 - t.kcal) <= 12, 'the macros add up to the calories');
@@ -35,10 +35,42 @@ test('answers from the lists only; under 18 is refused; nobody is male by defaul
   assert.equal(ageOf('1994-12-25', NOW), 32); assert.equal(ageOf('1994-12-26', NOW), 31);
 });
 test('any health answer: no cut, for the goals that cut', () => {
-  for (const h of HEALTH.filter(x => x !== 'pregnant')) for (const goal of ['lose', 'recomp']) {
+  for (const h of HEALTH.filter(x => x !== 'pregnant' && x !== 'eating')) for (const goal of ['lose', 'recomp']) {
     const r = out({ goal, health: [h] }); assert.equal(r.held, 'health'); assert.equal(r.targets.kcal, 2340);
   }
   assert.equal(out({ goal: 'gain', health: ['heart'] }).held, null);
+});
+test('an eating disorder, now or before: no number at all, and no doctor\'s "fine" brings one back', () => {
+  for (const goal of GOALS) assert.deepEqual(out({ goal, health: ['eating'], doctorOk: true }), { targets: null, burn: null, real: false, held: 'eating' });
+});
+test('kidney disease: calories, and no protein number, also when the doctor is fine with the goal', () => {
+  const r = out({ goal: 'lose', health: ['kidney'] }); assert.deepEqual(r.targets, { kcal: 2340 }); assert.equal(r.noProtein, true); assert.equal(r.held, 'health');
+  assert.deepEqual(out({ goal: 'lose', health: ['kidney'], doctorOk: true }).targets, { kcal: 1940 });
+});
+test('a doctor who is fine with it lets the cut through, but not where a doctor said no exercise', () => {
+  for (const h of ['heart', 'blood-pressure', 'chest-pain', 'diabetes', 'medication']) assert.equal(out({ goal: 'lose', health: [h], doctorOk: true }).targets.kcal, 1940, h);
+  assert.equal(out({ goal: 'lose', health: ['heart', 'doctor-advised-against'], doctorOk: true }).held, 'health');
+  assert.equal(clean({ health: [], doctorOk: true }).doctorOk, false); assert.equal(clean({ health: ['heart'], doctorOk: 'yes' }).doctorOk, false);
+  // It never talks round low weight, or a hold after a talk with Coach.
+  assert.equal(out({ goal: 'lose', heightCm: 180, weightKg: 58, health: ['heart'], doctorOk: true }).held, 'thin'); assert.equal(out({ goal: 'lose', health: ['heart'], doctorOk: true }, { paused: true }).held, 'paused');
+});
+test('a body fat goal: the weight it stands for, about how long, and its limits', () => {
+  // 78 kg at 25% is 58.5 kg without the fat; at 18% that is 71.3 kg. 6.7 kg x 7,700 at 398 a day (the target is rounded to tens) is 19 weeks.
+  assert.equal(weightAtFat(78, 25, 18), 71.3);
+  assert.deepEqual(out({ goal: 'fat' }).fat, { now: 25, goal: 18, toKg: 71.3, weeks: 19 });
+  assert.equal(out({ goal: 'fat', health: ['heart'] }).fat.weeks, null, 'no cut, no date');
+  const code = (fat, over = {}) => cleanSetup({ ...RAW, goal: 'fat', ...over, fat }, NOW).error;
+  assert.match(code(undefined), /now/); assert.match(code({ now: 25 }), /10% or more/); assert.match(code({ now: 25, goal: 9 }), /10% or more/); assert.equal(code({ now: 25, goal: 10 }), undefined);
+  assert.match(code({ now: 30, goal: 17 }, { sex: 'female' }), /18% or more/); assert.match(code({ now: 15, goal: 15 }), /under what it is now/); assert.match(code({ now: 15, goal: 20 }), /under what it is now/);
+  assert.match(code({ now: 30, goal: 12 }, { heightCm: 185, weightKg: 75 }), /healthy weight/);
+  assert.equal(clean({ goal: 'lose' }).fat, undefined, 'kept with that goal only');
+  const doc = {}, a = clean({ goal: 'fat' }); saveSetup(doc, a, workOut(a, { now: NOW }), { now: NOW }); assert.equal(doc.goal, 'lose');
+  // Coach stops cutting once that weight is reached.
+  assert.equal(coachLimit(doc, 75), null); assert.equal(coachLimit(doc, 71.3), 'no-cut');
+});
+test('what is typed under "Something else" is kept only with it ticked, short and on one line', () => {
+  const a = clean({ injuries: ['other'], injuryNote: ' left\nankle ', allergies: ['nuts'], allergyNote: 'kiwi', diet: 'other', dietNote: 'x'.repeat(300) });
+  assert.equal(a.injuryNote, 'left ankle'); assert.equal(a.allergyNote, ''); assert.equal(a.dietNote.length, 200);
 });
 test('pregnant or breastfeeding: no calorie target at all, whatever the goal', () => {
   for (const goal of GOALS) assert.deepEqual(out({ goal, sex: 'female', health: ['pregnant'] }), { targets: null, burn: null, real: false, held: 'pregnant' });
@@ -86,10 +118,16 @@ function weeks(health, over = {}) {
 test('Coach offers a cut to someone without a health answer, and none to someone with one', () => {
   assert.ok(weeks([]).moves.some(m => m.kcal < 0), 'the case would cut');
   const h = weeks(['diabetes']); assert.ok(h.moves.every(m => m.kcal >= 0)); assert.equal(h.limit, 'no-cut');
-  const p = weeks(['pregnant'], { sex: 'female' }); assert.deepEqual(p.moves.map(m => m.kcal), [0]); assert.equal(p.protein.move, null);
+  const p = weeks(['pregnant'], { sex: 'female' }); assert.deepEqual(p.moves.map(m => m.kcal), [0]); assert.equal(p.protein, null); assert.equal(p.stepTarget, null);
   // What goes to the AI says nothing about why.
   for (const r of [...h.reasons, ...p.reasons]) assert.ok(!/diabet|pregnan|health|doctor/i.test(r), r);
   assert.equal(weeks([], { sex: 'female' }).sex, 'female', 'the setup says which floor counts');
+});
+test('coachLimit: what each health answer leaves Coach to offer', () => {
+  const l = (health, doctorOk) => coachLimit({ setup: { answers: clean({ health, doctorOk }) } });
+  for (const h of ['pregnant', 'eating', 'kidney', 'doctor-advised-against']) { assert.equal(l([h]), 'none', h); assert.equal(l([h], true), 'none', h); }
+  assert.equal(l(['chest-pain']), 'none'); assert.equal(l(['chest-pain'], true), null);
+  for (const h of ['heart', 'blood-pressure', 'diabetes', 'medication']) { assert.equal(l([h]), 'no-cut', h); assert.equal(l([h], true), null, h); }
 });
 test('coachLimit and cutsPaused', () => {
   assert.equal(coachLimit({}), null); assert.equal(coachLimit({ setup: { answers: clean({}) } }), null); assert.equal(coachLimit({ setup: { answers: clean({}) } }, 50), 'no-cut');

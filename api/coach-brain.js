@@ -341,10 +341,11 @@ export function situation(f) {
   // Protein for keeping or building muscle: 1.6 to 2.2 g per kg of trend weight, and its own button
   // when the target is missing or under the range.
   const kg = f.weight.trend;
-  const protein = kg ? { min: Math.round(kg * 1.6), max: Math.round(kg * 2.2), suggested: Math.round(kg * (f.goal === 'recomp' || f.goal === 'lose' ? 1.8 : 1.6)) } : null;
-  if (protein) protein.move = !held && f.limit !== 'none' && f.targetsFrom !== 'plan' && (!f.targets || !f.targets.p || f.targets.p < protein.min) ? protein.suggested : null;
+  // None at all where the setup rules changes out: with kidney disease this range is too high.
+  const protein = kg && f.limit !== 'none' ? { min: Math.round(kg * 1.6), max: Math.round(kg * 2.2), suggested: Math.round(kg * (f.goal === 'recomp' || f.goal === 'lose' ? 1.8 : 1.6)) } : null;
+  if (protein) protein.move = !held && f.targetsFrom !== 'plan' && (!f.targets || !f.targets.p || f.targets.p < protein.min) ? protein.suggested : null;
   // Steps: the week's average a day plus 2,000, in 500s, up to 15,000.
   const st = f.recovery && f.recovery.steps;
-  const stepTarget = st && !held ? Math.min(15000, Math.round((st + 2000) / 500) * 500) : null;
+  const stepTarget = st && !held && f.limit !== 'none' ? Math.min(15000, Math.round((st + 2000) / 500) * 500) : null;
   return { situation: s, reasons, moves, protein, stepTarget };
 }

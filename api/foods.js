@@ -119,6 +119,9 @@ const SAME = [
 const others = new Map();
 for (const line of SAME) for (const w of line) others.set(w, line.filter(x => x !== w).map(x => [x, new RegExp('(?<![a-z])' + x + '(?:e?s)?(?![a-z])')]));
 
+/** The other words for one word, as people type it and as the list spells it. */
+export const otherWords = w => (others.get(w) || []).map(([x]) => x);
+
 /** Rank: whole query at the start, then a word starting with it, then every word present. */
 export function score(name, q) {
   const n = name.toLowerCase();

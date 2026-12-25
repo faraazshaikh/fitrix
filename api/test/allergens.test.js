@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { allergensOf, withoutAllergens, allergenHits, checkable, TAGGED } from '../allergens.js';
+import { otherWords } from '../foods.js';
+import { typedAllergens, allergensOf, withoutAllergens, allergenHits, checkable, TAGGED } from '../allergens.js';
 import { ALLERGIES as ALLERGENS } from '../setup.js';
 
 test('every checkable allergen is one the intake can tick', () => {
@@ -64,4 +65,18 @@ test('allergenHits checks the finished draft', () => {
   assert.deepEqual(allergenHits(['Moong dal'], ['dairy']), []);
   assert.deepEqual(allergenHits(null, ['dairy']), []);
   assert.deepEqual(checkable(['dairy', 'other', 'x']), ['dairy']);
+});
+
+test('typed allergies: split, cleaned, and looked for under their other names', () => {
+  const hits = (note, name) => typedAllergens(note, otherWords).filter(t => t.test(name)).map(t => t.label);
+  assert.deepEqual(typedAllergens("I'm allergic to sesame, Mushrooms and kiwi").map(t => t.label), ['sesame', 'mushrooms', 'kiwi']);
+  assert.deepEqual(hits('sesame, mushrooms and kiwi', 'Til ladoo'), ['sesame']);
+  assert.deepEqual(hits('sesame', 'Tilapia fry'), []);
+  assert.deepEqual(hits('mushrooms', 'Mushroom soup'), ['mushrooms']);
+  assert.deepEqual(hits('fish', 'Pomfret curry'), ['fish']); assert.deepEqual(hits('fish', 'Machli fry'), ['fish']);
+  assert.deepEqual(hits('potatoes', 'Aloo gobi'), ['potatoes']); assert.deepEqual(hits('strawberries', 'Strawberry shake'), ['strawberries']); assert.deepEqual(hits('strawberry', 'Strawberries'), ['strawberry']);
+  assert.deepEqual(hits('peanuts', 'Groundnut chutney'), ['peanuts']); assert.deepEqual(hits('milk', 'Paneer tikka'), ['milk']);
+  assert.deepEqual(hits('corn', 'Cornflour pudding'), ['corn']); assert.deepEqual(hits('kiwi', 'Dal makhani'), []);
+  assert.deepEqual(typedAllergens(''), []); assert.deepEqual(typedAllergens(null), []); assert.deepEqual(typedAllergens('a, (*), []'), []);
+  assert.ok(typedAllergens('x('.repeat(500)).length <= 12);
 });

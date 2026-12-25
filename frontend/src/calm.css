@@ -114,6 +114,15 @@ body.resting .calm{--calm-b:176px}
 .setup .calm-field input[type=date]{min-width:9.5em;-webkit-appearance:none;appearance:none}
 .setup .calm-field input[type=date]::-webkit-date-and-time-value{text-align:end}
 .setup-gap{height:20px}
+.calm .setup-warn{padding:10px 0 14px;font-size:1.0625rem;font-weight:500;line-height:1.4;color:var(--label)}
+/* A long list goes under a plain foot, never behind the button itself. */
+.setup .calm-foot{margin-top:0;padding-bottom:calc(24px + var(--sab))}
+.calm.setup{margin-bottom:calc(-24px - var(--sab));min-height:calc(100dvh - var(--sat) - var(--conn) - 8px)}
+@media (min-width:1000px){.calm.setup{margin-bottom:calc(-40px - var(--sab));min-height:calc(100dvh - var(--conn) - 32px)}}
+.setup .setup-box{display:block;width:100%;min-height:84px;margin:12px 0;padding:12px 14px;border:1px solid var(--calm-hair);border-radius:12px;background:none;color:var(--acc-ink);font:inherit;font-size:1.125rem;line-height:1.4;resize:none;outline:0;box-sizing:border-box}
+.setup .setup-box:focus{border-color:var(--acc-ink)}
+.setup .setup-box::placeholder{color:var(--label-3)}
+.calm .setup-label{margin:20px 0 0;font-size:1.125rem}
 .setup .setup-num{font-size:min(112px,28vw)}
 .setup-why{margin-top:32px;padding-top:20px;border-top:1px solid var(--calm-hair)}
 .calm .setup-why p{font-size:1.0625rem;line-height:1.45;color:var(--label-2)}

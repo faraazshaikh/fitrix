@@ -4052,7 +4052,7 @@ paths:
       tags: [data]
       operationId: setupSave
       summary: Save my first setup
-      description: "Keeps the answers (goal, sex, dob, heightCm, weightKg, days, minutes, place, experience, job, injuries, allergies, diet, meals, dislikes and health (the closed lists of api/setup.js)) in my diary, and sets Coach's goal and my daily targets from them. A trainer's plan keeps its own targets."
+      description: "Keeps the answers (goal, sex, dob, heightCm, weightKg, days, minutes, place, experience, job, injuries, allergies, diet, meals, dislikes, health and doctorOk (the closed lists of api/setup.js), injuryNote, allergyNote and dietNote for what is typed under other, and fat {now, goal} with the goal fat) in my diary, and sets Coach's goal and my daily targets from them. A trainer's plan keeps its own targets."
       requestBody:
         required: true
         content:
@@ -4079,7 +4079,7 @@ paths:
       tags: [data]
       operationId: setupPreview
       summary: What these answers lead to
-      description: "Daily targets worked out in code and not saved: `targets` (null for someone pregnant or breastfeeding), `burn`, `real` (from my own weigh-ins and food), and `held` (health, thin, paused or pregnant) when a cut is not given."
+      description: "Daily targets worked out in code and not saved: `targets` (null for someone pregnant or breastfeeding or with an eating disorder; calories only with kidney disease), `burn`, `real` (from my own weigh-ins and food), `fat` (the weight a body fat goal stands for, and weeks), and `held` (health, thin, paused, pregnant or eating) when a cut is not given."
       requestBody:
         required: true
         content:
