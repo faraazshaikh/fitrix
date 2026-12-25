@@ -6,6 +6,9 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 
 ## Unreleased
 
+**Coach after a break.** If you did not weigh in for more than four weeks, Coach starts from your new
+weight instead of mixing it with the old one for weeks.
+
 **New versions really arrive by themselves.** An app left open in the background kept its old screens
 after an update, and pulling down said "Up to date". It now switches over when you open or leave the
 app, or pull down, and never during a workout, a talk with Coach or while something is typed in.

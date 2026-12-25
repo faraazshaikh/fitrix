@@ -332,3 +332,11 @@ test('H3: weigh-ins that jump by kilos read as no trend, not as a fast loss', ()
   assert.deepEqual(f.moves.map(m => m.kcal), [0]);
   assert.ok(f.reasons.some(r => /jump about/.test(r)));
 });
+
+test('after a break of more than four weeks the trend starts at the new weight', () => {
+  const old = [{ d: '2026-08-15', w: 80 }, { d: '2026-09-12', w: 81 }];
+  const after = trendSeries([...old, { d: '2026-12-26', w: 84 }, { d: '2026-12-27', w: 83 }], '2026-12-27');
+  assert.equal(after['2026-12-26'], 84);
+  assert.ok(Math.abs(after['2026-12-27'] - 83.9) < 1e-9);
+  assert.ok(Math.abs(after['2026-09-12'] - 80.1) < 1e-9, 'exactly four weeks apart is no break');
+});

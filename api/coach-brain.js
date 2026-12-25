@@ -23,6 +23,7 @@ export const GOALS = ['lose', 'recomp', 'gain', 'maintain'];
 export const KCAL_PER_KG = 7700;
 const KCAL_PER_KG_DAY = KCAL_PER_KG / 7;
 const TREND_ALPHA = 0.1;
+const TREND_BREAK_DAYS = 28;
 const WINDOW_DAYS = 28;       // the burn: at most this many days, from the first weigh-in and food day
 const RATE_DAYS = 21;         // how fast the weight moves now
 const SURE_SPAN = 20;         // days between the first and last weigh-in before a burn may be used
@@ -56,9 +57,13 @@ export function trendSeries(bodyweight, today, unit = 'kg') {
   const days = Object.keys(w).filter(d => d <= today).sort();
   if (!days.length) return {};
   const out = {};
-  let t = w[days[0]];
+  let t = w[days[0]], seen = days[0];
   for (let d = days[0]; d <= today; d = addDays(d, 1)) {
-    if (w[d] != null) t += TREND_ALPHA * (w[d] - t);
+    if (w[d] != null) {
+      // After a long break the old weight says nothing about today's: the trend starts again there.
+      t = seen < addDays(d, -TREND_BREAK_DAYS) ? w[d] : t + TREND_ALPHA * (w[d] - t);
+      seen = d;
+    }
     out[d] = t;
   }
   return out;
