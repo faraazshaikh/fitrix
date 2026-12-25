@@ -94,8 +94,24 @@ body.resting .calm{--calm-b:176px}
 /* A food that may hold something this person is allergic to. */
 .food-may{display:block;color:var(--label);font-weight:500}
 
+/* My diet (views/Diet.jsx): what to change in one quiet block, then the meals. */
+.calm.diet h2{margin:0;font-size:1.25rem;font-weight:500;letter-spacing:-.01em}
+.diet-say{margin-top:28px;padding:20px 0 12px;border-block:1px solid var(--calm-hair)}
+.calm .diet-say h3{margin:16px 0 2px;font-size:1.0625rem;font-weight:400;color:var(--label-2)}
+.diet-changes{margin:0;padding:0;list-style:none}
+.diet-changes li{display:flex;justify-content:space-between;gap:16px;padding:7px 0;font-size:1.125rem;line-height:1.35}
+.diet-changes li>span:first-child{min-width:0;overflow-wrap:anywhere}
+.diet-changes li>span:last-child{flex:none;color:var(--acc-ink);font-variant-numeric:tabular-nums}
+.calm .diet-say p{margin-top:12px;font-size:1.0625rem;line-height:1.45;color:var(--label-2)}
+.diet-meals{flex:1;padding:8px 0 20px}
+.diet>.calm-small{padding-bottom:20px}
+.diet-meals section{padding-top:24px}
+.diet-meals .calm-list{margin:4px 0 0}
+.calm-row small{display:block;font-size:.9375rem;line-height:1.35;color:var(--label-2)}
+.calm-row small.food-may{color:var(--label)}
+
 /* The first setup (views/Setup.jsx): one question a screen, a line for how far, the button at the bottom. */
-.calm.setup{--calm-b:24px}
+.calm.setup,.calm.diet{--calm-b:24px}
 .setup-line{height:2px;margin-top:6px;background:var(--surface-3)}
 .setup-line>span{display:block;height:2px;background:var(--acc-ink);transition:width var(--fast) var(--ease)}
 .setup-body{flex:1;display:flex;flex-direction:column;padding:28px 0 24px}
@@ -116,9 +132,9 @@ body.resting .calm{--calm-b:176px}
 .setup-gap{height:20px}
 .calm .setup-warn{padding:10px 0 14px;font-size:1.0625rem;font-weight:500;line-height:1.4;color:var(--label)}
 /* A long list goes under a plain foot, never behind the button itself. */
-.setup .calm-foot{margin-top:0;padding-bottom:calc(24px + var(--sab))}
-.calm.setup{margin-bottom:calc(-24px - var(--sab));min-height:calc(100dvh - var(--sat) - var(--conn) - 8px)}
-@media (min-width:1000px){.calm.setup{margin-bottom:calc(-40px - var(--sab));min-height:calc(100dvh - var(--conn) - 32px)}}
+.setup .calm-foot,.diet .calm-foot{margin-top:0;padding-bottom:calc(24px + var(--sab))}
+.calm.setup,.calm.diet{margin-bottom:calc(-24px - var(--sab));min-height:calc(100dvh - var(--sat) - var(--conn) - 8px)}
+@media (min-width:1000px){.calm.setup,.calm.diet{margin-bottom:calc(-40px - var(--sab));min-height:calc(100dvh - var(--conn) - 32px)}}
 .setup .setup-box{display:block;width:100%;min-height:84px;margin:12px 0;padding:12px 14px;border:1px solid var(--calm-hair);border-radius:12px;background:none;color:var(--acc-ink);font:inherit;font-size:1.125rem;line-height:1.4;resize:none;outline:0;box-sizing:border-box}
 .setup .setup-box:focus{border-color:var(--acc-ink)}
 .setup .setup-box::placeholder{color:var(--label-3)}

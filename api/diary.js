@@ -100,18 +100,10 @@ export function setTargets(doc, raw) {
 }
 
 /**
- * Log a food. `food` is what lookup found ({ id, name, src, per100, serving }), or null for a
- * Quick add, where `input.kcal` (and optionally p, c, f) is taken as typed.
+ * One food as it is kept: { entry }, or { error, code }. `food` is what lookup found ({ id, name, src, per100,
+ * serving }), or null for a Quick add, where `input.kcal` (and optionally p, c, f) is taken as typed.
  */
-export function addFood(doc, input, food, now = Date.now()) {
-  const date = input && input.date;
-  if (!okDay(date, now)) return { error: 'that day cannot be changed', code: 'date' };
-  const slot = SLOTS.includes(input.slot) ? input.slot : null;
-  if (!slot) return { error: 'meal must be breakfast, lunch, snacks or dinner', code: 'slot' };
-  const day = dayOf(doc, date);
-  day.food = Array.isArray(day.food) ? day.food : [];
-  if (day.food.length >= MAX_FOOD_PER_DAY) return { error: 'that day is full', code: 'full' };
-  let entry;
+export function makeEntry(input, food, now = Date.now()) {
   if (!food) {
     const name = text(input.name, 80) || 'Quick add';
     const kcal = Math.round(Number(input.kcal));
@@ -122,19 +114,46 @@ export function addFood(doc, input, food, now = Date.now()) {
       if (v != null && (v < 0 || v > 500)) return { error: k + ' must be 0 to 500 g', code: k };
       m[k] = v;
     }
-    entry = { id: newId(), slot, name, src: 'quick', kcal, p: m.p, c: m.c, f: m.f, t: now };
-  } else {
-    const unit = input.unit === 'serving' || Object.prototype.hasOwnProperty.call(UNITS, input.unit) ? input.unit : null;
-    if (!unit) return { error: 'unknown portion', code: 'unit' };
-    const g = gramsFor(food, input.qty, unit);
-    if (g == null) return { error: 'that amount does not work for this food', code: 'qty' };
-    const m = macrosFor(food, g);
-    entry = { id: newId(), slot, name: food.name, ref: food.id, src: food.src, qty: Number(input.qty), unit, g, ...m, t: now };
-    if (unit === 'serving' && food.serving) entry.unitName = food.serving.unit;
-    remember(doc, { ref: food.id, name: food.name, qty: Number(input.qty), unit, unitName: entry.unitName || null });
+    return { entry: { id: newId(), slot: input.slot, name, src: 'quick', kcal, p: m.p, c: m.c, f: m.f, t: now } };
   }
-  day.food.push(entry);
+  const unit = input.unit === 'serving' || Object.prototype.hasOwnProperty.call(UNITS, input.unit) ? input.unit : null;
+  if (!unit) return { error: 'unknown portion', code: 'unit' };
+  const g = gramsFor(food, input.qty, unit);
+  if (g == null) return { error: 'that amount does not work for this food', code: 'qty' };
+  const entry = { id: newId(), slot: input.slot, name: food.name, ref: food.id, src: food.src, qty: Number(input.qty), unit, g, ...macrosFor(food, g), t: now };
+  if (unit === 'serving' && food.serving) entry.unitName = food.serving.unit;
+  return { entry };
+}
+
+const dayFor = (doc, input, now) => {
+  if (!okDay(input && input.date, now)) return { error: 'that day cannot be changed', code: 'date' };
+  if (!SLOTS.includes(input.slot)) return { error: 'meal must be breakfast, lunch, snacks or dinner', code: 'slot' };
+  const day = dayOf(doc, input.date);
+  day.food = Array.isArray(day.food) ? day.food : [];
+  return { day };
+};
+
+/** Log a food on a day. */
+export function addFood(doc, input, food, now = Date.now()) {
+  const d = dayFor(doc, input, now);
+  if (d.error) return d;
+  if (d.day.food.length >= MAX_FOOD_PER_DAY) return { error: 'that day is full', code: 'full' };
+  const r = makeEntry(input, food, now);
+  if (r.error) return r;
+  const entry = r.entry;
+  if (food) remember(doc, { ref: food.id, name: food.name, qty: entry.qty, unit: entry.unit, unitName: entry.unitName || null });
+  d.day.food.push(entry);
   return { ok: true, entry };
+}
+
+/** Log several at once: a meal of someone's own diet (diet.js mealEntries). All of it or none. */
+export function addMeal(doc, input, items, now = Date.now()) {
+  const d = dayFor(doc, input, now);
+  if (d.error) return d;
+  if (!items.length) return { error: 'that meal is not in your diet', code: 'missing' };
+  if (d.day.food.length + items.length > MAX_FOOD_PER_DAY) return { error: 'that day is full', code: 'full' };
+  d.day.food.push(...items.map(i => ({ ...i, id: newId(), slot: input.slot, t: now })));
+  return { ok: true, added: items.length };
 }
 
 function remember(doc, r) {

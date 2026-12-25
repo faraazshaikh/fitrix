@@ -10,7 +10,7 @@ import { useUI } from '../store/useUI.js'
 const server = vi.hoisted(() => ({ calls: [], answer: null }))
 vi.mock('../lib/api.js', async importOriginal => ({ ...(await importOriginal()), api: vi.fn(async (path, opts) => { const body = opts?.body ? JSON.parse(opts.body) : null; server.calls.push([path, body]); return server.answer(path, body) }) }))
 import Modals from './Modals.jsx'
-import { EntrySheet, TargetsSheet, foodAddSheet } from './FoodSheets.jsx'
+import { EntrySheet, TargetsSheet, dietAddSheet, foodAddSheet } from './FoodSheets.jsx'
 
 const DAL = { id: 'f1', name: 'Dal makhani', per100: { kcal: 74, p: 3.3, c: 8, f: 3.1 }, serving: { unit: 'bowl', g: 353 } }
 let host, root
@@ -70,6 +70,20 @@ describe('adding food', () => {
     expect(sheet().textContent).toContain('May contain nuts, dairy')
     await act(async () => sheet().querySelector('.food-row').click()); await settle()
     expect(sheet().textContent).toContain('May contain nuts, dairy. Check the label.')
+  })
+  it('a meal of my own diet is one tap', async () => {
+    server.answer = path => (path.startsWith('/api/foods/search') ? { foods: [], ours: [], recent: [], diet: [{ slot: 'lunch', names: ['Rice', 'Dal'], kcal: 416 }] } : { ok: true, added: 2 })
+    const done = vi.fn(); await act(async () => { foodAddSheet({ date: '2026-12-24', slot: 'snacks', done }) }); await settle()
+    expect(sheet().textContent).toContain('416 kcal: Rice, Dal')
+    await act(async () => sheet().querySelector('.food-row').click()); await settle()
+    expect(server.calls.at(-1)).toEqual(['/api/diet/log', { date: '2026-12-24', slot: 'lunch', cid: expect.any(String) }]); expect(done).toHaveBeenCalled(); expect(sheet()).toBeNull()
+  })
+  it('a food picked for my diet goes there and not into the day', async () => {
+    server.answer = () => ({ foods: [], ours: [DAL], recent: [], diet: [{ slot: 'lunch', names: ['Rice'], kcal: 260 }] })
+    await act(async () => { dietAddSheet({ slot: 'lunch', done: vi.fn() }) }); await settle()
+    expect(sheet().textContent).toContain('Add to my diet'); expect(sheet().textContent).not.toContain('260 kcal')
+    await act(async () => sheet().querySelector('.food-row').click()); await settle(); await press('Add to lunch')
+    expect(server.calls.at(-1)).toEqual(['/api/diet/item', expect.objectContaining({ slot: 'lunch', ref: DAL.id, cid: expect.any(String) })])
   })
   it('our foods and recipes open too', async () => {
     server.answer = () => ({ foods: [], recipes: [], ours: [] })

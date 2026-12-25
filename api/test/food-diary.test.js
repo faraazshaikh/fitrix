@@ -414,3 +414,14 @@ test('M16: a week in pounds is summed up in kg, so the screen converts it once',
   assert.equal(lb.weight.change, -1);
   assert.equal(weekSummary({ S: { unit: 'kg', bodyweight }, doc: {}, monday: '2026-12-21' }).weight.avg, 176.4);
 });
+
+test('fried dishes: the oil that stayed in the pan is not eaten; really fatty food is left alone', async () => {
+  const { withoutPanOil } = await import('../foods.js');
+  const f = (name, kcal, p, c, fat, serving, src = 'indb') => ({ id: src + ':x', name, src, per100: { kcal, p, c, f: fat, fib: 1 }, ...(serving ? { serving } : {}) });
+  const poori = withoutPanOil(f('Poori', 737.6, 1.4, 8.2, 77.8, { unit: 'poori', g: 125 }));
+  assert.equal(poori.est, true); assert.equal(poori.per100.f, 20); assert.equal(poori.serving.g, 35);
+  const one = poori.per100.kcal * poori.serving.g / 100; assert.ok(one > 90 && one < 150, String(one));
+  // What is not oil stays: the protein and carbs of one poori are the same as before.
+  assert.ok(Math.abs(poori.per100.c * 0.35 - 8.2 * 1.25) < 0.4); assert.equal(withoutPanOil(f('Mathri', 805, 1.7, 12.3, 83, { unit: 'piece', g: 87 })).per100.f, 30);
+  for (const x of [f('Mayonnaise', 775, 1.9, 1.6, 84, { unit: 'cup', g: 200 }), f('Ghee', 900, 0, 0, 100), f('Potato pickle (Aloo ka achaar)', 369, 2, 8, 36, { unit: 'bowl', g: 47 }), f('Peanut burfi', 551, 9, 48, 37, { unit: 'burfi', g: 21 }), f('Dal makhani', 74, 3, 9, 3), f('Oil, olive', 899, 0, 0, 100, null, 'ukfct')]) assert.equal(withoutPanOil(x), x, x.name);
+});

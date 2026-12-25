@@ -81,6 +81,26 @@ export async function importIndb(dataDir, fetchImpl = fetch, now = Date.now()) {
   return { count: foods.length, importedAt: new Date(now).toISOString() };
 }
 
+// The INDB works a recipe out from its ingredients and counts all the oil in the pan as eaten: its poori is
+// 78% fat, 920 kcal for one. Measured poori takes up about 18% oil (Int J Food Sci Technol 2001, 36:407). So a
+// cooked dish that comes out fattier than any fried food loses the oil that stayed in the pan: its fat is set to
+// 20 g per 100 g (30 g for dry, crisp snacks), the rest of it is unchanged and the serving weighs that much
+// less. An estimate, marked `est`. Dishes that really are that fatty (pickles, mayonnaise, sweets with nuts or
+// khoya) are left alone.
+const PAN_OIL_OVER = 30, FRIED_FAT = 20, CRISP_FAT = 30;
+const REALLY_FATTY = /mayonnaise|dressing|tartare|pickle|baghar|kashmiri masala|burfi|ladoo|cookies|pastry|horns|salad|walnut|chocolate/i;
+const CRISP = /namak para|mathri|papdi|\bsev\b|murukku|chips|khasta/i;
+export function withoutPanOil(food) {
+  const { f, kcal } = food.per100;
+  if (food.src !== 'indb' || !food.serving || !(f > PAN_OIL_OVER) || REALLY_FATTY.test(food.name)) return food;
+  const fat = CRISP.test(food.name) ? CRISP_FAT : FRIED_FAT;
+  const oil = (f - fat) / (1 - fat / 100), left = 1 - oil / 100;   // grams of oil per 100 g that nobody ate
+  const per100 = { kcal: r1((kcal - oil * 9) / left), f: fat };
+  for (const k of ['p', 'c', 'fib']) per100[k] = food.per100[k] == null ? null : r1(food.per100[k] / left);
+  if (!(per100.kcal >= fat * 9)) per100.kcal = r1(fat * 9 + 4 * ((per100.p || 0) + (per100.c || 0)));
+  return { ...food, per100, est: true, ...(food.serving ? { serving: { ...food.serving, g: Math.max(5, Math.round(food.serving.g * left)) } } : {}) };
+}
+
 let cache = null; // { dir, mtime, data }
 /** The imported list ({ importedAt, credit, foods }), or null before the first import. */
 export function loadFoods(dataDir) {
@@ -90,6 +110,7 @@ export function loadFoods(dataDir) {
   if (cache && cache.dir === dataDir && cache.mtime === st.mtimeMs) return cache.data;
   try {
     const data = JSON.parse(fs.readFileSync(f, 'utf8'));
+    data.foods = data.foods.map(withoutPanOil);
     data.byId = new Map(data.foods.map(x => [x.id, x]));
     data.keys = data.foods.map(x => x.name.toLowerCase());
     cache = { dir: dataDir, mtime: st.mtimeMs, data };

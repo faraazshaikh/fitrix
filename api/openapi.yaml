@@ -4115,6 +4115,139 @@ paths:
               schema: { type: object }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /api/diet:
+    get:
+      tags: [data]
+      operationId: dietGet
+      summary: My own diet, and what to cut or add
+      description: "What I eat on a normal day (`items`), my goal, and `advice`: worked out in code from the diet and my targets, never by an AI. Mine only: a partner or trainer never gets it."
+      responses:
+        '200':
+          description: The diet and the advice (api/diet.js dietAdvice).
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diet/item:
+    post:
+      tags: [data]
+      operationId: dietAdd
+      summary: Add a food to my diet
+      description: "A food by `ref` with `qty` and `unit`, as for the diary, or one typed with its own numbers."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                slot: { type: string }
+                ref: { type: string }
+                qty: { type: number }
+                unit: { type: string }
+                name: { type: string }
+                kcal: { type: number }
+                p: { type: number }
+                c: { type: number }
+                f: { type: number }
+                cid: { type: string }
+      responses:
+        '200':
+          description: The diet after it.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: The meal, food or amount does not work.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diet/change:
+    post:
+      tags: [data]
+      operationId: dietChange
+      summary: Change amounts in my diet
+      description: "`items` is a list of `id` and `qty`. All of them or none."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items: { type: array, items: { type: object } }
+      responses:
+        '200':
+          description: The diet after it.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: A food is gone or an amount does not work.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diet/remove:
+    post:
+      tags: [data]
+      operationId: dietRemove
+      summary: Take a food out of my diet
+      description: "By `id`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string }
+      responses:
+        '200':
+          description: The diet after it.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: That food is not in it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/diet/log:
+    post:
+      tags: [data]
+      operationId: dietLog
+      summary: Log a meal of my diet
+      description: "Puts every food of one meal into the diary of `date`, once per `cid`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                date: { type: string }
+                slot: { type: string }
+                cid: { type: string }
+      responses:
+        '200':
+          description: Logged, with how many foods.
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: The day or meal does not work.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
   /api/diary/goal:
     post:
       tags: [data]

@@ -79,6 +79,7 @@ function lazyView(load) {
 const Admin = lazyView(() => import('./views/Admin.jsx'))
 const Trainer = lazyView(() => import('./views/Trainer.jsx'))
 const Food = lazyView(() => import('./views/Food.jsx'))
+const Diet = lazyView(() => import('./views/Diet.jsx'))
 const Setup = lazyView(() => import('./views/Setup.jsx'))
 const Week = lazyView(() => import('./views/Week.jsx'))
 const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
@@ -285,8 +286,8 @@ function Shell() {
   // brings it back. Finishing stays in the workout's own header and list, not in a bottom button
   // (owner, 2026-10-14: the bottom Complete / Finish button of #563 is gone again).
   const inWorkout = loc.pathname === '/workout' && !!S.active
-  // The first setup has the whole screen as well: one question and one button.
-  const inSetup = loc.pathname === '/setup'
+  // The first setup and My diet have the whole screen as well: their button is at the bottom.
+  const inSetup = loc.pathname === '/setup' || loc.pathname === '/diet'
   useEffect(() => {
     document.body.classList.toggle('no-tabbar', inWorkout || inSetup)
     return () => document.body.classList.remove('no-tabbar')
@@ -368,6 +369,7 @@ function Shell() {
       <Route path="/admin" element={user?.admin ? <Admin /> : <Navigate to="/home" replace />} />
       <Route path="/trainer" element={user?.trainer ? <Trainer /> : <Navigate to="/home" replace />} />
       <Route path="/food" element={<Food />} />
+      <Route path="/diet" element={<Diet />} />
       <Route path="/setup" element={<Setup />} />
       <Route path="/week" element={<Week />} />
       <Route path="*" element={<Navigate to="/home" replace />} />

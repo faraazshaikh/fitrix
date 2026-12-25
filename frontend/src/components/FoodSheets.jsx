@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useUI } from '../store/useUI.js'
 import { useStore } from '../store/useStore.js'
 import { api } from '../lib/api.js'
-import { dropWaiting, keepFood, keepRecent, keptFood, keptRecent, log, noAnswer, showFood } from '../lib/food-queue.js'
+import { dropWaiting, keepFood, keepRecent, keptFood, keptRecent, log, newCid, noAnswer, showFood } from '../lib/food-queue.js'
 import { SLOTS, portionOptions, gramsFor, macrosFor, kcalText, gText } from '../lib/food-diary.js'
 import Icon from './Icon.jsx'
 import { Button, NumberField, Segmented, SearchField, Stepper, TextField, SelectRow } from './ui.jsx'
@@ -40,7 +40,7 @@ function FoodRow({ f, onPick, note }) {
 }
 
 /** Pick an amount of one food and log it. */
-function PortionPicker({ food, date, slot, setSlot, back, done }) {
+function PortionPicker({ food, put, slot, setSlot, back, done }) {
   const opts = useMemo(() => portionOptions(food), [food])
   const [unit, setUnit] = useState(opts[0].unit)
   const opt = opts.find(o => o.unit === unit) || opts[0]
@@ -53,7 +53,7 @@ function PortionPicker({ food, date, slot, setSlot, back, done }) {
     if (g == null || busy) return
     setBusy(true)
     try {
-      const r = await log(uid(), '/api/diary/food', { date, slot, ref: food.id, qty, unit }, showFood(food, qty, unit))
+      const r = await put({ slot, ref: food.id, qty, unit }, showFood(food, qty, unit))
       toast(r.waiting ? KEPT : 'Added ' + food.name)
       done()
     } catch (e) { toast(e.message || 'Could not save that') } finally { setBusy(false) }
@@ -61,6 +61,7 @@ function PortionPicker({ food, date, slot, setSlot, back, done }) {
   return <>
     <button type="button" className="btn ghost sm calm-flush" onClick={back} style={{ marginBottom: 6 }}><Icon name="chevronLeft" /> Search</button>
     <h3 style={{ marginTop: 0 }}>{food.name}</h3>
+    {food.est && <p className="muted small" role="note">A fried dish: the oil in it is an estimate.</p>}
     {food.may?.length > 0 && <p className="small food-may" role="note">{mayText(food)}. Check the label.</p>}
     {food.kind === 'recipe' && food.ingredients && <div className="muted small" style={{ marginBottom: 8 }}>{food.ingredients.map(i => i.name + ' ' + Math.round(i.g) + ' g').join(', ')}</div>}
     <Segmented options={SLOT_OPTIONS} value={slot} onChange={setSlot} />
@@ -78,7 +79,7 @@ function PortionPicker({ food, date, slot, setSlot, back, done }) {
   </>
 }
 
-function QuickAdd({ date, slot, setSlot, back, done }) {
+function QuickAdd({ put, slot, setSlot, back, done }) {
   const [name, setName] = useState('')
   const [kcal, setKcal] = useState(null)
   const [p, setP] = useState(null), [c, setC] = useState(null), [f, setF] = useState(null)
@@ -87,7 +88,7 @@ function QuickAdd({ date, slot, setSlot, back, done }) {
     if (kcal == null || busy) return
     setBusy(true)
     try {
-      const r = await log(uid(), '/api/diary/food', { date, slot, name, kcal, p, c, f }, { name: name.trim() || 'Quick add', src: 'quick', kcal, p, c, f })
+      const r = await put({ slot, name, kcal, p, c, f }, { name: name.trim() || 'Quick add', src: 'quick', kcal, p, c, f })
       toast(r.waiting ? KEPT : 'Added')
       done()
     } catch (e) { toast(e.message || 'Could not save that') } finally { setBusy(false) }
@@ -109,8 +110,12 @@ function QuickAdd({ date, slot, setSlot, back, done }) {
   </>
 }
 
-/** Search and log. `done()` reloads the day. */
-export function FoodAddSheet({ date, slot: startSlot, done, close }) {
+/**
+ * Search and log. `done()` reloads the day. With `toDiet` the food goes into the person's own diet instead
+ * (views/Diet.jsx), which needs the server: nothing of it waits on the phone.
+ */
+export function FoodAddSheet({ date, slot: startSlot, done, close, toDiet = false }) {
+  const put = (body, show) => (toDiet ? post('/api/diet/item', { ...body, cid: newCid() }) : log(uid(), '/api/diary/food', { date, ...body }, show))
   const [slot, setSlot] = useState(startSlot)
   const [q, setQ] = useState('')
   const [res, setRes] = useState(null)
@@ -125,6 +130,14 @@ export function FoodAddSheet({ date, slot: startSlot, done, close }) {
     return () => clearTimeout(tm)
   }, [q])
   const finish = () => { done(); close() }
+  // One meal of their own diet, eaten as written.
+  const logging = useRef(false)
+  const logMeal = async m => {
+    if (logging.current) return
+    logging.current = true
+    try { await post('/api/diet/log', { date, slot: m.slot, cid: newCid() }); toast(SLOTS.find(s => s.id === m.slot)?.label + ' added'); finish() }
+    catch (e) { logging.current = false; toast(noAnswer(e) ? 'No connection. Add the foods one by one for now.' : e.message) }
+  }
   const openFood = async (f) => {
     const choose = x => { keepFood(uid(), x); setPick(x) }
     if (f.per100) return choose(f)
@@ -133,11 +146,11 @@ export function FoodAddSheet({ date, slot: startSlot, done, close }) {
     catch (e) { const kept = noAnswer(e) && keptFood(uid(), id); if (kept) setPick(kept); else toast(noAnswer(e) ? 'No connection. Use Quick add for now.' : e.message) }
   }
 
-  if (pick === 'quick') return <QuickAdd date={date} slot={slot} setSlot={setSlot} back={() => setPick(null)} done={finish} />
-  if (pick) return <PortionPicker food={pick} date={date} slot={slot} setSlot={setSlot} back={() => setPick(null)} done={finish} />
+  if (pick === 'quick') return <QuickAdd put={put} slot={slot} setSlot={setSlot} back={() => setPick(null)} done={finish} />
+  if (pick) return <PortionPicker food={pick} put={put} slot={slot} setSlot={setSlot} back={() => setPick(null)} done={finish} />
 
   return <>
-    <h3>Add food</h3>
+    <h3>{toDiet ? 'Add to my diet' : 'Add food'}</h3>
     <SearchField value={q} onChange={e => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Dal, roti, paneer…" autoFocus />
     <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
       <Button size="sm" className="calm-flush" icon="bolt" onClick={() => setPick('quick')}>Quick add</Button>
@@ -145,6 +158,8 @@ export function FoodAddSheet({ date, slot: startSlot, done, close }) {
     </div>
     {res?.error && <div className="muted small" role="alert">{res.error}</div>}
     {res && !q.trim() && <>
+      {!toDiet && res.diet?.length > 0 && <><div className="muted small" style={{ margin: '8px 2px 2px' }}>My diet</div>
+        {res.diet.map(m => <FoodRow key={m.slot} f={{ name: SLOTS.find(s => s.id === m.slot)?.label }} note={kcalText(m.kcal) + ' kcal: ' + m.names.join(', ')} onPick={() => logMeal(m)} />)}</>}
       {res.recent?.length > 0 && <><div className="muted small" style={{ margin: '8px 2px 2px' }}>Recent</div>
         {res.recent.map(r => <FoodRow key={r.ref} f={{ id: r.ref, name: r.name, may: r.may }} note={r.unitName ? 'last time: ' + r.qty + ' ' + r.unitName : r.unit === 'g' ? 'last time: ' + r.qty + ' g' : 'last time: ' + r.qty + ' ' + r.unit} onPick={openFood} />)}</>}
       {res.ours?.length > 0 && <><div className="muted small" style={{ margin: '12px 2px 2px' }}>Our foods & recipes</div>
@@ -160,6 +175,8 @@ export function FoodAddSheet({ date, slot: startSlot, done, close }) {
 }
 
 export const foodAddSheet = ({ date, slot, done }) => useUI.getState().openSheet(close => <FoodAddSheet date={date} slot={slot} done={done} close={close} />)
+
+export const dietAddSheet = ({ slot, done }) => useUI.getState().openSheet(close => <FoodAddSheet toDiet slot={slot} done={done} close={close} />)
 
 /** One logged entry: what it was, and Remove. */
 export function EntrySheet({ entry, date, done, close }) {

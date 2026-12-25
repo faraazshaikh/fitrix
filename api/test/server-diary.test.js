@@ -363,3 +363,36 @@ test('first setup: a hold on cuts, kept in the diary, is not lifted by answering
   const r = (await h.call('POST', '/api/setup', { answers }, as(C))).body;
   assert.equal(r.held, 'paused'); assert.equal(r.targets.kcal, r.burn);
 });
+
+test('my diet: own only, advice from my targets, changed on a tap, logged as a meal once, cleared by a reset', async t => {
+  const h = await start(t);
+  const add = (who, body) => h.call('POST', '/api/diet/item', body, as(who));
+  for (const [m, p] of [['GET', '/api/diet'], ['POST', '/api/diet/item'], ['POST', '/api/diet/change'], ['POST', '/api/diet/remove'], ['POST', '/api/diet/log']]) assert.equal((await h.call(m, p, m === 'POST' ? {} : undefined)).status, 401, p);
+  assert.equal((await h.call('GET', '/api/diet', undefined, as(A))).body.advice.state, 'empty');
+  assert.equal((await add(A, { slot: 'lunch', ref: 'indb:nope', qty: 1, unit: 'g' })).status, 404);
+  assert.equal((await add(A, { slot: 'lunch', ref: 'indb:T001', qty: 2, unit: 'serving', cid: 'diet-item-1' })).body.advice.state, 'no-target');
+  assert.equal((await add(A, { slot: 'lunch', ref: 'indb:T001', qty: 2, unit: 'serving', cid: 'diet-item-1' })).body.items.length, 1, 'sent twice, kept once');
+  await add(A, { slot: 'dinner', name: 'Pizza', kcal: 1900, p: 60 });
+  await h.call('POST', '/api/diary/targets', { kcal: 1900, p: 70 }, as(A));
+  const v = (await h.call('GET', '/api/diet', undefined, as(A))).body; assert.equal(v.advice.totals.kcal, 2500); assert.equal(v.advice.state, 'change'); assert.ok(v.advice.changes.some(c => c.kcal < 0));
+  const n = (await h.call('POST', '/api/diet/change', { items: v.advice.changes.map(c => ({ id: c.id, qty: c.to })) }, as(A))).body; assert.equal(n.advice.totals.kcal, v.advice.after.kcal);
+  // Nobody else's.
+  assert.deepEqual((await h.call('GET', '/api/diet', undefined, as(C))).body.items, []); assert.equal((await h.call('POST', '/api/diet/remove', { id: v.items[0].id }, as(C))).status, 400);
+  const code = (await h.call('POST', '/api/partner/code', {}, as(A))).body.code; await h.call('POST', '/api/partner/join', { code }, as(B));
+  assert.ok(!JSON.stringify((await h.call('GET', '/api/partner', undefined, as(B))).body).includes('Pizza'));
+  assert.deepEqual((await h.call('GET', '/api/foods/search?q=', undefined, as(A))).body.diet.map(m => m.slot), ['lunch', 'dinner']);
+  for (let i = 0; i < 2; i++) assert.equal((await h.call('POST', '/api/diet/log', { date: today, slot: 'dinner', cid: 'diet-log-01' }, as(A))).status, 200);
+  assert.equal((await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A))).body.food.length, 1);
+  assert.equal((await h.call('POST', '/api/diet/log', { date: today, slot: 'snacks', cid: 'diet-log-02' }, as(A))).status, 400);
+  await h.call('POST', '/api/diary/reset', {}, as(A)); assert.equal((await h.call('GET', '/api/diet', undefined, as(A))).body.advice.state, 'empty');
+});
+test('my diet: no advice after an eating disorder answer, no cuts while Coach holds them', async t => {
+  const h = await start(t);
+  const answers = { goal: 'lose', sex: 'male', dob: '1990-01-01', heightCm: 175, weightKg: 85, days: 3, minutes: 60, place: 'full', experience: 'regular', job: 'desk', diet: 'veg', meals: 3 };
+  await h.call('POST', '/api/diet/item', { slot: 'dinner', name: 'Pizza', kcal: 4000, p: 60 }, as(A)); await h.call('POST', '/api/setup', { answers }, as(A));
+  const a = (await h.call('GET', '/api/diet', undefined, as(A))).body; assert.equal(a.advice.state, 'change'); assert.equal(a.goal.id, 'lose'); assert.ok(a.advice.pace > 0);
+  await h.call('POST', '/api/setup', { answers: { ...answers, health: ['eating'] } }, as(A)); assert.deepEqual((await h.call('GET', '/api/diet', undefined, as(A))).body.advice, { state: 'silent' });
+  await h.call('POST', '/api/setup', { answers }, as(A));
+  const file = path.join(h.dataDir, 'diary', A + '.json'), doc = JSON.parse(fs.readFileSync(file, 'utf8')); doc.coach = { noCutUntil: '2999-01-01' }; fs.writeFileSync(file, JSON.stringify(doc));
+  const p = (await h.call('GET', '/api/diet', undefined, as(A))).body.advice; assert.equal(p.state, 'no-cut'); assert.ok(p.changes.every(c => c.kcal >= 0));
+});

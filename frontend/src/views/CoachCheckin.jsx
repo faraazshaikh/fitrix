@@ -172,6 +172,7 @@ export default function CoachCheckin() {
         {protein?.move && <><div style={{ height: 6 }} /><Button onClick={() => apply('protein')} disabled={applied('protein')}>
           {applied('protein') ? 'Protein updated' : `Apply: protein to ${protein.move} g`}
         </Button></>}
+        {(applied('kcal') || applied('protein')) && <><div style={{ height: 6 }} /><Button variant="ghost" onClick={() => nav('/diet')}>What changes in my diet</Button></>}
         {v.byCode && <div className="small dim" style={{ marginTop: 8 }}>Worked out from your logs.</div>}
       </div></div>}
 

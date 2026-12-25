@@ -18,6 +18,10 @@ your calories and protein for the day. Change your answers any time in Settings,
 from a tape. You see the weight it stands for and about how long it takes. It goes no lower than 10% for
 men and 18% for women.
 
+**My diet: build your own.** Write down what you eat on a normal day, from Food or Settings. Fitrix tells
+you what to cut and what to add for your goal, food by food, and makes the changes when you tap. When
+Coach changes your target, the advice changes with it. Under Add food, one tap logs a whole meal of it.
+
 **It takes care.** With a health condition Fitrix does not cut your calories until your doctor is fine
 with it, and at a low weight it never does. With an eating disorder, or when pregnant or breastfeeding,
 it gives no calorie number. With kidney disease it gives no protein number. It is for people of 18 or
@@ -37,6 +41,10 @@ the phone has after a few seconds. An update that arrives only in part is never 
 
 **A phone keeps its pairing.** It no longer says it is not paired only because the app was opened at
 a bad moment, and Today loads by itself once the server answers again.
+
+**Fried food counts right.** The food list counted all the oil in the pan, so one poori came out at over
+900 calories. Fried dishes now count about as much oil as they really take up. It is an estimate, and the
+app says so.
 
 **Food search knows the usual spellings.** chana, chole, toor, puri, sambhar, laddu, aloo, dahi and many
 more now find the food, however the list writes it.

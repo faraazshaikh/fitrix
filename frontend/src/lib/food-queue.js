@@ -16,7 +16,7 @@ export const waiting = uid => { const l = uid ? read(K('waiting', uid), []) : []
 const drop = (uid, cid) => write(K('waiting', uid), waiting(uid).filter(x => x.cid !== cid))
 export const dropWaiting = (uid, id) => drop(uid, String(id).replace(/^w:/, ''))
 
-const newCid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('')
+export const newCid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('')
 /** No answer from Fitrix itself: no connection, a time-out, or a proxy saying the server is away. */
 export const noAnswer = e => !!e && e.code !== 'not-paired' && (e.status == null || e.status >= 500 || e.status === 429 || e.code === 'bad-response' || !!e.foreign)
 

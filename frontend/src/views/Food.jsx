@@ -49,6 +49,7 @@ export default function Food() {
     {!err && <h1 className="calm-big">{d ? kcalText(d.totals?.kcal || 0) + ' eaten' : '\u00a0'}</h1>}
     {d && <button type="button" className="calm-link quiet" onClick={() => openSheet(close => <TargetsSheet current={d.targetsFrom ? goal : null} from={d.targetsFrom} done={() => load()} close={close} workOut={() => nav('/setup')} />)}>
       {goal.kcal ? 'of ' + kcalText(goal.kcal) : 'Set your targets'}</button>}
+    <button type="button" className="calm-link quiet" onClick={() => nav('/diet')}>My diet</button>
     {note && <p className="calm-note" role="status">{note}</p>}
 
     <ul className="calm-list">

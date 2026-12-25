@@ -39,8 +39,9 @@ import { effectiveRoutineId } from './queue.js';
 import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned } from './assigned-plan.js';
 import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
 import { loadFoods, importIndb, searchFoods, otherWords, UNITS, UNIT_LABEL } from './foods.js';
-import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, once, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
+import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, addMeal, removeFood, addWater, once, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
 import { brainFacts } from './coach-brain.js';
+import { addItem as addDietItem, changeItems, removeItem as removeDietItem, dietItems, dietAdvice, mealEntries, mealList } from './diet.js';
 import { answersOf, cleanSetup, cutsPaused, saveSetup, setupState, skipSetup, workOut } from './setup.js';
 import { allergensOf, checkable, typedAllergens } from './allergens.js';
 import { checkinRoutes, keepSafe } from './coach-checkin-routes.js';
@@ -1462,6 +1463,7 @@ async function removeEmail(req, res, user, body) {
 function foodCard(x) {
   const out = { id: x.id, name: x.name, src: x.src, per100: x.per100 };
   if (x.serving) out.serving = x.serving;
+  if (x.est) out.est = true;   // its frying oil is an estimate (foods.js withoutPanOil)
   if (x.kind) out.kind = x.kind;
   if (x.ingredients) out.ingredients = x.ingredients.map(i => ({ name: i.name, g: i.g }));
   if (x.cookedG) out.cookedG = x.cookedG;
@@ -1506,6 +1508,18 @@ function setupResult(uid, doc, answers) {
   const { expenditure } = brainFacts({ S: readStateCached(uid) || {}, doc, today });
   return { ...workOut(answers, { expenditure, paused: cutsPaused(doc, today) }), fromPlan: false };
 }
+
+// Someone's own diet, and what to cut or add for the target they have now (diet.js).
+function dietView(uid, doc) {
+  const today = new Date().toISOString().slice(0, 10), answers = answersOf(doc), { targets, targetsFrom } = diaryTargets(uid, doc);
+  const { expenditure: ex, limit, sex } = brainFacts({ S: readStateCached(uid) || {}, doc, today });
+  const burn = ex && (ex.confidence === 'high' || ex.confidence === 'medium') ? ex.kcal : answers ? workOut(answers).burn : null;
+  return {
+    items: dietItems(doc).map(withAllergies(doc)), targetsFrom, setup: setupState(doc), goal: answers ? { id: answers.goal, ...(answers.fat ? { fat: answers.fat.goal } : {}) } : null,
+    advice: dietAdvice(doc, { targets, burn, sex, limit, paused: cutsPaused(doc, today), answers, otherWords }),
+  };
+}
+const dietWrite = (req, res, user, change) => diaryWrite(req, res, user, doc => { const r = change(doc); return r.error ? r : { ...r, ...dietView(user.id, doc) }; });
 
 // A diary or foods file that cannot be read (durable.js loadJson): nothing is changed, and the app is
 // told the truth rather than shown an empty day. The admin puts the file back from a backup.
@@ -3260,7 +3274,7 @@ const routes = {
     const q = (new URL(req.url, 'http://x').searchParams.get('q') || '').slice(0, 60);
     const ours = visibleTo(loadHousehold(DATA), user.id, partnerOf(db, user.id));
     const doc = loadDiary(DATA, user.id), mark = withAllergies(doc);
-    if (!q.trim()) return json(res, 200, { recent: (doc.recent || []).map(mark), ours: ours.map(foodCard).map(mark), foods: [] });
+    if (!q.trim()) return json(res, 200, { diet: mealList(doc), recent: (doc.recent || []).map(mark), ours: ours.map(foodCard).map(mark), foods: [] });
     const f = loadFoods(DATA);
     json(res, 200, { ours: searchFoods(ours, q, 15).map(foodCard).map(mark), foods: f ? searchFoods(f.foods, q, 30).map(mark) : [], imported: !!f });
   },
@@ -3299,6 +3313,45 @@ const routes = {
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
     diaryWrite(req, res, user, doc => removeFood(doc, text(body.date), text(body.id)));
+  },
+
+  // ── My diet (diet.js): what the person eats on a normal day, their own only.
+  'GET /api/diet': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    json(res, 200, dietView(user.id, loadDiary(DATA, user.id)));
+  },
+
+  'POST /api/diet/item': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const food = body.ref != null ? lookupFood(user.id, text(body.ref)) : null;
+    if (body.ref != null && !food) return json(res, 404, { error: 'no such food', code: 'ref' });
+    dietWrite(req, res, user, doc => once(doc, body.cid, d => addDietItem(d, body, food)));
+  },
+
+  // New amounts for one food, or for several at once: the changes the advice offered.
+  'POST /api/diet/change': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    dietWrite(req, res, user, doc => changeItems(doc, body.items));
+  },
+
+  'POST /api/diet/remove': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    dietWrite(req, res, user, doc => removeDietItem(doc, text(body.id)));
+  },
+
+  // One meal of the diet, eaten: into the day's diary.
+  'POST /api/diet/log': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    diaryWrite(req, res, user, doc => once(doc, body.cid, d => addMeal(d, { date: text(body.date), slot: text(body.slot) }, mealEntries(d, text(body.slot)))));
   },
 
   'POST /api/diary/water': async (req, res) => {
