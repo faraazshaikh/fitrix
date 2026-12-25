@@ -4052,7 +4052,7 @@ paths:
       tags: [data]
       operationId: setupSave
       summary: Save my first setup
-      description: "Keeps the answers (goal, sex, dob, heightCm, weightKg, days, minutes, place, experience, job, injuries, allergies, diet, meals, dislikes, health and doctorOk (the closed lists of api/setup.js), injuryNote, allergyNote and dietNote for what is typed under other, and fat {now, goal} with the goal fat) in my diary, and sets Coach's goal and my daily targets from them. A trainer's plan keeps its own targets."
+      description: "Keeps the answers (goals, one or more of lose, fat, gain, recomp, strength, general and endurance; goal, the one that names the target; sex, dob, heightCm, weightKg, days, minutes, place, experience, job, injuries, allergies, diet, meals, dislikes, health and doctorOk (the closed lists of api/setup.js), injuryNote, allergyNote and dietNote for what is typed under other, and fat {now, goal} with the goal fat) in my diary, and sets Coach's goal and my daily targets from them. A trainer's plan keeps its own targets."
       requestBody:
         required: true
         content:

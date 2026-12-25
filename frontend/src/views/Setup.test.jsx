@@ -104,13 +104,29 @@ describe('the first setup', () => {
     expect(host.querySelector('.calm-num')).toBeNull(); expect(text()).toContain('No calorie target'); expect(text()).toMatch(/GP/)
   })
   it('a body fat goal: its own question, a tape for who does not know, and the weight it stands for', async () => {
-    await show({ measurements: [{ d: '2026-12-01', waist: 92, neck: 38 }] }); await press('Reach a body fat %'); await go(); await press('No old data'); await go(); await about(); await go()
-    expect(host.querySelector('h1').textContent).toBe('Body fat'); await put('Goal', '18'); expect(host.querySelector('.calm-do').disabled).toBe(true)
+    await show({ measurements: [{ d: '2026-12-01', waist: 92, neck: 38 }] }); await press('Reach a body fat %')
+    const row = field('To what?'); expect(document.activeElement).toBe(row); expect(row.closest('label').previousElementSibling).toBe(button('Reach a body fat %')); expect(host.querySelector('.calm-do').disabled).toBe(true)
+    await put('To what?', '9'); expect(host.querySelector('[role=alert]').textContent).toMatch(/no lower than 10%/); expect(host.querySelector('.calm-do').disabled).toBe(true)
+    await put('To what?', '18'); expect(host.querySelector('[role=alert]')).toBeNull(); await go(); await press('No old data'); await go(); await about(); await go()
+    expect(host.querySelector('h1').textContent).toBe('Body fat'); expect(field('Goal').value).toBe('18'); expect(host.querySelector('.calm-do').disabled).toBe(true)
     await press('Measure it with a tape'); expect(field('Waist').value).toBe('36.2'); expect(Number(field('Now').value)).toBeGreaterThan(18)
     await put('Now', '25'); expect(text()).toContain('About 6.7 kg of fat to lose, to about 71 kg.'); await go()
     await put('Where', 'full'); await put('Experience', 'regular'); await put('Job', 'desk'); await go(); await press('None'); await go(); await press('None'); await go(); await press('Halal'); await go(); await press('None of these'); await go()
     expect(text()).toContain('Your target to reach 18% body fat'); expect(host.querySelector('.calm-num').textContent).toBe('1,940'); expect(text()).toContain('about 19 weeks')
     await press('Start'); expect(server.calls.at(-1)[1].answers.fat).toEqual({ now: 25, goal: 18 }); expect(useStore.getState().S.targetW).toBe(71.3)
+  })
+  it('several goals: picked and taken back, one line for what they do together, and sent as picked', async () => {
+    await show(); await press('Build muscle'); await press('Lose fat'); expect(text()).toContain('A small cut, so you lose fat while you build muscle.')
+    await press('Get stronger'); expect(text()).toContain('Get stronger doesn\'t change your calories.')
+    await press('Build muscle'); expect(button('Build muscle').getAttribute('aria-pressed')).toBe('false'); expect(text()).toContain('keep your muscle. Get stronger'); await press('Build muscle')
+    await go(); await press('No old data'); await go(); await about(); await go(); await put('Where', 'full'); await put('Experience', 'regular'); await put('Job', 'desk'); await go()
+    for (const x of ['None', 'None', 'Halal', 'None of these']) { await press(x); await go() }
+    expect(text()).toContain('Your target to lose fat and build muscle'); expect(host.querySelector('.calm-num').textContent).toBe('2,220')
+    await press('Start'); expect(server.calls.at(-1)[1].answers).toMatchObject({ goal: 'recomp', goals: ['lose', 'gain', 'strength'] })
+  })
+  it('weigh-ins that are here already count as old data', async () => {
+    await show({ bodyweight: [{ d: '2026-09-05', w: 82.4 }, { d: '2026-09-12', w: 81 }], measurements: [{ d: '2026-09-12', waist: 86 }] }); await press('Lose fat'); await go()
+    expect(text()).toContain('In Fitrix now: 2 weigh-ins, 1 day of measurements.'); expect(host.querySelector('.calm-do').disabled).toBe(false)
   })
   it('no answer from the server at the end: the answers stay and Try again works', async () => {
     await show(); await toHealth(); await press('None of these'); server.fail = new Error('no network'); await go()

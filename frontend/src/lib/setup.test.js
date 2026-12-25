@@ -27,6 +27,22 @@ describe('the setup', () => {
     expect(app.problem('allergies', { ...FULL, allergies: ['other'] }, NOW)).toBe(''); expect(app.problem('allergies', { ...FULL, allergies: ['other'], allergyNote: 'kiwi' }, NOW)).toBeNull()
     expect(app.problem('food', { ...FULL, diet: 'other' }, NOW)).toBe(''); expect(app.problem('food', { ...FULL, diet: 'other', dietNote: 'no beef' }, NOW)).toBeNull(); expect(app.problem('old', { ...FULL, old: '' }, NOW)).toBe('')
   })
+  it('several goals: every mix comes out the same as on the server, and the words fit', () => {
+    const ids = app.GOALS.map(g => g[0]); expect(ids).toEqual(server.GOALS)
+    for (let n = 1; n < 128; n++) {
+      const goals = ids.filter((_, i) => n >> i & 1), a = { ...FULL, goals, goal: app.mainGoal(goals), fat: { now: 25, goal: 18 } }
+      expect([goals, app.paceOf(goals), app.mainGoal(goals)]).toEqual([goals, server.paceOf(goals), server.mainGoal(goals)])
+      const c = server.cleanSetup(a, NOW); expect(c.answers.goals).toEqual(goals)
+      const r = server.workOut(c.answers, { now: NOW }), e = app.explain(a, r); expect(app.goalNote(goals)).toBeTruthy(); expect(app.targetTitle(a) + e.why + e.way + app.goalNote(goals)).not.toMatch(/undefined|null/)
+      expect(r.targets.kcal).toBe({ lose: 1940, recomp: 2220, gain: 2640 }[app.paceOf(goals)] || 2340)
+      let b = app.EMPTY; for (const g of [...goals].reverse()) b = { ...b, ...app.pickGoal(b, g) }
+      expect(b.goals).toEqual(goals); for (const g of goals) b = { ...b, ...app.pickGoal(b, g) }; expect([b.goals, b.goal]).toEqual([[], ''])
+    }
+  })
+  it('a body fat with muscle: slower, and it says so', () => {
+    const r = says({ goals: ['fat', 'gain'], goal: 'fat', fat: { now: 25, goal: 18 } }); expect(r.way).toMatch(/or a little more with new muscle.*Without the muscle goal it goes faster/)
+    expect(app.targetTitle({ goals: ['fat', 'gain'], goal: 'fat', fat: { goal: 18 } })).toBe('Your target to reach 18% body fat and build muscle')
+  })
   it('a body fat goal: the same limits as the server, and nothing scolded half typed', () => {
     expect(app.FAT_FLOOR).toEqual(server.FAT_FLOOR); expect(app.weightAtFat(78, 25, 18)).toBe(server.weightAtFat(78, 25, 18)); expect(app.stepsFor(FULL)).not.toContain('fat')
     const f = (now, goal, over = {}) => app.problem('fat', { ...FULL, goal: 'fat', ...over, fat: { now, goal } }, NOW)

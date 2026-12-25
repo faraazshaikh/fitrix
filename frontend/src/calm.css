@@ -130,6 +130,7 @@ body.resting .calm{--calm-b:176px}
 .setup .calm-field input[type=date]{min-width:9.5em;-webkit-appearance:none;appearance:none}
 .setup .calm-field input[type=date]::-webkit-date-and-time-value{text-align:end}
 .setup-gap{height:20px}
+.calm .setup-hint{margin:0 0 10px;color:var(--label-2)}
 .calm .setup-warn{padding:10px 0 14px;font-size:1.0625rem;font-weight:500;line-height:1.4;color:var(--label)}
 /* A long list goes under a plain foot, never behind the button itself. */
 .setup .calm-foot,.diet .calm-foot{margin-top:0;padding-bottom:calc(24px + var(--sab))}

@@ -39,6 +39,18 @@ const change = (goal, burn) => ({ lose: -400, fat: -400, gain: 300, recomp: -0.0
 const FACTORS = [1.375, 1.55, 1.725, 1.9];
 const factorOf = a => FACTORS[(a.days <= 3 ? 0 : a.days <= 5 ? 1 : 2) + (a.job === 'heavy' ? 1 : 0)];
 
+/** Several goals at once give one direction for the calories: fat loss with muscle is a recomposition, and
+ * strength, fitness and endurance move nothing beside another goal. `goals` is in the order of GOALS. */
+export function paceOf(goals) {
+  const has = g => goals.includes(g), down = has('lose') || has('fat');
+  if (has('recomp') || (down && has('gain'))) return 'recomp';
+  return down ? 'lose' : has('gain') ? 'gain' : goals[0];
+}
+/** The one goal that names the target: a body fat to reach, or else what the calories follow. */
+export const mainGoal = goals => (goals.includes('fat') ? 'fat' : paceOf(goals));
+/** Answers from before Dec 2026 hold one goal. */
+export const goalsOf = a => (Array.isArray(a.goals) && a.goals.length ? a.goals : [a.goal]);
+
 const bmi = (kg, cm) => kg / (cm / 100) ** 2;
 const record = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const bad = (error, code) => ({ error, code });
@@ -72,6 +84,10 @@ function cleanFat(raw, sex, kg, cm) {
 export function cleanSetup(raw, now = Date.now()) {
   if (!record(raw)) return bad('answers missing', 'answers');
   if (!GOALS.includes(raw.goal)) return bad('choose a goal', 'goal');
+  const picked = ticks(raw.goals, GOALS);
+  if (!picked) return bad('goals must come from the list', 'goal');
+  // An app from before several goals sends the one it knows, perhaps beside an older list: the one wins.
+  const goals = picked.length && mainGoal(picked) === raw.goal ? picked : [raw.goal];
   if (raw.sex !== 'male' && raw.sex !== 'female') return bad('choose male or female', 'sex');
   const age = ageOf(raw.dob, now);
   if (age == null || age > 100) return bad('check the date of birth', 'dob');
@@ -96,7 +112,7 @@ export function cleanSetup(raw, now = Date.now()) {
   const note = (on, v) => (on ? words(v, 200) : '');
   return {
     answers: {
-      goal: raw.goal, sex: raw.sex, dob: raw.dob, heightCm: Math.round(raw.heightCm * 10) / 10, weightKg: Math.round(raw.weightKg * 10) / 10,
+      goal: raw.goal, goals, sex: raw.sex, dob: raw.dob, heightCm: Math.round(raw.heightCm * 10) / 10, weightKg: Math.round(raw.weightKg * 10) / 10,
       days: raw.days, minutes: raw.minutes, place: raw.place, experience: raw.experience, job: raw.job,
       injuries, allergies, diet: raw.diet, meals: raw.meals, dislikes: words(raw.dislikes, 200), health,
       injuryNote: note(injuries.includes('other'), raw.injuryNote), allergyNote: note(allergies.includes('other'), raw.allergyNote), dietNote: note(raw.diet === 'other', raw.dietNote),
@@ -118,7 +134,7 @@ export function workOut(a, { expenditure = null, paused = false, now = Date.now(
   const ten = n => Math.round(n / 10) * 10;
   for (const h of ['pregnant', 'eating']) if (a.health.includes(h)) return { targets: null, burn: null, real: false, held: h };
   const thin = bmi(a.weightKg, a.heightCm) < THIN_BMI;
-  let by = change(a.goal, burn);
+  let by = change(paceOf(goalsOf(a)), burn);
   const held = by < 0 ? (a.health.length && !a.doctorOk ? 'health' : thin ? 'thin' : paused ? 'paused' : null) : null;
   if (held) by = 0;
   let kcal = burn + by;
@@ -144,7 +160,7 @@ export function saveSetup(doc, a, r, { keepTargets = false, now = Date.now() } =
   const at = new Date(now).toISOString();
   doc.setup = { v: SETUP_VERSION, at: (doc.setup && doc.setup.at) || at, updatedAt: at, answers: a };
   delete doc.setupSkipped;
-  doc.goal = COACH_GOAL[a.goal];
+  doc.goal = COACH_GOAL[paceOf(goalsOf(a))];
   if (!keepTargets) doc.targets = r.targets ? { ...r.targets, water: (doc.targets && doc.targets.water) || DEFAULT_WATER_ML } : null;
   return { ok: true, targets: doc.targets || null };
 }

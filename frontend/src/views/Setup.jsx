@@ -15,7 +15,7 @@ import { importFromApp } from '../sheets.jsx'
 import { fromMeasurementDisplay, latestMeasurement, lengthKey, toMeasurementDisplay } from '../lib/measurements.js'
 import { navyBodyFat } from '../lib/body-calc.js'
 import { NumberField } from '../components/ui.jsx'
-import { ALLERGIES, CHEST_PAIN, DAYS, DAYS_NOTE, DIETS, EMPTY, EXPERIENCE, GOALS, INJURIES, JOBS, MEALS, MINUTES, PLACES, canClear, explain, healthFor, healthNote, problem, reach, stepsFor, targetTitle, toggle, weightAtFat } from '../lib/setup.js'
+import { ALLERGIES, CHEST_PAIN, DAYS, DAYS_NOTE, DIETS, EMPTY, EXPERIENCE, GOALS, INJURIES, JOBS, MEALS, MINUTES, PLACES, canClear, explain, goalNote, goalsOf, healthFor, healthNote, pickGoal, problem, reach, stepsFor, targetTitle, toggle, weightAtFat } from '../lib/setup.js'
 
 const LB = 2.20462
 const kgOf = (w, unit) => Math.round((unit === 'lb' ? w / LB : w) * 10) / 10
@@ -36,6 +36,12 @@ function Box({ label, hint, value, onChange, open = false }) {
   return <textarea ref={ref} className="setup-box" rows={2} maxLength={200} aria-label={label} placeholder={hint} value={value} onChange={e => onChange(e.target.value)} />
 }
 
+/** The percentage, straight under "Reach a body fat %". Where someone is now comes after "About you". */
+function GoalFat({ a, set, open }) {
+  const row = useRef(null)
+  useEffect(() => { if (open && !a.fat.goal) { row.current.querySelector('input').focus({ preventScroll: true }); row.current.scrollIntoView?.({ block: 'center' }) } }, [])
+  return <label ref={row} className="calm-field"><span>To what?</span><NumberField nullable value={a.fat.goal} onChange={v => set({ fat: { ...a.fat, goal: v } })} placeholder="0" /><i>%</i></label>
+}
 /** Body fat now and wanted. Someone who does not know theirs measures it with a tape. */
 function BodyFat({ a, set, S }) {
   const key = lengthKey(S), unit = key === 'lb' ? 'in' : 'cm'
@@ -80,7 +86,7 @@ function OldData({ old, setOld }) {
   useEffect(() => {
     if (MOBILE) nativePlatform().then(async p => { if (p !== 'android') return; setAndroid(true); const h = await loadHealth(); setBand(!!h.readDaily && !!h.shareWeekly) }).catch(() => {})
   }, [])
-  const some = added || band || S.workouts.length > 0
+  const some = added || band || S.workouts.length > 0 || S.bodyweight.length > 0
   useEffect(() => { if (some && !old) setOld('some') }, [some])
   const connect = async () => {
     setBusy(true)
@@ -92,6 +98,7 @@ function OldData({ old, setOld }) {
       setBand(!!h.shareWeekly)
     } catch { toast('Could not connect. You can do it later in Settings.') } finally { setBusy(false) }
   }
+  const have = [[S.workouts, 'workout'], [S.bodyweight, 'weigh-in'], [S.measurements || [], 'day of measurements', 'days of measurements']].filter(([l]) => l.length).map(([l, one, more = one + 's']) => `${l.length} ${l.length === 1 ? one : more}`)
   const row = (label, hint, onClick, on = false) => <button type="button" className={'setup-pick' + (on ? ' on' : '')} disabled={!onClick || busy} onClick={onClick || undefined}><span>{label}</span><em>{hint}</em></button>
   return <>
     <h1 className="setup-title">Do you have old data?</h1>
@@ -102,7 +109,7 @@ function OldData({ old, setOld }) {
     <input ref={file} type="file" hidden aria-label="File from another app" accept=".csv,.xml,.json,text/csv,text/xml,application/json"
       onChange={e => { const f = e.target.files[0]; if (f) importFromApp(f, () => setAdded(true)); e.target.value = '' }} />
     <p className="calm-note">A file brings your old workouts and weight. Mi Fitness brings your steps and sleep, and their weekly averages go to your own Fitrix server.</p>
-    {S.workouts.length > 0 && <p className="calm-note">{S.workouts.length} {S.workouts.length === 1 ? 'workout is' : 'workouts are'} in Fitrix now.</p>}
+    {have.length > 0 && <p className="calm-note">In Fitrix now: {have.join(', ')}.</p>}
   </>
 }
 
@@ -118,6 +125,7 @@ export default function Setup() {
   const [err, setErr] = useState(null)
   const [result, setResult] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [tapped, setTapped] = useState(false)   // a goal was tapped here, not only filled in from before
 
   const steps = stepsFor(a || EMPTY)
   const want = Math.max(0, Math.min(steps.length - 1, parseInt(params.get('q'), 10) - 1 || 0))
@@ -129,7 +137,7 @@ export default function Setup() {
       if (r.state === 'done' && want > 0) return nav('/home', { replace: true })
       const last = S.bodyweight.at(-1)
       const had = r.answers, fat = latestMeasurement(S, 'bodyFat')?.value
-      const now = { ...EMPTY, ...(fat ? { fat: { now: fat, goal: null } } : {}), ...had, ...(had ? { none: { injuries: !had.injuries?.length, allergies: !had.allergies?.length, health: !had.health?.length }, old: 'seen' } : {}), ...(last ? { weightKg: kgOf(last.w, S.unit) } : {}) }
+      const now = { ...EMPTY, ...(fat ? { fat: { now: fat, goal: null } } : {}), ...had, ...(had ? { goals: goalsOf(had), none: { injuries: !had.injuries?.length, allergies: !had.allergies?.length, health: !had.health?.length }, old: 'seen' } : {}), ...(last ? { weightKg: kgOf(last.w, S.unit) } : {}) }
       draft = { uid: user.id, state: r.state, a: now }
       setState(r.state); setA(now)
     } catch (e) { setErr(e.data?.code === 'damaged' ? e.message : 'Your Fitrix server could not be reached.') }
@@ -172,7 +180,7 @@ export default function Setup() {
     <button type="button" className="calm-link quiet" onClick={() => leave('/train')}>Go to Train</button></div>}</div>
 
   const wrong = problem(step, a)
-  const goal = GOALS.find(g => g[0] === a.goal)
+  const goals = goalsOf(a)
   const box = (key, label, hint, open = true) => <Box label={label} hint={hint} open={open} value={a[key]} onChange={v => set({ [key]: v })} />
   const many = (key, options, none, under) => <Picks options={[...options, ['none', none]]} under={under}
     has={id => (id === 'none' ? !!a.none[key] && !a[key].length : a[key].includes(id))}
@@ -184,8 +192,9 @@ export default function Setup() {
     <div className="setup-line" role="progressbar" aria-label="Setup" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={i + 1}><span style={{ width: (i + 1) / steps.length * 100 + '%' }} /></div>
     <div className="setup-body" key={step}>
       {step === 'goal' && <><h1 className="setup-title">What do you want to achieve?</h1>
-        <Picks options={GOALS} has={id => a.goal === id} pick={id => set({ goal: id })} />
-        {goal && <p className="calm-note">{goal[2]}</p>}</>}
+        <p className="calm-label setup-hint">Pick one or more.</p>
+        <Picks options={GOALS} has={id => goals.includes(id)} pick={id => { setTapped(true); set(pickGoal(a, id)) }} under={{ fat: <GoalFat a={a} set={set} open={tapped} /> }} />
+        {(wrong || goals.length > 0) && <p className="calm-note" role={wrong ? 'alert' : undefined}>{wrong || goalNote(goals)}</p>}</>}
       {step === 'old' && <OldData old={a.old} setOld={v => set({ old: v })} />}
       {step === 'fat' && <BodyFat a={a} set={set} S={S} />}
       {step === 'about' && <><h1 className="setup-title">About you</h1>

@@ -10,8 +10,32 @@ export const GOALS = [
   ['general', 'General fitness', 'Feel fitter, at about the same weight.'],
   ['endurance', 'Endurance', 'Go for longer, at about the same weight.'],
 ]
+// Several goals at once: the same rules as api/setup.js, which decides.
+export const goalsOf = a => (a.goals?.length ? a.goals : a.goal ? [a.goal] : [])
+export function paceOf(goals) {
+  const has = g => goals.includes(g), down = has('lose') || has('fat')
+  if (has('recomp') || (down && has('gain'))) return 'recomp'
+  return down ? 'lose' : has('gain') ? 'gain' : goals[0] || ''
+}
+export const mainGoal = goals => (goals.includes('fat') ? 'fat' : paceOf(goals))
+/** A goal tapped on or off: the list in its own order, and the one that names the target. */
+export function pickGoal(a, id) {
+  const now = goalsOf(a), goals = GOALS.map(g => g[0]).filter(g => (g === id ? !now.includes(g) : now.includes(g)))
+  return { goals, goal: mainGoal(goals) }
+}
+const label = id => GOALS.find(g => g[0] === id)[1]
+/** The line under the goals: what the ones picked do together. */
+export function goalNote(goals) {
+  if (goals.length < 2) return goals.length ? GOALS.find(g => g[0] === goals[0])[2] : ''
+  const pace = paceOf(goals), still = goals.filter(g => ['strength', 'general', 'endurance'].includes(g))
+  if (still.length === goals.length) return 'Eat about what you burn.'
+  const does = { recomp: 'A small cut, so you lose fat while you build muscle. It takes longer than losing fat alone.', lose: 'Eat a little less than you burn, and keep your muscle.', gain: 'Eat a little more than you burn, and train hard.' }[pace]
+  const names = still.map((g, i) => (i ? label(g).toLowerCase() : label(g)))
+  return does + (still.length ? ` ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) + ' don\'t' : names[0] + ' doesn\'t'} change your calories.` : '')
+}
 /** "Your target to lose fat", "Your target to reach 18% body fat". */
-export const targetTitle = a => 'Your target ' + { fat: `to reach ${a.fat?.goal}% body fat`, lose: 'to lose fat', gain: 'to build muscle', recomp: 'for body recomp', strength: 'to get stronger', general: 'for general fitness', endurance: 'for endurance' }[a.goal]
+const named = a => (paceOf(goalsOf(a)) !== 'recomp' ? a.goal : a.goal === 'fat' ? 'fatMuscle' : goalsOf(a).includes('recomp') ? 'recomp' : 'loseMuscle')
+export const targetTitle = a => 'Your target ' + { fatMuscle: `to reach ${a.fat?.goal}% body fat and build muscle`, loseMuscle: 'to lose fat and build muscle', fat: `to reach ${a.fat?.goal}% body fat`, lose: 'to lose fat', gain: 'to build muscle', recomp: 'for body recomp', strength: 'to get stronger', general: 'for general fitness', endurance: 'for endurance' }[named(a)]
 export const PLACES = [['full', 'Full gym'], ['basic', 'Basic gym'], ['home', 'Home, some kit'], ['none', 'Home, no kit']]
 export const EXPERIENCE = [['new', 'New to lifting'], ['returning', 'Back after a break'], ['regular', 'Train regularly']]
 export const JOBS = [['desk', 'Desk'], ['feet', 'On my feet'], ['heavy', 'Heavy work']]
@@ -37,8 +61,8 @@ export function healthNote(a) {
 }
 
 // The body fat question comes only with that goal.
-export const stepsFor = a => ['goal', 'old', 'about', ...(a.goal === 'fat' ? ['fat'] : []), 'training', 'injuries', 'allergies', 'food', 'health', 'target']
-export const EMPTY = { goal: '', sex: '', dob: '', heightCm: null, weightKg: null, days: 3, minutes: 60, place: '', experience: '', job: '', injuries: [], allergies: [], diet: '', meals: 3, dislikes: '', health: [], fat: { now: null, goal: null }, injuryNote: '', allergyNote: '', dietNote: '', doctorOk: false,
+export const stepsFor = a => ['goal', 'old', 'about', ...(goalsOf(a).includes('fat') ? ['fat'] : []), 'training', 'injuries', 'allergies', 'food', 'health', 'target']
+export const EMPTY = { goal: '', goals: [], sex: '', dob: '', heightCm: null, weightKg: null, days: 3, minutes: 60, place: '', experience: '', job: '', injuries: [], allergies: [], diet: '', meals: 3, dislikes: '', health: [], fat: { now: null, goal: null }, injuryNote: '', allergyNote: '', dietNote: '', doctorOk: false,
   // Only here, for the screens: "None" was tapped, and what was said about old data ('no', 'some' or 'seen').
   none: {}, old: '' }
 export const NOTE = { injuries: 'injuryNote', allergies: 'allergyNote', food: 'dietNote' }
@@ -55,11 +79,12 @@ const within = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi
 // The leanest goal (api/setup.js FAT_FLOOR), and the weight a body fat stands for with all the muscle kept.
 export const FAT_FLOOR = { male: 10, female: 18 }
 export const weightAtFat = (kg, now, goal) => Math.round(kg * (100 - now) / (100 - goal) * 10) / 10
+const tooLean = floor => `Fitrix goes no lower than ${floor}%. Leaner than that needs a professional beside you.`
 function fatProblem(a) {
   const { now, goal } = a.fat || {}, floor = FAT_FLOOR[a.sex] || 18
   if (now > 60) return 'Body fat now must be 60% or less.'
   // Half typed ("1" of "18") is not wrong yet.
-  if (goal && goal < floor && goal >= 4) return `Fitrix goes no lower than ${floor}%. Leaner than that needs a professional beside you.`
+  if (goal && goal < floor && goal >= 4) return tooLean(floor)
   if (now >= (floor > 10 ? 10 : 7) && now <= floor) return `You are already at the leanest Fitrix goes, ${floor}%. Pick another goal.`
   if (!(now >= floor) || !(goal >= floor)) return ''
   if (goal >= now) return 'Your goal must be under what you have now.'
@@ -69,7 +94,14 @@ function fatProblem(a) {
 
 /** What keeps someone on a step: '' for something not answered yet, a sentence for an answer that cannot be right, or null. */
 export function problem(step, a, now = new Date()) {
-  if (step === 'goal') return a.goal ? null : ''
+  if (step === 'goal') {
+    const goals = goalsOf(a), to = a.fat?.goal
+    if (!goals.includes('fat')) return goals.length ? null : ''
+    // Who someone is comes later, so only what is too lean for anybody is said here. "1" of "15" is not wrong yet.
+    const floor = FAT_FLOOR[a.sex] || FAT_FLOOR.male
+    if (!to || to < 4) return ''
+    return to < floor ? tooLean(floor) : to >= 60 ? 'Your goal must be under 60%.' : null
+  }
   if (step === 'about') {
     const age = ageFrom(a.dob, now)
     if (age != null && (age > 100 || age < 0)) return 'Check the date of birth.'
@@ -96,7 +128,7 @@ export const DAYS_NOTE = 'Put the days you really train now, not the plan. They 
 
 const n = v => Number(v).toLocaleString('en-GB')
 const WHY = {
-  lose: 'About 400 less a day loses fat at a safe pace.', fat: 'About 400 less a day loses fat at a safe pace.', gain: 'About 300 more a day builds muscle without much fat.',
+  lose: 'About 400 less a day loses fat at a safe pace.', gain: 'About 300 more a day builds muscle without much fat.',
   recomp: 'A little less loses fat while you still build muscle.', strength: 'Eating the same keeps you fuelled to lift more.',
   general: 'Eating the same keeps your weight steady.', endurance: 'Eating the same keeps you fuelled to go longer.',
 }
@@ -113,10 +145,10 @@ export function explain(a, r) {
   if (r.fromPlan) return { why: 'These numbers come from your trainer\'s plan.', doctor: doctor ? 'Please see a doctor before you start.' : '', tune: '' }
   // The floor or the weekly limit can leave less of a cut than the goal's usual one: say what it is.
   const cut = r.burn - r.targets.kcal
-  const short = (a.goal === 'lose' || a.goal === 'fat') && !r.held && cut < 390
-  const why = `You burn about ${n(r.burn)}${r.real ? ', going by your own weight and food' : ''}. ` + (r.held ? HELD[r.held] + (r.held === 'health' && canClear(a.health) ? ' If your doctor is fine with your goal, go back and tick that.' : '') : short ? (cut > 0 ? `This is about ${n(cut)} less, as far as is safe for you.` : 'Going lower would not be safe for you, so the target matches that.') : WHY[a.goal])
+  const pace = paceOf(goalsOf(a)), short = pace === 'lose' && !r.held && cut < 390
+  const why = `You burn about ${n(r.burn)}${r.real ? ', going by your own weight and food' : ''}. ` + (r.held ? HELD[r.held] + (r.held === 'health' && canClear(a.health) ? ' If your doctor is fine with your goal, go back and tick that.' : '') : short ? (cut > 0 ? `This is about ${n(cut)} less, as far as is safe for you.` : 'Going lower would not be safe for you, so the target matches that.') : WHY[pace])
   const f = r.fat, long = f?.weeks >= 26
-  const way = f ? `At ${f.goal}% you would weigh about ${Math.round(f.toKg)} kg.` + (f.weeks ? ` At this pace that takes about ${long ? Math.round(f.weeks / 4.345) + ' months' : f.weeks === 1 ? 'a week' : f.weeks + ' weeks'}.` : '') : ''
+  const way = f ? `At ${f.goal}% you would weigh about ${Math.round(f.toKg)} kg${pace === 'recomp' ? ', or a little more with new muscle' : ''}.` + (f.weeks ? ` At this pace that takes about ${long ? Math.round(f.weeks / 4.345) + ' months' : f.weeks === 1 ? 'a week' : f.weeks + ' weeks'}.${pace === 'recomp' ? ' Without the muscle goal it goes faster.' : ''}` : '') : ''
   if (r.noProtein) return { why, way, doctor: 'Please ask your doctor or kidney dietitian how much protein is right for you.', tune: '' }
   return { why, way, doctor: doctor ? 'Please see a doctor before you start.' : '', tune: doctor || r.real ? '' : 'Coach fine-tunes it from your real weight and food.' }
 }

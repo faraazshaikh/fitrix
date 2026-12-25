@@ -343,7 +343,7 @@ test('first setup: own only, checked, worked out by the server, and an allergy m
   assert.equal((await h.call('POST', '/api/setup', { answers }, as(A))).status, 200);
   const d = (await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A))).body;
   assert.equal(d.setup, 'done'); assert.equal(d.targets.kcal, p.body.targets.kcal); assert.equal(d.targets.water, 3100); assert.equal(d.targetsFrom, 'own');
-  assert.deepEqual((await h.call('GET', '/api/setup', undefined, as(A))).body, { state: 'done', answers: { ...answers, injuryNote: '', allergyNote: 'kiwi', dietNote: '', doctorOk: false } });
+  assert.deepEqual((await h.call('GET', '/api/setup', undefined, as(A))).body, { state: 'done', answers: { ...answers, goals: ['lose'], injuryNote: '', allergyNote: 'kiwi', dietNote: '', doctorOk: false } });
   assert.deepEqual((await h.call('GET', '/api/setup', undefined, as(C))).body, { state: 'new', answers: null });
   // A partner sees the week, never the answers.
   const code = (await h.call('POST', '/api/partner/code', {}, as(A))).body.code; await h.call('POST', '/api/partner/join', { code }, as(B));

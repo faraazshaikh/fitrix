@@ -6,6 +6,9 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 
 ## Unreleased
 
+**More than one goal.** In the setup you can pick several goals together, such as a body fat % and more
+muscle, and Fitrix says what they do to your calories. The body fat % you want is asked right there.
+
 **Coach after a break.** If you did not weigh in for more than four weeks, Coach starts from your new
 weight instead of mixing it with the old one for weeks.
 

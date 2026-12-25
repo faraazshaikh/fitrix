@@ -133,3 +133,14 @@ test('coachLimit and cutsPaused', () => {
   assert.equal(coachLimit({}), null); assert.equal(coachLimit({ setup: { answers: clean({}) } }), null); assert.equal(coachLimit({ setup: { answers: clean({}) } }, 50), 'no-cut');
   assert.equal(cutsPaused({}, day(0)), false); assert.equal(cutsPaused({ coach: { holdUntil: day(1) } }, day(0)), true); assert.equal(cutsPaused({ coach: { holdUntil: day(0) } }, day(0)), false); assert.equal(cutsPaused({ coach: { noCutUntil: day(0) } }, day(0)), true);
 });
+
+test('several goals: one direction for the calories and for Coach, and an older app still works', () => {
+  const go = (goal, goals) => { const doc = {}, a = clean({ goal, goals }); saveSetup(doc, a, workOut(a, { now: NOW }), { now: NOW }); return [a.goals.join(), doc.targets.kcal, doc.goal]; };
+  assert.deepEqual(go('fat', ['gain', 'fat']), ['fat,gain', 2220, 'recomp']); assert.deepEqual(go('recomp', ['lose', 'gain']), ['lose,gain', 2220, 'recomp']);
+  assert.deepEqual(go('lose', ['lose', 'strength', 'endurance']), ['lose,strength,endurance', 1940, 'lose']); assert.deepEqual(go('gain', ['gain', 'strength']), ['gain,strength', 2640, 'gain']);
+  assert.deepEqual(go('strength', ['strength', 'endurance']), ['strength,endurance', 2340, 'maintain']);
+  assert.deepEqual(go('lose', undefined), ['lose', 1940, 'lose']); assert.deepEqual(go('gain', ['fat', 'gain']), ['gain', 2640, 'gain'], 'one goal beside an older list: the one wins');
+  assert.equal(cleanSetup({ ...RAW, goals: ['shred'] }, NOW).code, 'goal'); assert.equal(cleanSetup({ ...RAW, goals: 'lose' }, NOW).code, 'goal');
+  const { goals, ...old } = clean({ goal: 'lose' }); assert.equal(goals.length, 1); assert.equal(workOut(old, { now: NOW }).targets.kcal, 1940, 'answers kept before');
+  for (const h of ['heart', 'kidney']) assert.equal(out({ goal: 'fat', goals: ['fat', 'gain'], health: [h] }).held, 'health'); assert.equal(out({ goal: 'recomp', goals: ['lose', 'gain'], health: ['eating'] }).targets, null);
+});
