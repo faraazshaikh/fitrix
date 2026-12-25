@@ -113,7 +113,8 @@ export function planChanges(items, { kcal, p = null, cut = true }) {
     }
     // Still well short of protein: the room is for a protein food (proteinIdeas), not for more rice.
     if (p != null && total('p') < p * 0.92) continue;
-    up(() => best(items.filter(i => q(i) >= i.qty && q(i) + stepOf(i) <= max(i) && mayTouch(i) && !isLight(i) && total('kcal') + i.one.kcal * stepOf(i) <= kcal + tol && (p == null ? density(i) < 0.2 : true)),
+    // Enough protein: what is missing now is plain food, not a sixth egg.
+    up(() => best(items.filter(i => q(i) >= i.qty && q(i) + stepOf(i) <= max(i) && mayTouch(i) && !isLight(i) && total('kcal') + i.one.kcal * stepOf(i) <= kcal + tol && density(i) < (p == null ? 0.2 : PROTEIN_FOOD)),
       x => (q(x) > x.qty ? 1e6 : 0) + x.one.kcal * x.qty * (density(x) >= 0.08 || p == null ? 1 : 0.2)), () => total('kcal') < kcal - tol);
   }
   // Not worth asking of anyone: a diet that is about right on calories, for a gram or two of protein.

@@ -12,7 +12,10 @@ import { isoOf, todayISO } from '../lib/format.js'
 
 const server = vi.hoisted(() => ({ day: null, err: null }))
 vi.mock('../lib/api.js', () => ({ api: vi.fn(async path => { if (server.err) throw server.err; if (path.startsWith('/api/diary/day')) return server.day; throw new Error('unexpected ' + path) }), IS_ANDROID: false, DEMO: false }))
+const phone = vi.hoisted(() => ({ daily: null }))
+vi.mock('../components/DailyHealth.jsx', () => ({ useDailyHealth: () => phone.daily }))
 import Today from './Today.jsx'
+import { stepsText, usualSteps } from '../components/StepsLine.jsx'
 import Train, { usualMinutes, weekDots } from './Train.jsx'
 import Me, { photoNear, weightLine, whenText } from './Me.jsx'
 
@@ -30,7 +33,7 @@ const button = label => [...host.querySelectorAll('button')].find(b => b.textCon
 const click = b => act(async () => b.click())
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  was = useStore.getState(); localStorage.clear(); server.err = null
+  was = useStore.getState(); localStorage.clear(); server.err = null; phone.daily = null
   server.day = { food: [], totals: { kcal: 1440, p: 88 }, water: 0, targets: { kcal: 2300, p: 140 }, targetsFrom: 'own' }
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
 })
@@ -47,6 +50,22 @@ describe('Today', () => {
     expect(host.querySelectorAll('.calm-do')).toHaveLength(1)
     expect(host.querySelector('svg, .card')).toBeNull()
     await click(host.querySelector('.calm-open')); expect(path).toBe('/food')
+  })
+  it('steps: nothing where the phone reads none; else the count, a goal of your own, and no goal again', async () => {
+    await show(<Today />); expect(text()).not.toContain('steps')
+    phone.daily = { [today]: { steps: 6240 }, [addDays(today, -1)]: { steps: 9000 }, [addDays(today, -2)]: { steps: 8000 } }
+    const sheet = async () => { const h = document.createElement('div'); document.body.appendChild(h); const r = createRoot(h); await act(async () => r.render(useUI.getState().sheets.at(-1).render(() => {}))); return [h, () => { act(() => r.unmount()); h.remove() }] }
+    await show(<Today />); expect(text()).toContain('6,240 steps'); await click(button('6,240 steps'))
+    let [h, done] = await sheet(); expect(h.textContent).toContain('about 8,500 a day'); expect(h.textContent).not.toContain('No goal')
+    await click([...h.querySelectorAll('button')].find(b => b.textContent === 'Save')); done()
+    expect(useStore.getState().S.stepGoal).toBe(8500); expect(text()).toContain('6,240 of 8,500 steps')
+    await click(button('6,240 of')); [h, done] = await sheet(); await click([...h.querySelectorAll('button')].find(b => b.textContent.includes('No goal'))); done()
+    expect(useStore.getState().S.stepGoal).toBeNull(); expect(host.querySelectorAll('.calm-do')).toHaveLength(1)
+    expect(stepsText(9000, 9000)).toBe('9,000 steps, goal reached'); expect(stepsText(0, 9000)).toBe('0 of 9,000 steps'); expect(usualSteps({ [today]: { steps: 500 } }, today)).toBeNull(); expect(usualSteps({}, today)).toBeNull()
+  })
+  it('Talk to Coach only where there is one', async () => {
+    await show(<Today />, {}, { config: {} }); expect(button('Talk to Coach')).toBeFalsy()
+    await show(<Today />, {}, { config: { coach: { enabled: true } } }); await click(button('Talk to Coach')); expect(path).toBe('/coach/checkin')
   })
   it('shows the day this phone knows at once, and the server\'s as it comes', async () => {
     await show(<Today />); act(() => root.unmount()); root = createRoot(host)

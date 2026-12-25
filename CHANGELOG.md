@@ -6,6 +6,11 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 
 ## Unreleased
 
+**Steps on Today.** With Health Connect on, Today shows your steps so far. Tap them to set a goal. Coach is
+one tap from Today too. The week's step average no longer counts the day that is not over.
+
+**My diet.** When you have room for more calories and enough protein, it no longer adds even more protein.
+
 **More than one goal.** In the setup you can pick several goals together, such as a body fat % and more
 muscle, and Fitrix says what they do to your calories. The body fat % you want is asked right there.
 

@@ -260,16 +260,17 @@ export function monthSummary(daily, y, mo) {
  * the Week screen and in api/week-core.js): { [monday]: { steps?, sleep?, rhr?, rhrEst?, cal?, days } }.
  * Each average is over the days that have that number, and `days` says how many (1 to 7), so a
  * week with two days of sleep is never read as a full week. `rhrEst` when any of its resting
- * heart rates was estimated. What the "Keep weekly averages on my Fitrix server" switch sends.
+ * heart rates was estimated. `today` is not over: its steps, distance and calories so far are left out, or they
+ * would pull the week down. What the "Keep weekly averages on my Fitrix server" switch sends.
  */
-export function weeklyFromDaily(daily) {
+export function weeklyFromDaily(daily, today = null) {
   const weeks = {}
   for (const [d, v] of Object.entries(daily || {})) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !v || typeof v !== 'object') continue
     const m = mondayOf(d)
     const w = weeks[m] = weeks[m] || { sums: {}, days: {}, est: false }
     for (const k of ['steps', 'sleep', 'rhr', 'cal', 'dist', 'spo2', 'ex', 'exN']) {
-      const x = Number(v[k])
+      const x = d === today && ['steps', 'dist', 'cal'].includes(k) ? NaN : Number(v[k])
       if (Number.isFinite(x) && x > 0) { w.sums[k] = (w.sums[k] || 0) + x; w.days[k] = (w.days[k] || 0) + 1 }
     }
     if (v.rhrEst && Number(v.rhr) > 0) w.est = true

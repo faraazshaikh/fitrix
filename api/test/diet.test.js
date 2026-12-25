@@ -108,3 +108,9 @@ test('any diet and any target: at most five changes, none silly, never worse tha
   }
   assert.ok(hit / all > 0.85, `${hit} of ${all}`);
 });
+
+test('room for more calories and enough protein: plain food goes up, not even more protein', () => {
+  const doc = build([[EGG, 4, 'serving', 'breakfast'], [CHICKEN, 300], [RICE, 180], [ROTI, 2, 'serving'], [SALAD, 200]]), a = dietAdvice(doc, { targets: { kcal: 1500, p: 125 }, burn: 2500, sex: 'male' });
+  assert.ok(a.totals.p >= 125 && a.totals.kcal < 1450, JSON.stringify(a.totals)); assert.equal(a.state, 'change');
+  assert.deepEqual(a.changes.filter(c => /egg|Chicken/i.test(c.name)), []); assert.ok(a.changes.every(c => c.to > c.from)); assert.ok(a.after.p < a.totals.p + 10);
+});

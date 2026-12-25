@@ -188,6 +188,10 @@ describe('weeklyFromDaily', () => {
     const { weeklyFromDaily } = await import('./health-daily.js')
     expect(weeklyFromDaily({})).toEqual({})
     expect(weeklyFromDaily(null)).toEqual({})
+    // Today's steps so far would pull the average down; last night's sleep is whole.
+    const days = { '2026-12-21': { steps: 9000 }, '2026-12-22': { steps: 7000 }, '2026-12-23': { steps: 100, cal: 5, sleep: 420 } }
+    expect(weeklyFromDaily(days, '2026-12-23')).toEqual({ '2026-12-21': { steps: 8000, sleep: 420, days: { steps: 2, sleep: 1 } } })
+    expect(weeklyFromDaily(days)['2026-12-21'].steps).toBe(5367)
   })
 })
 

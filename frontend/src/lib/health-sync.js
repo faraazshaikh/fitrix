@@ -321,7 +321,7 @@ export async function disableRead(kind) {
 // weeks at most, under the server's 60), so a week still filling in is replaced as it grows.
 // Answers null, or why it did not land ('not-paired', 'offline', ...) for the Settings row.
 async function sendWeekly(daily) {
-  const weeks = weeklyFromDaily(daily)
+  const weeks = weeklyFromDaily(daily, isoOf(new Date()))
   if (!Object.keys(weeks).length) return null
   try { await api('/api/diary/health', { method: 'POST', body: JSON.stringify({ weeks }) }); return null }
   catch (e) { return e?.code || 'failed' }

@@ -1,4 +1,4 @@
-// Today: one number, what is left to eat, and one button. Everything else about the day is a tap on
+// Today: one number, what is left to eat, and one button. Under it, quietly, the steps and the way to Coach. Everything else about the day is a tap on
 // the number away (views/Food.jsx). The diary lives on the person's server, so without one the first
 // screen is Train instead (App.jsx). English only.
 import { useEffect } from 'react'
@@ -9,6 +9,9 @@ import { slotFor, progress, kcalText, gText } from '../lib/food-diary.js'
 import { useFoodDay } from '../lib/use-food-day.js'
 import { foodAddSheet } from '../components/FoodSheets.jsx'
 import NotificationBell from '../components/NotificationBell.jsx'
+import StepsLine from '../components/StepsLine.jsx'
+import { isOn } from '../lib/modules.js'
+import { coachAvailable } from '../lib/coach.js'
 import AndroidAppBanner from '../components/AndroidAppBanner.jsx'
 
 export default function Today() {
@@ -20,6 +23,7 @@ export default function Today() {
   const training = useStore(s => !!s.S.active)
   const ask = fresh && d.setup === 'new' && !training
   useEffect(() => { if (ask) nav('/setup', { replace: true }) }, [ask])
+  const coach = useStore(s => isOn(s.S, 'coach') && !!s.user && coachAvailable(s.config, s.user))
   const eaten = d?.totals || { kcal: 0, p: 0 }
   const goal = d?.targets || {}
   const kcal = progress(eaten.kcal, goal.kcal)
@@ -44,6 +48,8 @@ export default function Today() {
             : d.setup !== 'done' && <button type="button" className="calm-link" onClick={() => nav('/setup')}>Set your targets</button>)}
           {note && <p className="calm-note" role="status">{note}</p>}
         </>}
+      <StepsLine />
+      {coach && <button type="button" className="calm-link" onClick={() => nav('/coach/checkin')}>Talk to Coach</button>}
     </div>
     <button type="button" className="calm-do" disabled={!!err} onClick={() => foodAddSheet({ date, slot: slotFor(new Date().getHours()), done: () => load() })}>Add food</button>
   </div>
