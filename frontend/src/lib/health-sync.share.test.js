@@ -80,8 +80,9 @@ describe('weekly averages on my server', () => {
     const weeks = sent[sent.length - 1][1].weeks
     // 14 and 15 October 2026 are a Wednesday and a Thursday: the week of Monday the 12th.
     expect(Object.keys(weeks)).toEqual(['2026-10-12'])
-    expect(weeks['2026-10-12'].steps).toBe(Math.round((9100 + 4200) / 2))
-    expect(weeks['2026-10-12'].days.steps).toBe(2)
+    // The 15th is today and not over: its 4,200 steps so far would pull the average down.
+    expect(weeks['2026-10-12'].steps).toBe(9100)
+    expect(weeks['2026-10-12'].days.steps).toBe(1)
     expect(JSON.stringify(sent)).not.toContain('2026-10-14"')
   })
 
