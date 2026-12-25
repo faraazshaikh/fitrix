@@ -40,7 +40,7 @@ const view = c => ({
 // A warning sign, written where it outlives the conversation: a medical flag or a crisis stops every
 // change for a week, food worries stop cuts for four, whatever form or chat comes next.
 const later = (a, b) => (a && a > b ? a : b);
-function keepSafe(co, flag, today) {
+export function keepSafe(co, flag, today) {
   if (flag === 'medical' || flag === 'crisis') co.holdUntil = later(co.holdUntil, addDays(today, HOLD_DAYS));
   if (flag === 'eating') co.noCutUntil = later(co.noCutUntil, addDays(today, NO_CUT_DAYS));
 }

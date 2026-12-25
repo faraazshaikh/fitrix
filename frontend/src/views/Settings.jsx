@@ -1306,6 +1306,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
       </Section>}
       {/* Fitrix: the partner link and the week (api/partner.js, views/Week.jsx). English only. */}
       {!DEMO && user && <Section>
+        <Row icon="target" iconTint="var(--green)" title="Goal and answers" accessory="chevron" onClick={() => nav('/setup')} />
         <Row icon="person" iconTint="var(--teal)" title="Partner" accessory="chevron" onClick={() => partnerSheet()} />
         <Row icon="calendar" iconTint="var(--green)" title="This week" accessory="chevron" onClick={() => nav('/week')} />
       </Section>}

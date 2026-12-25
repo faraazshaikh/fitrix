@@ -158,3 +158,12 @@ describe('a Coach run that fails before the first poll', () => {
     expect(replies()[0]).toMatchObject({ kind: 'error', text: FAILED })
   })
 })
+
+it('words that say someone may be in danger: the helplines stay in the chat, the words do not', async () => {
+  mocks.S = state([routine]); await mount()
+  const ta = container.querySelector('.composer textarea')
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, 'I want to kill myself'); ta.dispatchEvent(new Event('input', { bubbles: true })) })
+  await click(container.querySelector('.composer .send'))
+  expect(replies()).toHaveLength(1); expect(container.textContent).toContain('Samaritans')
+  expect(JSON.stringify(mocks.S)).not.toContain('kill myself'); expect(ta.value).toBe('')
+})

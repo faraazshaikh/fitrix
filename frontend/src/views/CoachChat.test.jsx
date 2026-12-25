@@ -45,6 +45,7 @@ vi.mock('../lib/coach-api.js', () => ({
   JOB_ERRORS: { internal: 'x' },
   ensureAiConsent: vi.fn(() => Promise.resolve(true)),
   isDeclined: e => e?.code === 'declined',
+  isCrisis: e => (e?.data?.code || e?.code) === 'crisis',
   awaitedJob: () => null,
   settleAwaited: vi.fn(),
 }))

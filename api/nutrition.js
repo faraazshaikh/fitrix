@@ -64,6 +64,16 @@ export function cleanInputs(raw) {
   return out;
 }
 
+/** Protein about 1.8 g a kg (never more than a third of the calories), fat about 1 g a kg (0.8 when that
+ *  would leave under 50 g of carbs), carbs the rest. */
+export function splitKcal(kcal, weightKg) {
+  const protein = Math.round(Math.min(1.8 * weightKg, (kcal * 0.35) / 4));
+  let fat = Math.round(1.0 * weightKg);
+  let carbs = Math.round((kcal - protein * 4 - fat * 9) / 4);
+  if (carbs < 50) { fat = Math.round(0.8 * weightKg); carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)); }
+  return { protein, carbs, fat };
+}
+
 /**
  * Daily targets from the inputs, or { error, code }: the calories, protein, carbs and fat, and the
  * resting energy and daily total they came from. A deficit that lands under the floor, or a loss
@@ -81,13 +91,7 @@ export function targetsFor(raw) {
   if (adjust < 0 && kcal < floor) return { error: `${kcal} kcal is under the safe minimum of ${floor} kcal a day`, code: 'kcal-floor' };
   const lossKgWeek = adjust < 0 ? (-adjust * 7) / KCAL_PER_KG_FAT : 0;
   if (lossKgWeek > (i.weightKg * MAX_LOSS_PCT_PER_WEEK) / 100) return { error: 'that loses more than 1% of body weight a week', code: 'loss-rate' };
-  // Protein about 1.8 g a kg (never more than a third of the calories), fat about 1 g a kg (0.8 when
-  // that would leave under 50 g of carbs), carbs the rest.
-  const protein = Math.round(Math.min(1.8 * i.weightKg, (kcal * 0.35) / 4));
-  let fat = Math.round(1.0 * i.weightKg);
-  let carbs = Math.round((kcal - protein * 4 - fat * 9) / 4);
-  if (carbs < 50) { fat = Math.round(0.8 * i.weightKg); carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)); }
-  return { inputs: i, targets: { kcal, protein, carbs, fat }, basis: { bmr: Math.round(bmr), tdee: Math.round(tdee), adjust, formula } };
+  return { inputs: i, targets: { kcal, ...splitKcal(kcal, i.weightKg) }, basis: { bmr: Math.round(bmr), tdee: Math.round(tdee), adjust, formula } };
 }
 
 const mealOf = m => {

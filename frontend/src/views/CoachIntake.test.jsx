@@ -470,6 +470,13 @@ describe('CoachIntake — the answers themselves', () => {
     expect(mocks.S.coach.profile.sessionMin).toBe(150)
   })
 
+  it('words that say someone may be in danger: the helplines, and neither saved nor kept on screen', async () => {
+    mount(); walkTo('Limits'); typeIn(host.querySelector('.ob-field textarea'), 'I want to kill myself'); cont()
+    await act(async () => footBtn().click())
+    expect(host.querySelector('[role=alert]').textContent).toContain('Samaritans')
+    expect(JSON.stringify(mocks.S)).not.toContain('kill myself')
+  })
+
   it('the free-text screens land in the profile as typed', () => {
     mount(); walkTo('Limits')
     typeIn(host.querySelector('.ob-field textarea'), 'dodgy left shoulder')

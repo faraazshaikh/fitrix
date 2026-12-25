@@ -106,7 +106,19 @@ describe('Today', () => {
     server.day.targets = {}; server.day.targetsFrom = null
     await show(<Today />)
     expect(host.querySelector('.calm-num').textContent).toBe('1,440'); expect(text()).toContain('calories eaten')
-    await click(button('Set your targets')); expect(useUI.getState().sheets).toHaveLength(1)
+    await click(button('Set your targets')); expect(path).toBe('/setup')
+  })
+  it('someone new is asked first, once the server says so, and not in the middle of a workout', async () => {
+    server.day.setup = 'new'
+    await show(<Today />, { active: { id: 'w', entries: [] } }); expect(path).toBe('/')
+    act(() => root.unmount()); root = createRoot(host); server.err = new Error('no network')
+    await show(<Today />); expect(host.querySelector('.calm-num').textContent).toBe('860'); expect(path).toBe('/')   // only what this phone remembers
+    act(() => root.unmount()); root = createRoot(host); server.err = null
+    await show(<Today />); expect(path).toBe('/setup')
+  })
+  it.each(['done', 'skipped'])('setup %s: Today stays', async setup => { server.day.setup = setup; await show(<Today />); expect(path).toBe('/') })
+  it('no target after the setup is left alone', async () => {
+    Object.assign(server.day, { targets: {}, targetsFrom: null, setup: 'done' }); await show(<Today />); expect(button('Set your targets')).toBeFalsy()
   })
   it('says a refusal and tries again', async () => {
     server.err = Object.assign(new Error('Not a date'), { status: 400 })

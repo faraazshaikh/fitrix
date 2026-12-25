@@ -1,27 +1,31 @@
 // Today: one number, what is left to eat, and one button. Everything else about the day is a tap on
 // the number away (views/Food.jsx). The diary lives on the person's server, so without one the first
 // screen is Train instead (App.jsx). English only.
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useUI } from '../store/useUI.js'
+import { useStore } from '../store/useStore.js'
 import { todayISO } from '../lib/format.js'
 import { slotFor, progress, kcalText, gText } from '../lib/food-diary.js'
 import { useFoodDay } from '../lib/use-food-day.js'
-import { foodAddSheet, TargetsSheet } from '../components/FoodSheets.jsx'
+import { foodAddSheet } from '../components/FoodSheets.jsx'
 import NotificationBell from '../components/NotificationBell.jsx'
 import AndroidAppBanner from '../components/AndroidAppBanner.jsx'
 
 export default function Today() {
   const nav = useNavigate()
-  const openSheet = useUI(s => s.openSheet)
   const date = todayISO()
-  const { d, err, note, load } = useFoodDay(date)
+  const { d, fresh, err, note, load } = useFoodDay(date)
+  // Someone Fitrix has not asked yet (api/setup.js): the questions come first, once. Never in the middle
+  // of a workout, and only on the server's own word, not on a day this phone remembers.
+  const training = useStore(s => !!s.S.active)
+  const ask = fresh && d.setup === 'new' && !training
+  useEffect(() => { if (ask) nav('/setup', { replace: true }) }, [ask])
   const eaten = d?.totals || { kcal: 0, p: 0 }
   const goal = d?.targets || {}
   const kcal = progress(eaten.kcal, goal.kcal)
   const protein = progress(eaten.p, goal.p)
   const number = !d ? '' : goal.kcal ? kcalText(Math.abs(kcal.left)) : kcalText(eaten.kcal)
   const label = !d ? '' : !goal.kcal ? 'calories eaten' : kcal.over ? 'calories over' : 'calories left'
-  const targets = () => openSheet(close => <TargetsSheet current={d.targetsFrom ? goal : null} from={d.targetsFrom} done={() => load()} close={close} />)
 
   return <div className="calm">
     <div className="calm-top"><h1 className="calm-quiet">{new Date().toLocaleDateString('en-GB', { weekday: 'long' })}</h1><NotificationBell /></div>
@@ -36,7 +40,8 @@ export default function Today() {
           </button>
           {d && (goal.kcal || goal.p
             ? goal.p > 0 && <p className="calm-note">{protein.left > 0 ? gText(protein.left) + ' g protein to go' : 'Protein done'}</p>
-            : <button type="button" className="calm-link" onClick={targets}>Set your targets</button>)}
+            // No target after the setup is a choice, or a doctor's matter: the Food screen can still take one.
+            : d.setup !== 'done' && <button type="button" className="calm-link" onClick={() => nav('/setup')}>Set your targets</button>)}
           {note && <p className="calm-note" role="status">{note}</p>}
         </>}
     </div>

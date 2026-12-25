@@ -17,6 +17,7 @@
 //   - A situation for the goal, and the calorie moves allowed for it, inside the same floors as
 //     api/nutrition.js (1,200 kcal women, 1,500 men, on a deficit).
 import { addDays, mondayOf, workoutsIn } from './week-core.js';
+import { answersOf, coachLimit } from './setup.js';
 
 export const GOALS = ['lose', 'recomp', 'gain', 'maintain'];
 export const KCAL_PER_KG = 7700;
@@ -124,7 +125,8 @@ function waistNear(measurements, today, fromBack, toBack) {
  */
 export function brainFacts({ S = {}, doc = {}, targets = null, targetsFrom = 'own', goal = null, today }) {
   const yday = addDays(today, -1);
-  const sex = S.sex === 'female' || S.sex === 'male' ? S.sex : null;
+  const told = answersOf(doc);
+  const sex = [told && told.sex, S.sex].find(x => x === 'female' || x === 'male') || null;
 
   // Weight
   const trend = trendSeries(S.bodyweight, yday, S.unit);
@@ -233,6 +235,8 @@ export function brainFacts({ S = {}, doc = {}, targets = null, targetsFrom = 'ow
     today, goal: GOALS.includes(goal) ? goal : null, sex, weight, expenditure, waist, adherence, recovery, training,
     targets: tk ? { kcal: tk, p: tp } : null, targetsFrom: targetsFrom === 'plan' ? 'plan' : 'own',
     lastMoveOn, noCutUntil, holdUntil,
+    // What the first setup rules out for good (setup.js): 'none', 'no-cut' or null.
+    limit: coachLimit(doc, weight.trend),
   };
   return { ...facts, ...situation(facts) };
 }
@@ -324,9 +328,12 @@ export function situation(f) {
   const held = !!(f.holdUntil && f.holdUntil > f.today);
   let gated = null;
   if (held) gated = 'Your plan stays as it is for now, after what you shared.';
+  // Worded without the answer behind it: these lines go to Coach's AI.
+  else if (f.limit === 'none') gated = 'Your setup answers mean no calorie changes are offered here.';
   else if (f.targetsFrom === 'plan') gated = 'Your targets come from your trainer\'s plan: ask them about any change.';
   else if (f.lastMoveOn && f.lastMoveOn > addDays(f.today, -7)) gated = `A change was applied on ${f.lastMoveOn}; the next one is possible from ${addDays(f.lastMoveOn, 7)}, so this one can be measured first.`;
   if (gated) { deltas = [0]; reasons.push(gated); }
+  if (f.limit === 'no-cut' && deltas.some(d => d < 0)) { deltas = deltas.filter(d => d >= 0); reasons.push('Your setup answers mean no calorie cuts are offered.'); }
   if (f.noCutUntil && f.noCutUntil >= f.today) { deltas = deltas.filter(d => d >= 0); reasons.push('No calorie cuts for now, after what you shared about eating. You can change that in Settings, under Data & backup.'); }
   const moves = (tk ? deltas : [0]).filter(d => d >= 0 || tk + d >= floorFor(f.sex)).map(d => ({ kcal: d, to: tk ? tk + d : null, recommended: d === recommended }));
   if (!moves.some(m => m.kcal === 0)) moves.push({ kcal: 0, to: tk, recommended: false });
@@ -335,7 +342,7 @@ export function situation(f) {
   // when the target is missing or under the range.
   const kg = f.weight.trend;
   const protein = kg ? { min: Math.round(kg * 1.6), max: Math.round(kg * 2.2), suggested: Math.round(kg * (f.goal === 'recomp' || f.goal === 'lose' ? 1.8 : 1.6)) } : null;
-  if (protein) protein.move = !held && f.targetsFrom !== 'plan' && (!f.targets || !f.targets.p || f.targets.p < protein.min) ? protein.suggested : null;
+  if (protein) protein.move = !held && f.limit !== 'none' && f.targetsFrom !== 'plan' && (!f.targets || !f.targets.p || f.targets.p < protein.min) ? protein.suggested : null;
   // Steps: the week's average a day plus 2,000, in 500s, up to 15,000.
   const st = f.recovery && f.recovery.steps;
   const stepTarget = st && !held ? Math.min(15000, Math.round((st + 2000) / 500) * 500) : null;

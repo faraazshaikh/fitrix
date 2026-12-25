@@ -16,6 +16,7 @@ import { t } from '../lib/i18n.js'
 import { DAYN } from '../lib/format.js'
 import { EXDB } from '../lib/exercises.js'
 import { emptyCoach, coachAvailable, hasConsent, CONSENT_VERSION, CATEGORY_TEXT, appendChat, defaultTrainingDays } from '../lib/coach.js'
+import { CRISIS_MESSAGE, crisisScreen } from '../../../api/crisis-core.js'
 import { requestPlan, disclosure, JOB_ERRORS, isDeclined, coachVia } from '../lib/coach-api.js'
 import { consentTarget, allowAi } from '../lib/coach-consent.js'
 import { DEMO } from '../lib/demo.js'
@@ -74,6 +75,7 @@ export default function CoachIntake() {
   const STEPS = reconsentOnly ? ['consent'] : [...(needConsent ? ['consent'] : []), 'goal', 'experience', 'days', 'length', 'equipment', 'limits', 'extras']
   const [step, setStep] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [help, setHelp] = useState(false)   // the helplines, after words that say someone may be in danger
   const [p, setP] = useState(() => ({
     goal: null, experience: null, daysPerWeek: 3, preferredDays: defaultTrainingDays(3),
     // A home gym already set up under Settings → Equipment is the best first guess here.
@@ -107,6 +109,10 @@ export default function CoachIntake() {
   }
 
   const finish = async () => {
+    // Not saved and not sent on: the text would travel with every later request. requestPlan tells the
+    // server, which holds the plan, and asks no AI.
+    const words = Object.keys(p).filter(k => typeof p[k] === 'string' && crisisScreen(p[k]))
+    if (words.length) { requestPlan(p).catch(() => {}); set(Object.fromEntries(words.map(k => [k, '']))); setHelp(true); return }
     // `??`, not `||`: only a missing answer takes the default. Nought is an answer, and the clamp
     // turns it into one day like every other count below the floor.
     const profile = { ...p, daysPerWeek: Math.min(7, Math.max(1, p.daysPerWeek ?? 3)) }
@@ -160,6 +166,7 @@ export default function CoachIntake() {
     </div>
 
     <div className="ob-body">
+      {help && <div className="card" role="alert"><p className="small" style={{ margin: 0 }}>{CRISIS_MESSAGE}</p></div>}
       {key === 'consent' && <Consent onAgree={agree} onDecline={() => nav('/plan')} />}
 
       {key === 'goal' && <>

@@ -28,7 +28,7 @@ export function useFoodDay(date) {
   const contact = useStore(s => (s.sync?.status === 'ok' || s.sync?.status === 'pending' ? s.sync.lastSynced || 1 : 0))
   const bar = useStore(s => s.S?.connStatus !== false && /^(offline|auth|error|held)$/.test(s.sync?.status || ''))
   const toast = useUI(s => s.toast)
-  const [got, setGot] = useState(() => (user ? known(user.id, date) : null))   // { date, d }
+  const [got, setGot] = useState(() => (user ? known(user.id, date) : null))   // { date, d, fresh }: fresh once the server itself said it
   // Why the day shown is this phone's: 'slow' (no answer yet), 'offline', 'link' (shut out); null otherwise.
   const [away, setAway] = useState(null)
   const [err, setErr] = useState(null)
@@ -44,7 +44,7 @@ export function useFoodDay(date) {
       if (waiting(uid).length) for (const x of await flush(uid)) toast('Could not save ' + (x.show?.name || 'something you logged offline') + ': ' + x.message)
       const r = await api('/api/diary/day?date=' + day)
       keepDay(uid, day, r)
-      if (want.current === day) { setGot({ date: day, d: r }); setErr(null); setAway(null) }
+      if (want.current === day) { setGot({ date: day, d: r, fresh: true }); setErr(null); setAway(null) }
     } catch (e) {
       if (want.current !== day) return
       if (shutOut(e)) own('link')
@@ -74,5 +74,5 @@ export function useFoodDay(date) {
       return true
     } catch (e) { toast(e.message || 'Could not save'); return false } finally { setBusy(false) }
   }
-  return { user, d, err, note: noteFor(away, got?.date === date && got.d?.partial, bar), busy, load, water }
+  return { user, d, fresh: !!d && !!got.fresh, err, note: noteFor(away, got?.date === date && got.d?.partial, bar), busy, load, water }
 }

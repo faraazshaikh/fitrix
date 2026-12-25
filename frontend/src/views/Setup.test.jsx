@@ -1,0 +1,115 @@
+// @vitest-environment happy-dom
+// The first setup, screen by screen: one question each, nothing sent until it is needed, and what a
+// phone without a connection or a server that says no leads to.
+import React, { act } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createRoot } from 'react-dom/client'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { DEF, useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
+import { cleanSetup, workOut } from '../../../api/setup.js'
+
+const server = vi.hoisted(() => ({ calls: [], state: 'new', answers: null, fail: null }))
+vi.mock('../lib/api.js', () => ({ IS_ANDROID: false, api: vi.fn(async (path, o) => {
+  const body = o?.body ? JSON.parse(o.body) : undefined
+  server.calls.push([path, body])
+  if (server.fail) throw server.fail
+  if (path === '/api/setup' && !o) return { state: server.state, answers: server.answers }
+  if (path === '/api/setup/skip') return { ok: true }
+  const c = cleanSetup(body.answers)
+  if (c.error) throw Object.assign(new Error(c.error), { status: 400, data: c })
+  return workOut(c.answers)
+}) }))
+import Setup, { forgetDraft } from './Setup.jsx'
+
+let host, root, was, at
+const Where = () => { const l = useLocation(); at = l.pathname + l.search; return null }
+const settle = () => act(async () => { await new Promise(r => setTimeout(r, 0)) })
+const show = async (S = {}, from = '/setup') => {
+  useStore.setState({ S: { ...JSON.parse(JSON.stringify(DEF)), ...S }, user: { id: 'u1', name: 'Ann' }, ready: true })
+  await act(async () => { root.render(<MemoryRouter initialEntries={[from]}><Where /><Routes><Route path="/setup" element={<Setup />} /><Route path="*" element={<i />} /></Routes></MemoryRouter>) })
+  await settle()
+}
+const text = () => host.textContent
+const button = l => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === l || b.querySelector('span')?.textContent === l)
+const press = async l => { expect(button(l), l).toBeTruthy(); await act(async () => button(l).click()); await settle() }
+const go = () => press(host.querySelector('.calm-do').textContent)
+const field = l => [...host.querySelectorAll('.calm-field')].find(x => x.querySelector('span').textContent === l).querySelector('input,select')
+const put = async (l, v) => { const f = field(l); await act(async () => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), 'value').set.call(f, v); f.dispatchEvent(new Event(f.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })) }) }
+const about = async () => { await put('Sex', 'male'); await put('Date of birth', '1994-03-12'); await put('Height', '172'); await put('Weight', '78') }
+const toHealth = async () => {
+  await press('Lose fat'); await go(); await go(); await about(); await go()
+  await put('Where', 'full'); await put('Experience', 'regular'); await put('Job', 'desk'); await go()
+  await go(); await go(); await press('Halal'); await go()
+}
+beforeEach(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true; window.scrollTo = vi.fn()
+  was = useStore.getState(); Object.assign(server, { calls: [], state: 'new', answers: null, fail: null }); forgetDraft()
+  host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
+})
+afterEach(() => { act(() => root.unmount()); host.remove(); useStore.setState({ S: was.S, user: was.user, ready: was.ready }); useUI.setState({ sheets: [], toastMsg: null }) })
+
+describe('the first setup', () => {
+  it('all nine screens to a target, one title and one button each', async () => {
+    await show()
+    expect(host.querySelector('.calm-do').disabled).toBe(true)
+    await press('Lose fat')
+    const titles = []
+    const one = () => { titles.push(host.querySelector('h1').textContent); expect(host.querySelectorAll('.calm-do')).toHaveLength(1); expect(host.querySelector('svg, .card')).toBeNull() }
+    one(); await go(); one(); await go(); one()
+    expect(field('Sex').value).toBe(''); expect(host.querySelector('.calm-do').disabled).toBe(true)
+    await about(); await go(); one()
+    await put('Where', 'full'); await put('Experience', 'regular'); await put('Job', 'desk'); await go(); one()
+    await press('Knee'); await go(); one()
+    expect(host.querySelector('.calm-do').textContent).toBe('No allergies'); await press('Nuts'); expect(host.querySelector('.calm-do').textContent).toBe('Continue'); await go(); one()
+    await press('Halal'); await go(); one()
+    expect(server.calls.map(c => c[0])).toEqual(['/api/setup'])
+    await press('None of these'); one()
+    expect(titles).toEqual(['What do you want to achieve?', 'Do you have old data?', 'About you', 'Gym or home workout', 'Any injuries?', 'Any allergies?', 'Dietary preference', 'Do any of these apply?', 'Your target to lose fat'])
+    expect(host.querySelector('.calm-num').textContent).toBe('1,940')
+    await press('Start')
+    expect(server.calls.at(-1)).toEqual(['/api/setup', { answers: expect.objectContaining({ goal: 'lose', injuries: ['knee'], allergies: ['nuts'], diet: 'halal', weightKg: 78 }) }])
+    expect(at).toBe('/home'); expect(useStore.getState().S.bodyweight.at(-1).w).toBe(78)
+  })
+  it('Back goes one question back and keeps the answers', async () => {
+    await show(); await press('Build muscle'); await go(); expect(at).toBe('/setup?q=2')
+    await press('Back'); expect(host.querySelector('h1').textContent).toMatch(/achieve/); expect(button('Build muscle').getAttribute('aria-pressed')).toBe('true')
+  })
+  it('an address further on than the answers opens the first one missing', async () => {
+    await show({}, '/setup?q=9'); expect(host.querySelector('h1').textContent).toMatch(/achieve/)
+  })
+  it('Skip says so to the server and goes to Today', async () => {
+    await show(); await press('Skip'); expect(server.calls.at(-1)[0]).toBe('/api/setup/skip'); expect(at).toBe('/home')
+  })
+  it('under 18 stops there', async () => {
+    await show(); await press('Lose fat'); await go(); await go(); await about(); await put('Date of birth', new Date().getFullYear() - 16 + '-01-01')
+    expect(host.querySelector('[role=alert]').textContent).toMatch(/18 or over/); expect(host.querySelector('.calm-do').disabled).toBe(true)
+  })
+  it('a health answer: no cut, and a doctor first. Pregnant: no number at all', async () => {
+    await show(); await toHealth(); await press('Diabetes'); await go()
+    expect(host.querySelector('.calm-num').textContent).toBe('2,340'); expect(text()).toMatch(/won't cut your calories/); expect(text()).toMatch(/see a doctor before you start/)
+    await press('Back'); await press('Pregnant or breastfeeding'); await go()
+    expect(host.querySelector('.calm-num')).toBeNull(); expect(text()).toContain('No calorie target'); expect(text()).toMatch(/doctor or midwife/)
+  })
+  it('no answer from the server at the end: the answers stay and Try again works', async () => {
+    await show(); await toHealth(); server.fail = new Error('no network'); await go()
+    expect(text()).toMatch(/Your answers are still here/); expect(host.querySelector('.calm-do').disabled).toBe(true)
+    server.fail = null; await press('Try again'); expect(host.querySelector('.calm-num').textContent).toBe('1,940')
+    server.fail = new Error('no network'); await press('Start'); expect(at).toBe('/setup?q=9'); expect(useStore.getState().S.bodyweight).toHaveLength(0)
+  })
+  it('opened again: the answers are there, the weight is the last weigh-in, and pounds stay pounds', async () => {
+    server.state = 'done'; server.answers = cleanSetup({ goal: 'gain', sex: 'female', dob: '1990-01-01', heightCm: 160, weightKg: 60, days: 4, minutes: 45, place: 'home', experience: 'new', job: 'feet', injuries: [], allergies: [], diet: 'veg', meals: 4, dislikes: '', health: [] }).answers
+    await show({ unit: 'lb', bodyweight: [{ d: '2026-12-01', w: 143.3 }] })
+    expect(button('Skip')).toBeFalsy(); expect(button('Build muscle').getAttribute('aria-pressed')).toBe('true')
+    await go(); await go(); expect(field('Weight').value).toBe('65'); expect(field('Sex').value).toBe('female')
+    for (let n = 0; n < 6; n++) await go()
+    await press('Start'); expect(useStore.getState().S.bodyweight).toHaveLength(1)
+  })
+  it('Back after it was finished goes to Today, not into the last question', async () => {
+    server.state = 'done'; server.answers = {}; await show({}, '/setup?q=8'); expect(at).toBe('/home')
+  })
+  it('cannot be read at first: says so, with a way out', async () => {
+    server.fail = new Error('no network'); await show(); expect(host.querySelector('[role=alert]').textContent).toMatch(/could not be reached/)
+    server.fail = null; await press('Try again'); expect(host.querySelector('h1').textContent).toMatch(/achieve/)
+  })
+})

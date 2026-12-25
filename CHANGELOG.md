@@ -10,6 +10,20 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 after an update, and pulling down said "Up to date". It now switches over when you open or leave the
 app, or pull down, and never during a workout, a talk with Coach or while something is typed in.
 
+**Fitrix sets your target for you.** The first time you open it, it asks what you want: lose fat, build
+muscle, body recomp, get stronger, general fitness or endurance. A few short questions later you have
+your calories and protein for the day. Change your answers any time in Settings, Goal and answers.
+
+**It takes care.** With a health condition, or at a low weight, Fitrix never cuts your calories. If you
+are pregnant or breastfeeding it gives no number and sends you to your doctor or midwife. It is for
+people of 18 or over. Your answers stay on your own server, and a partner or trainer never sees them.
+
+**Allergies.** Foods that may contain something you are allergic to now say so. It goes by the name of
+the food and can miss some, so always check the label.
+
+**Helplines first, everywhere.** If something you write to Coach sounds like danger, helplines now come
+first in every Coach box, not only in the weekly check-in. No AI sees those words.
+
 **Three calm screens: Today, Train and Me.** One number and one button each. The rest is one tap
 further in, and the extras that only filled the screen are gone. Nothing you saved was removed.
 

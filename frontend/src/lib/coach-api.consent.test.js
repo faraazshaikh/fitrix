@@ -3,6 +3,7 @@
 // before the first request that would send training data there. Pinned here with the real
 // coach-api.js and coach-consent.js; the sheet itself is a stand-in that answers as told, and
 // no request ever leaves (api.js, the phone's pipeline and the demo are all fakes).
+import { CRISIS_MESSAGE } from '../../../api/crisis-core.js'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
@@ -32,7 +33,7 @@ const { api } = await import('./api.js')
 const { askAiConsent } = await import('../components/CoachConsentSheet.jsx')
 const local = await import('./coach-local.js')
 const demo = await import('./coach-demo.js')
-const { requestReview, requestPlan, refinePlan, requestDebrief, isDeclined } = await import('./coach-api.js')
+const { requestReview, requestPlan, refinePlan, requestDebrief, askCoach, isCrisis, jobErrorText, isDeclined } = await import('./coach-api.js')
 const { aiConsents, withdrawAi, _resetAiConsent } = await import('./coach-consent.js')
 
 const jobCalls = () => vi.mocked(api).mock.calls.filter(([p]) => p !== '/api/coach/disclosure')
@@ -140,5 +141,21 @@ describe('the demo', () => {
     expect(askAiConsent).not.toHaveBeenCalled()
     expect(demo.demoReview).toHaveBeenCalledTimes(1)
     expect(api).not.toHaveBeenCalled()
+  })
+})
+
+// Words that say someone may be in danger (api/crisis-core.js): the helplines come first, from the phone
+// itself, before the consent question and whatever the connection does.
+describe('words that say someone may be in danger', () => {
+  const WORDS = 'I want to kill myself'
+  it.each([['a question', () => askCoach(WORDS)], ['a review note', () => requestReview(WORDS)], ['a plan change', () => refinePlan(WORDS)], ['the intake', () => requestPlan({ goal: 'fat', notes: WORDS })]])('%s: the helplines, with no consent question, and the server is told', async (_, ask) => {
+    const e = await ask().catch(x => x)
+    expect(isCrisis(e)).toBe(true); expect(e.message).toBe(CRISIS_MESSAGE); expect(jobErrorText(e.data.code)).toBe(CRISIS_MESSAGE)
+    await Promise.resolve(); expect(askAiConsent).not.toHaveBeenCalled(); expect(jobCalls()).toHaveLength(1)
+  })
+  it('with no connection too, and on a phone with its own key no AI is ever asked', async () => {
+    vi.mocked(api).mockRejectedValueOnce(new Error('no network')); expect(isCrisis(await askCoach(WORDS).catch(x => x))).toBe(true)
+    Object.assign(mocks, { MOBILE: true, coachLocal: { mode: 'byok' } })
+    expect(isCrisis(await requestReview(WORDS).catch(x => x))).toBe(true); await Promise.resolve(); expect(local.localReview).not.toHaveBeenCalled()
   })
 })

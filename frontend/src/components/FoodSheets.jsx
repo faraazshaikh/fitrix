@@ -8,7 +8,6 @@ import { useStore } from '../store/useStore.js'
 import { api } from '../lib/api.js'
 import { dropWaiting, keepFood, keepRecent, keptFood, keptRecent, log, noAnswer, showFood } from '../lib/food-queue.js'
 import { SLOTS, portionOptions, gramsFor, macrosFor, kcalText, gText } from '../lib/food-diary.js'
-import { ACTIVITY_LEVELS } from '../lib/body-calc.js'
 import Icon from './Icon.jsx'
 import { Button, NumberField, Segmented, SearchField, Stepper, TextField, SelectRow } from './ui.jsx'
 
@@ -25,12 +24,16 @@ function MacroLine({ m }) {
   return <span className="muted small">{kcalText(m.kcal)} kcal · P {gText(m.p)} · C {gText(m.c)} · F {gText(m.f)}</span>
 }
 
+/** What a food's name says it may hold, of the allergies this person ticked (api/allergens.js). */
+const mayText = f => 'May contain ' + f.may.join(', ')
+
 function FoodRow({ f, onPick, note }) {
   return <button type="button" className="food-row" onClick={() => onPick(f)}
     style={{ display: 'flex', width: '100%', gap: 10, alignItems: 'center', textAlign: 'start', background: 'none', border: 0, borderBottom: '1px solid var(--sep)', padding: '10px 2px', font: 'inherit', color: 'inherit', cursor: 'pointer' }}>
     <span style={{ flex: 1, minWidth: 0 }}>
       <span style={{ display: 'block', fontWeight: 600 }}>{f.name}</span>
       <span className="muted small">{note || (Math.round(f.per100?.kcal ?? 0) + ' kcal per 100 g' + (f.serving ? ' · ' + f.serving.unit + ' ' + Math.round(f.serving.g) + ' g' : ''))}{f.src === 'ours' ? ' · ours' : ''}</span>
+      {f.may?.length > 0 && <span className="small food-may">{mayText(f)}</span>}
     </span>
     <Icon name="plusCircle" />
   </button>
@@ -58,6 +61,7 @@ function PortionPicker({ food, date, slot, setSlot, back, done }) {
   return <>
     <button type="button" className="btn ghost sm calm-flush" onClick={back} style={{ marginBottom: 6 }}><Icon name="chevronLeft" /> Search</button>
     <h3 style={{ marginTop: 0 }}>{food.name}</h3>
+    {food.may?.length > 0 && <p className="small food-may" role="note">{mayText(food)}. Check the label.</p>}
     {food.kind === 'recipe' && food.ingredients && <div className="muted small" style={{ marginBottom: 8 }}>{food.ingredients.map(i => i.name + ' ' + Math.round(i.g) + ' g').join(', ')}</div>}
     <Segmented options={SLOT_OPTIONS} value={slot} onChange={setSlot} />
     <div style={{ height: 12 }} />
@@ -142,7 +146,7 @@ export function FoodAddSheet({ date, slot: startSlot, done, close }) {
     {res?.error && <div className="muted small" role="alert">{res.error}</div>}
     {res && !q.trim() && <>
       {res.recent?.length > 0 && <><div className="muted small" style={{ margin: '8px 2px 2px' }}>Recent</div>
-        {res.recent.map(r => <FoodRow key={r.ref} f={{ id: r.ref, name: r.name }} note={r.unitName ? 'last time: ' + r.qty + ' ' + r.unitName : r.unit === 'g' ? 'last time: ' + r.qty + ' g' : 'last time: ' + r.qty + ' ' + r.unit} onPick={openFood} />)}</>}
+        {res.recent.map(r => <FoodRow key={r.ref} f={{ id: r.ref, name: r.name, may: r.may }} note={r.unitName ? 'last time: ' + r.qty + ' ' + r.unitName : r.unit === 'g' ? 'last time: ' + r.qty + ' g' : 'last time: ' + r.qty + ' ' + r.unit} onPick={openFood} />)}</>}
       {res.ours?.length > 0 && <><div className="muted small" style={{ margin: '12px 2px 2px' }}>Our foods & recipes</div>
         {res.ours.map(f => <FoodRow key={f.id} f={f} onPick={openFood} />)}</>}
       {!res.recent?.length && !res.ours?.length && <div className="muted small" style={{ marginTop: 8 }}>Type to search. Indian dishes come with their usual serving, like a katori of dal or one chapati.</div>}
@@ -176,23 +180,14 @@ export function EntrySheet({ entry, date, done, close }) {
   </>
 }
 
-const GOALS = [{ value: 'lose', label: 'Lose' }, { value: 'maintain', label: 'Keep' }, { value: 'gain', label: 'Gain' }]
-
 /** Own targets, worked out or typed; or back to the trainer's plan. */
-export function TargetsSheet({ current, from, done, close }) {
+/** Daily targets, typed. `workOut` opens the setup, which works them out (views/Setup.jsx). */
+export function TargetsSheet({ current, from, done, close, workOut = null }) {
   const t0 = current || {}
   const [kcal, setKcal] = useState(t0.kcal ?? null)
   const [p, setP] = useState(t0.p ?? null), [c, setC] = useState(t0.c ?? null), [f, setF] = useState(t0.f ?? null)
   const [water, setWater] = useState(t0.water ?? 2500)
-  const [calc, setCalc] = useState(false)
-  const [inp, setInp] = useState({ sex: 'male', age: null, heightCm: null, weightKg: null, activity: 'moderate', goal: 'maintain' })
   const [busy, setBusy] = useState(false)
-  const workOut = async () => {
-    try {
-      const r = await post('/api/diary/targets/work-out', { inputs: inp })
-      setKcal(r.targets.kcal); setP(r.targets.p); setC(r.targets.c); setF(r.targets.f); setCalc(false)
-    } catch (e) { toast(e.message || 'Could not work it out') }
-  }
   const save = async (body) => {
     setBusy(true)
     try { await post('/api/diary/targets', body); done(); close() }
@@ -202,20 +197,7 @@ export function TargetsSheet({ current, from, done, close }) {
   return <>
     <h3>Daily targets</h3>
     {from === 'plan' && <div className="muted small" style={{ marginBottom: 10 }}>These come from your trainer's plan. Saving here sets your own instead.</div>}
-    {!calc && <Button size="sm" className="calm-flush" icon="calculator" onClick={() => setCalc(true)}>Work it out for me</Button>}
-    {calc && <div className="card">
-      <div className="muted small" style={{ marginBottom: 8 }}>The same maths and safety limits as a coach's plan. Weight loss is capped at 1% of body weight a week.</div>
-      <Segmented options={[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]} value={inp.sex} onChange={v => setInp({ ...inp, sex: v })} />
-      <div className="calm-fields">
-        {field('Age', inp.age, v => setInp({ ...inp, age: v }), 'years')}
-        {field('Height', inp.heightCm, v => setInp({ ...inp, heightCm: v }), 'cm', true)}
-        {field('Weight', inp.weightKg, v => setInp({ ...inp, weightKg: v }), 'kg', true)}
-        <SelectRow title="I exercise" sheetTitle="I exercise" value={inp.activity} onChange={v => setInp({ ...inp, activity: v })} options={ACTIVITY_LEVELS.map(l => ({ value: l.value, label: l.label }))} />
-        <Segmented options={GOALS} value={inp.goal} onChange={v => setInp({ ...inp, goal: v })} />
-      </div>
-      <div style={{ height: 10 }} />
-      <Button variant="primary" size="sm" onClick={workOut}>Work out</Button>
-    </div>}
+    {workOut && <Button size="sm" className="calm-flush" icon="calculator" onClick={() => { close(); workOut() }}>Work it out for me</Button>}
     <div className="calm-fields">
       {field('Calories', kcal, setKcal, 'kcal')}
       {field('Protein', p, setP, 'g')}

@@ -11,6 +11,7 @@ import { adapterFor } from './adapters/index.js';
 import { canDropPrivileges, privilegeRefusal } from './adapters/spawn.js';
 import { DATA_CATEGORIES } from './core/payload.js';
 import { validateBaseUrl, validateHeaders, baseUrlFor } from './core/providers.js';
+import { crisisScreen, CRISIS_MESSAGE } from '../crisis-core.js';
 
 // Job failures the user sees, in the app's own voice. The raw provider detail never reaches
 // them — it goes to the admin card, which is where someone can act on it (FR-47).
@@ -27,7 +28,7 @@ const USER_ERROR = {
 const hostOf = url => { try { return url ? new URL(url).host : null; } catch { return null; } };
 const HTTP_FOR = { off: 503, busy: 409, cap: 429, consent: 403, shared: 409, unprivileged: 503 };
 
-export function coachRoutes({ json, readBody, readSession, requireAdmin, onForget = () => {} }) {
+export function coachRoutes({ json, readBody, readSession, requireAdmin, onForget = () => {}, onCrisis = () => {} }) {
   /** Every user route starts the same way: signed in, feature on, feature reachable. The class
    *  goes beside the words, as enqueue's refusal sends it: the app shows its own translated line
    *  for the class, and these English words only where it has none. */
@@ -41,6 +42,21 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin, onForge
     if (e instanceof jobs.CoachError) return json(res, HTTP_FOR[e.code] || 400, { error: USER_ERROR[e.code] || e.message, code: e.code });
     throw e;
   };
+
+  /* Someone's own words say they may be in danger: the helplines, and no job. Every box the Coach has
+     goes through here before anything is queued, sent or counted, whether or not the Coach is switched
+     on or has their go-ahead. The answer is an error on purpose: an app too old to know the code still
+     shows its text. `onCrisis` keeps the plan as it is for a week (server.js); it is best effort and
+     never holds the answer up. The words themselves are not kept. */
+  const inDanger = (req, res, words) => {
+    const user = readSession(req);
+    if (!user || !words.some(w => typeof w === 'string' && crisisScreen(w))) return false;
+    try { onCrisis(user.id); } catch (e) { console.error('coach: a crisis answer could not be recorded for', user.id, e.message); }
+    json(res, 422, { error: CRISIS_MESSAGE, code: 'crisis' });
+    return true;
+  };
+  // The free text of the Coach's own intake: limitations, likes, notes.
+  const textsOf = o => (o && typeof o === 'object' && !Array.isArray(o) ? Object.values(o) : []);
 
   return {
     /* ------------------------------ user ------------------------------ */
@@ -72,8 +88,9 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin, onForge
     },
 
     'POST /api/coach/plan': async (req, res) => {
-      const user = guard(req, res); if (!user) return;
       const body = await readBody(req);
+      if (inDanger(req, res, [body.refine, ...textsOf(body.intake)])) return;
+      const user = guard(req, res); if (!user) return;
       try {
         // The admin's configured length is the real limit; jobs.enqueue is where it is actually
         // enforced (it is the one place that already loads config for every job). This slice is
@@ -89,8 +106,9 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin, onForge
     },
 
     'POST /api/coach/review': async (req, res) => {
-      const user = guard(req, res); if (!user) return;
       const body = await readBody(req);
+      if (inDanger(req, res, [body.note])) return;
+      const user = guard(req, res); if (!user) return;
       try {
         const job = jobs.enqueue(user.id, {
           kind: 'review',
@@ -114,8 +132,9 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin, onForge
     // A question in the chat. Answered in words; nothing to apply. The running session rides
     // along when there is one, since the server never holds it.
     'POST /api/coach/ask': async (req, res) => {
-      const user = guard(req, res); if (!user) return;
       const body = await readBody(req);
+      if (inDanger(req, res, [body.text])) return;
+      const user = guard(req, res); if (!user) return;
       const text = typeof body.text === 'string' ? body.text.trim() : '';
       if (!text) return json(res, 400, { error: 'a question is required', code: 'invalid' });
       try {
@@ -133,8 +152,9 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin, onForge
     // unfinished part of the session, ticked on the phone and applied there. The running session
     // rides along, as with a question; the server never holds it.
     'POST /api/coach/adapt': async (req, res) => {
-      const user = guard(req, res); if (!user) return;
       const body = await readBody(req);
+      if (inDanger(req, res, [body.text])) return;
+      const user = guard(req, res); if (!user) return;
       const today = body.today && typeof body.today === 'object' && !Array.isArray(body.today) ? body.today : null;
       const entry = Number.isInteger(body.entry) ? body.entry : -1;
       if (!today || !Array.isArray(today.entries) || entry < 0 || entry >= today.entries.length) {

@@ -101,7 +101,7 @@ describe('the root', () => {
     mocks.push = true
     mocks.user = { id: 'u1', name: 'Digi' }
     mount()
-    expect(titles()).toEqual(['Digi', 'Partner', 'This week', 'Appearance & units', 'Data & backup', 'Reminders', 'Body fat calculator', 'BMR calculator'])
+    expect(titles()).toEqual(['Digi', 'Goal and answers', 'Partner', 'This week', 'Appearance & units', 'Data & backup', 'Reminders', 'Body fat calculator', 'BMR calculator'])
     expect(searchSettings('rest timer', guestWeb).map(h => h.page)).toContain('workout')
   })
 
@@ -114,7 +114,7 @@ describe('the root', () => {
     expect(titles().slice(0, 2)).toEqual(['Test', 'Your trainer'])
     mocks.user = { id: 'u3', name: 'Plain' }
     mount()
-    expect(titles().slice(0, 2)).toEqual(['Plain', 'Partner'])
+    expect(titles().slice(0, 2)).toEqual(['Plain', 'Goal and answers'])
   })
 
   it('each group lists its pages, with value previews', () => {

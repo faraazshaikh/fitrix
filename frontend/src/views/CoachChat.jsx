@@ -32,7 +32,8 @@ import {
 } from '../lib/coach.js'
 import { AdaptProposal, adaptTitle } from '../components/WorkoutCoachSheet.jsx'
 import { insightsFor, sessionInsights } from '../lib/coach-insights.js'
-import { useCoachStatus, requestReview, requestDebrief, requestPlan, refinePlan, askCoach, resolvePending, cohortStats, setCohortShare, jobErrorText, awaitedJob, settleAwaited, JOB_ERRORS, ensureAiConsent, isDeclined } from '../lib/coach-api.js'
+import { CRISIS_MESSAGE } from '../../../api/crisis-core.js'
+import { useCoachStatus, requestReview, requestDebrief, requestPlan, refinePlan, askCoach, resolvePending, cohortStats, setCohortShare, jobErrorText, isCrisis, awaitedJob, settleAwaited, JOB_ERRORS, ensureAiConsent, isDeclined } from '../lib/coach-api.js'
 import { AiConsentSection } from '../components/CoachConsentSheet.jsx'
 import { useCoachGate } from '../lib/use-coach-gate.js'
 import { confirmSheet } from '../sheets.jsx'
@@ -124,6 +125,10 @@ export default function CoachChat() {
   const coach = S.coach || emptyCoach()
   const community = !!config?.coach?.community && !DEMO && !(MOBILE && coachMode === 'byok')
 
+  // The helplines stay in the thread, where a toast would be gone in seconds. What was typed is not
+  // kept: it would travel with the next question (`conversation`), and it is theirs alone.
+  const helplines = () => update(s => appendChat(s, { role: 'coach', kind: 'text', text: CRISIS_MESSAGE }))
+
   const send = async () => {
     const msg = text.trim()
     if (!msg || busy) return
@@ -144,7 +149,8 @@ export default function CoachChat() {
       // A server that refuses the job says so in English, with its class beside it: the class
       // picks the translated line. One with no line here ('shared') keeps the server's words.
       // "Not now" on the data-sharing question is an answer, not a failure: the text stays put.
-      if (!isDeclined(e)) toast(JOB_ERRORS[e.data?.code] || e.message || t('Could not ask the Coach'))
+      if (isCrisis(e)) { helplines(); setText(''); setExpanded(false) }
+      else if (!isDeclined(e)) toast(JOB_ERRORS[e.data?.code] || e.message || t('Could not ask the Coach'))
     }
     setBusy(false)
   }

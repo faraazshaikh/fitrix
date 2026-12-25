@@ -13,6 +13,7 @@ import { t, tn, getLang } from './i18n.js'
 import { useStore } from '../store/useStore.js'
 import { todayForCoach } from './coach-context.js'
 import { useUI } from '../store/useUI.js'
+import { crisisScreen, CRISIS_MESSAGE } from '../../../api/crisis-core.js'
 
 const POLL_MS = 3000        // a job is running: often enough to feel live
 const IDLE_MS = 60000       // a Coach screen is open but nothing is running
@@ -80,7 +81,18 @@ export async function ensureAiConsent() {
   if (await askAiConsent(target)) { await allowAi(target); return true }
   throw Object.assign(new Error(t('Okay, nothing was sent.')), { code: 'declined', quiet: true, data: { code: 'declined' } })
 }
-const asked = fn => async (...a) => { await ensureAiConsent(); return fn(...a) }
+// Someone's own words say they may be in danger: the helplines at once, before the data-sharing
+// question, with or without a connection, whichever way this Coach runs. The server is told as well
+// (it checks the same words itself, starts nothing and holds the plan for a week), but never waited for.
+export const isCrisis = e => (e?.data?.code || e?.code) === 'crisis'
+const texts = a => (typeof a === 'string' ? [a] : a && typeof a === 'object' && !Array.isArray(a) ? Object.values(a).filter(v => typeof v === 'string') : [])
+const asked = fn => async (...a) => {
+  if (a.flatMap(texts).some(crisisScreen)) {
+    if (coachVia() === 'server') Promise.resolve().then(() => fn(...a)).catch(() => {})
+    throw Object.assign(new Error(CRISIS_MESSAGE), { code: 'crisis', data: { code: 'crisis' } })
+  }
+  await ensureAiConsent(); return fn(...a)
+}
 
 export const coachStatus = async () => DEMO ? (await demo()).demoStatus() : LOCAL() ? (await local()).localStatus() : api('/api/coach/status')
 const _requestReview = async note => DEMO ? (await demo()).demoReview(S()) : LOCAL() ? (await local()).localReview(S(), note) : api('/api/coach/review', { method: 'POST', body: JSON.stringify({ note: note || '', lang: getLang() }) })
@@ -244,6 +256,8 @@ export const BYOK_ERRORS = {
 
 /** The line the person sees for a failed job — with the reason attached where they can act on it. */
 export function jobErrorText(cls, detail) {
+  // Never shortened and never translated by a machine: the helplines, as api/crisis-core.js has them.
+  if (cls === 'crisis') return CRISIS_MESSAGE
   const own = LOCAL()
   const base = (own && BYOK_ERRORS[cls]) || JOB_ERRORS[cls] || (own ? BYOK_ERRORS.internal : JOB_ERRORS.internal)
   const why = own && detail ? String(detail).trim().slice(0, 300) : ''

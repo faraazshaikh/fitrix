@@ -327,3 +327,37 @@ test('H8: "forget" clears the check-in chats, keeps the food and the no-cuts dat
   assert.equal(del.status, 200, JSON.stringify(del.body));
   assert.ok(!fs.existsSync(cf), 'data/coach/<uid>.json is gone');
 });
+
+test('first setup: own only, checked, worked out by the server, and an allergy marks foods', async t => {
+  const h = await start(t);
+  const answers = { goal: 'lose', sex: 'female', dob: '1990-01-01', heightCm: 165, weightKg: 80, days: 3, minutes: 60, place: 'full', experience: 'regular', job: 'desk', injuries: ['knee'], allergies: ['gluten', 'other'], diet: 'halal', meals: 3, dislikes: '', health: [] };
+  const state = async who => (await h.call('GET', '/api/diary/day?date=' + today, undefined, as(who))).body.setup;
+  for (const [m, p] of [['GET', '/api/setup'], ['POST', '/api/setup'], ['POST', '/api/setup/preview'], ['POST', '/api/setup/skip']]) assert.equal((await h.call(m, p, m === 'POST' ? { answers } : undefined)).status, 401, p);
+  assert.equal(await state(A), 'new');
+  await h.call('POST', '/api/setup/skip', {}, as(A)); assert.equal(await state(A), 'skipped');
+  const p = await h.call('POST', '/api/setup/preview', { answers, targets: { kcal: 500 } }, as(A));
+  assert.equal(p.status, 200); assert.equal(p.body.targets.kcal, p.body.burn - 400); assert.equal(await state(A), 'skipped', 'a preview saves nothing');
+  const minor = await h.call('POST', '/api/setup', { answers: { ...answers, dob: today } }, as(A)); assert.equal(minor.status, 400); assert.equal(minor.body.code, 'adult');
+  assert.equal((await h.call('POST', '/api/setup', {}, as(A))).status, 400);
+  await h.call('POST', '/api/diary/targets', { kcal: 1700, water: 3100 }, as(A));
+  assert.equal((await h.call('POST', '/api/setup', { answers }, as(A))).status, 200);
+  const d = (await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A))).body;
+  assert.equal(d.setup, 'done'); assert.equal(d.targets.kcal, p.body.targets.kcal); assert.equal(d.targets.water, 3100); assert.equal(d.targetsFrom, 'own');
+  assert.deepEqual((await h.call('GET', '/api/setup', undefined, as(A))).body, { state: 'done', answers });
+  assert.deepEqual((await h.call('GET', '/api/setup', undefined, as(C))).body, { state: 'new', answers: null });
+  // A partner sees the week, never the answers.
+  const code = (await h.call('POST', '/api/partner/code', {}, as(A))).body.code; await h.call('POST', '/api/partner/join', { code }, as(B));
+  assert.ok(!/knee|gluten|"dob"|1990-01-01/.test(JSON.stringify((await h.call('GET', '/api/partner', undefined, as(B))).body)));
+  await h.call('POST', '/api/household/food', { name: 'Wheat roti', basis: '100g', kcal: 300 }, as(A));
+  const find = async who => (await h.call('GET', '/api/foods/search?q=roti', undefined, as(who))).body.ours.find(f => f.name === 'Wheat roti');
+  assert.deepEqual((await find(A)).may, ['gluten']); assert.equal((await find(B)).may, undefined, 'only for the one who is allergic');
+  await h.call('POST', '/api/diary/reset', {}, as(A)); assert.equal(await state(A), 'new'); assert.equal((await h.call('GET', '/api/setup', undefined, as(A))).body.answers, null);
+});
+test('first setup: a hold on cuts, kept in the diary, is not lifted by answering again', async t => {
+  const h = await start(t);
+  fs.mkdirSync(path.join(h.dataDir, 'diary'), { recursive: true });
+  fs.writeFileSync(path.join(h.dataDir, 'diary', C + '.json'), JSON.stringify({ v: 1, days: {}, coach: { holdUntil: '2999-01-01' } }));
+  const answers = { goal: 'lose', sex: 'male', dob: '1990-01-01', heightCm: 175, weightKg: 85, days: 3, minutes: 60, place: 'full', experience: 'regular', job: 'desk', diet: 'veg', meals: 3 };
+  const r = (await h.call('POST', '/api/setup', { answers }, as(C))).body;
+  assert.equal(r.held, 'paused'); assert.equal(r.targets.kcal, r.burn);
+});

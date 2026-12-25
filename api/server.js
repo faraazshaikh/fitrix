@@ -41,7 +41,9 @@ import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, tick
 import { loadFoods, importIndb, searchFoods, UNITS, UNIT_LABEL } from './foods.js';
 import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, removeFood, addWater, once, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
 import { brainFacts } from './coach-brain.js';
-import { checkinRoutes } from './coach-checkin-routes.js';
+import { answersOf, cleanSetup, cutsPaused, saveSetup, setupState, skipSetup, workOut } from './setup.js';
+import { allergensOf, checkable } from './allergens.js';
+import { checkinRoutes, keepSafe } from './coach-checkin-routes.js';
 import { dropConvos } from './coach-checkin.js';
 import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
 import { partnerOf, sharesWeight, makeCode, useCode, unlink, setShare, dropPartner, partnerCard } from './partner.js';
@@ -1466,6 +1468,18 @@ function foodCard(x) {
   return out;
 }
 
+// Foods whose name points to an allergy this person ticked in the setup carry it as `may`. A name cannot
+// show everything that is in a dish, so the app says "may contain" and to check the label.
+function withAllergies(doc) {
+  const mine = checkable(answersOf(doc)?.allergies);
+  return x => {
+    if (!mine.length || !x) return x;
+    const names = [x.name, ...(x.ingredients || []).map(i => i.name)];
+    const may = mine.filter(a => names.some(n => allergensOf(n).includes(a)));
+    return may.length ? { ...x, may } : x;
+  };
+}
+
 // An INDB food, or one of our foods and recipes that this person may see.
 function lookupFood(uid, ref) {
   if (!ref) return null;
@@ -1481,6 +1495,16 @@ function diaryTargets(uid, doc) {
   const plan = getNutrition(db, uid);
   if (plan && plan.targets) return { targets: { kcal: plan.targets.kcal, p: plan.targets.protein, c: plan.targets.carbs, f: plan.targets.fat, water: 2500 }, targetsFrom: 'plan', planBy: plan.by || null };
   return { targets: { water: 2500 }, targetsFrom: null };
+}
+
+// What the setup answers lead to: the person's real burn when their weigh-ins and food show it, the
+// formula until then. A trainer's plan keeps its own numbers.
+function setupResult(uid, doc, answers) {
+  const today = new Date().toISOString().slice(0, 10);
+  const plan = !doc.targets && getNutrition(db, uid);
+  if (plan && plan.targets) return { targets: diaryTargets(uid, doc).targets, burn: null, real: false, held: null, fromPlan: true };
+  const { expenditure } = brainFacts({ S: readStateCached(uid) || {}, doc, today });
+  return { ...workOut(answers, { expenditure, paused: cutsPaused(doc, today) }), fromPlan: false };
 }
 
 // A diary or foods file that cannot be read (durable.js loadJson): nothing is changed, and the app is
@@ -3235,12 +3259,10 @@ const routes = {
     if (!user) return json(res, 401, { error: 'not signed in' });
     const q = (new URL(req.url, 'http://x').searchParams.get('q') || '').slice(0, 60);
     const ours = visibleTo(loadHousehold(DATA), user.id, partnerOf(db, user.id));
-    if (!q.trim()) {
-      const doc = loadDiary(DATA, user.id);
-      return json(res, 200, { recent: doc.recent || [], ours: ours.map(foodCard), foods: [] });
-    }
+    const doc = loadDiary(DATA, user.id), mark = withAllergies(doc);
+    if (!q.trim()) return json(res, 200, { recent: (doc.recent || []).map(mark), ours: ours.map(foodCard).map(mark), foods: [] });
     const f = loadFoods(DATA);
-    json(res, 200, { ours: searchFoods(ours, q, 15).map(foodCard), foods: f ? searchFoods(f.foods, q, 30) : [], imported: !!f });
+    json(res, 200, { ours: searchFoods(ours, q, 15).map(foodCard).map(mark), foods: f ? searchFoods(f.foods, q, 30).map(mark) : [], imported: !!f });
   },
 
   'GET /api/foods/item': async (req, res) => {
@@ -3248,7 +3270,7 @@ const routes = {
     if (!user) return json(res, 401, { error: 'not signed in' });
     const food = lookupFood(user.id, new URL(req.url, 'http://x').searchParams.get('id') || '');
     if (!food) return json(res, 404, { error: 'no such food' });
-    json(res, 200, { food: foodCard(food) });
+    json(res, 200, { food: withAllergies(loadDiary(DATA, user.id))(foodCard(food)) });
   },
 
   'GET /api/diary/day': async (req, res) => {
@@ -3257,7 +3279,7 @@ const routes = {
     const date = new URL(req.url, 'http://x').searchParams.get('date') || '';
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json(res, 400, { error: 'date must be YYYY-MM-DD' });
     const doc = loadDiary(DATA, user.id);
-    json(res, 200, { ...dayView(doc, date), habitList: doc.habits || [], ...diaryTargets(user.id, doc) });
+    json(res, 200, { ...dayView(doc, date), habitList: doc.habits || [], ...diaryTargets(user.id, doc), setup: setupState(doc) });
   },
 
   'POST /api/diary/food': async (req, res) => {
@@ -3345,6 +3367,42 @@ const routes = {
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
     diaryWrite(req, res, user, doc => saveHealthWeeks(doc, body && body.weeks));
+  },
+
+  // The first setup (api/setup.js): the owner's own answers, and the daily targets they lead to.
+  'GET /api/setup': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const doc = loadDiary(DATA, user.id);
+    json(res, 200, { state: setupState(doc), answers: answersOf(doc) });
+  },
+
+  // The targets for these answers, worked out and not saved.
+  'POST /api/setup/preview': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const c = cleanSetup(body.answers);
+    if (c.error) return json(res, 400, c);
+    json(res, 200, setupResult(user.id, loadDiary(DATA, user.id), c.answers));
+  },
+
+  'POST /api/setup': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const c = cleanSetup(body.answers);
+    if (c.error) return json(res, 400, c);
+    diaryWrite(req, res, user, doc => {
+      const r = setupResult(user.id, doc, c.answers);
+      return { ...saveSetup(doc, c.answers, r, { keepTargets: r.fromPlan }), ...r };
+    });
+  },
+
+  'POST /api/setup/skip': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    diaryWrite(req, res, user, doc => skipSetup(doc));
   },
 
   // The coach's goal (lose, recomp, gain, maintain), the owner's own.
@@ -3738,6 +3796,8 @@ const routes = {
   ...coachRoutes({
     json, readBody, readSession, requireAdmin,
     // The weekly check-in's chats live in the diary, so "forget" has to reach them there.
+    // Danger in their own words, wherever they typed them: no change to the plan for a week, as in the check-in.
+    onCrisis: uid => { const doc = loadDiary(DATA, uid); doc.coach = doc.coach && typeof doc.coach === 'object' ? doc.coach : {}; keepSafe(doc.coach, 'crisis', new Date().toISOString().slice(0, 10)); saveDiary(DATA, uid, pruneDiary(doc)); },
     onForget: uid => { const doc = loadDiary(DATA, uid); if (doc.coach) { dropConvos(doc, { consent: true }); saveDiary(DATA, uid, pruneDiary(doc)); } },
   }),
   // "Talk to Coach", the weekly check-in (api/coach-checkin-routes.js).

@@ -24,7 +24,7 @@ const open = async render => { await act(async () => { useUI.getState().openShee
 beforeEach(async () => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
   window.scrollTo = vi.fn(); localStorage.clear(); server.calls.length = 0
-  server.answer = path => (path.startsWith('/api/foods/search') ? { foods: [DAL], recent: [] } : path === '/api/diary/targets/work-out' ? { targets: { kcal: 2150, p: 130, c: 240, f: 65 } } : { ok: true })
+  server.answer = path => (path.startsWith('/api/foods/search') ? { foods: [DAL], recent: [] } : { ok: true })
   useStore.setState({ user: { id: 'u1', name: 'Ann' }, ready: true })
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
   await act(async () => { root.render(<Modals />) })
@@ -32,17 +32,16 @@ beforeEach(async () => {
 afterEach(() => { act(() => { useUI.setState({ sheets: [] }) }); act(() => root.unmount()); host.remove() })
 
 describe('daily targets', () => {
-  it('are worked out from age, height, weight and goal, and saved', async () => {
-    const done = vi.fn()
-    await open(close => <TargetsSheet current={null} from={null} done={done} close={close} />)
-    await press('Work it out for me')
-    for (const goal of ['Lose', 'Keep', 'Gain']) expect(button(goal), goal).toBeTruthy()
-    await press('Lose')
-    await press('Work out')
-    expect(server.calls.at(-1)).toEqual(['/api/diary/targets/work-out', { inputs: expect.objectContaining({ goal: 'lose', sex: 'male' }) }])
+  it('are typed and saved, and the setup works them out', async () => {
+    const done = vi.fn(), workOut = vi.fn()
+    await open(close => <TargetsSheet current={{ kcal: 2150, p: 130, c: 240, f: 65 }} from={null} done={done} close={close} workOut={workOut} />)
+    expect(sheet().textContent).not.toContain('Male')
     await press('Save')
     expect(server.calls.at(-1)).toEqual(['/api/diary/targets', { kcal: 2150, p: 130, c: 240, f: 65, water: 2500 }])
     expect(done).toHaveBeenCalled(); expect(sheet()).toBeNull()
+    await open(close => <TargetsSheet current={null} from={null} done={done} close={close} workOut={workOut} />)
+    await press('Work it out for me')
+    expect(workOut).toHaveBeenCalled(); expect(sheet()).toBeNull()
   })
 })
 
@@ -64,6 +63,13 @@ describe('adding food', () => {
     expect(sheet().textContent).toContain('Calories')
     await type(sheet().querySelector('input'), 'Samosa')
     expect(button('Add')).toBeTruthy()
+  })
+  it('says what may hold something this person is allergic to', async () => {
+    server.answer = () => ({ foods: [], ours: [{ ...DAL, may: ['nuts', 'dairy'] }], recent: [] })
+    await act(async () => { foodAddSheet({ date: '2026-12-24', slot: 'lunch', done: vi.fn() }) }); await settle()
+    expect(sheet().textContent).toContain('May contain nuts, dairy')
+    await act(async () => sheet().querySelector('.food-row').click()); await settle()
+    expect(sheet().textContent).toContain('May contain nuts, dairy. Check the label.')
   })
   it('our foods and recipes open too', async () => {
     server.answer = () => ({ foods: [], recipes: [], ours: [] })

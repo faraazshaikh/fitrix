@@ -91,6 +91,35 @@ body.resting .calm{--calm-b:176px}
 .calm-field>i{flex:none;min-width:2.4em;font-style:normal;color:var(--label-2)}
 .calm-field:focus-within{border-color:var(--acc-ink)}
 
+/* A food that may hold something this person is allergic to. */
+.food-may{display:block;color:var(--label);font-weight:500}
+
+/* The first setup (views/Setup.jsx): one question a screen, a line for how far, the button at the bottom. */
+.calm.setup{--calm-b:24px}
+.setup-line{height:2px;margin-top:6px;background:var(--surface-3)}
+.setup-line>span{display:block;height:2px;background:var(--acc-ink);transition:width var(--fast) var(--ease)}
+.setup-body{flex:1;display:flex;flex-direction:column;padding:28px 0 24px}
+.calm .setup-title{font-size:min(44px,11.3vw);font-weight:300;letter-spacing:-.035em;line-height:1.05;margin:0 0 18px -2px;text-wrap:balance}
+.calm .setup-pick{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:54px;padding:6px 0;font-size:1.125rem;border-bottom:1px solid var(--calm-hair)}
+.setup-pick>i{flex:none;width:10px;height:10px;border-radius:50%}
+.setup-pick>em{flex:none;font-style:normal;font-size:1.0625rem;color:var(--label-2)}
+.calm .setup-pick.on{color:var(--acc-ink);font-weight:500}
+.setup-pick.on>i{background:var(--acc-ink)}
+.setup-pick.on>em{color:var(--acc-ink);font-weight:400}
+.calm .setup-pick:disabled{color:var(--label-2);cursor:default}
+.setup .calm-field{min-height:58px;font-size:1.125rem}
+.setup .calm-field input,.setup .calm-field select{color:var(--acc-ink)}
+.setup .calm-field select{flex:1;min-width:0;min-height:44px;margin:0;padding:0;border:0;background:none;font:inherit;text-align-last:end;-webkit-appearance:none;appearance:none;outline:0;cursor:pointer}
+.setup .calm-field select option{color:var(--label);background:var(--bg)}
+.setup .calm-field input[type=date]{min-width:9.5em;-webkit-appearance:none;appearance:none}
+.setup .calm-field input[type=date]::-webkit-date-and-time-value{text-align:end}
+.setup-gap{height:20px}
+.setup .setup-num{font-size:min(112px,28vw)}
+.setup-why{margin-top:32px;padding-top:20px;border-top:1px solid var(--calm-hair)}
+.calm .setup-why p{font-size:1.0625rem;line-height:1.45;color:var(--label-2)}
+.calm .setup-why p+p{margin-top:12px}
+.calm .setup-why .strong{color:var(--label);font-weight:500}
+
 /* Three words. */
 :root{--calm-hair:rgba(255,255,255,.12)}
 :root[data-theme="light"]{--calm-hair:#ececee}
