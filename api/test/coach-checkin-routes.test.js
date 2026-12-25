@@ -42,7 +42,7 @@ async function endpoint() {
   return { base: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 }
 
-function harness(p = person(), { yes = true } = {}) {
+function harness(p = person(), { yes = true, more = null } = {}) {
   const docs = { u1: structuredClone(p.doc) };
   const S = structuredClone(p.S);
   const h = { docs, S, broken: false };
@@ -54,11 +54,12 @@ function harness(p = person(), { yes = true } = {}) {
     saveDiary: (uid, doc) => { docs[uid] = structuredClone(doc); },
     readState: () => S,
     diaryTargets: (uid, doc) => (doc.targets ? { targets: doc.targets, targetsFrom: 'own' } : { targets: { water: 2500 }, targetsFrom: null }),
+    moreOf: () => more,
     serverToday: () => TODAY,
   });
   const call = async (key, body, extra = {}) => { const res = {}; await routes[key]({ body: { today: TODAY, ...body }, ...extra }, res); return res; };
   // The go-ahead for the company this endpoint is, as if already given.
-  const consent = () => { docs.u1.coach = { ...(docs.u1.coach || {}), aiConsent: { key: `1|compatible|${new URL(mock.base).host}`, name: new URL(mock.base).host, on: TODAY } }; return h; };
+  const consent = () => { docs.u1.coach = { ...(docs.u1.coach || {}), aiConsent: { key: `2|compatible|${new URL(mock.base).host}`, name: new URL(mock.base).host, on: TODAY } }; return h; };
   Object.assign(h, { call, consent });
   return yes ? consent() : h;
 }
@@ -112,17 +113,36 @@ test("H7: the yes to the training Coach is not a yes to the check-in: it asks fo
 
 test('H7: a yes to one company does not cover another', async () => {
   const h = harness();
-  h.docs.u1.coach.aiConsent.key = '1|compatible|openrouter.ai';
+  h.docs.u1.coach.aiConsent.key = '2|compatible|openrouter.ai';
   assert.equal((await h.call('POST /api/coach/checkin/start', {})).body.code, 'consent');
 });
 
 test('H7: every fact the model gets is on the list they said yes to', async () => {
-  const { displayFacts, CHECKIN_SENDS } = await import('../coach-checkin.js');
+  const { displayFacts, CHECKIN_SENDS, CONSENT_VERSION } = await import('../coach-checkin.js');
   const { brainFacts } = await import('../coach-brain.js');
   const p = person();
-  const f = displayFacts(brainFacts({ S: p.S, doc: p.doc, targets: p.doc.targets, targetsFrom: 'own', goal: 'recomp', today: TODAY }), p.S);
-  assert.deepEqual(Object.keys(f).sort(), ['allowedMoves', 'band', 'goal', 'last7Days', 'protein', 'realBurn', 'reasons', 'situation', 'stepTarget', 'targets', 'targetsFromTrainer', 'waist', 'weight', 'workoutsPerWeek'], 'a new fact needs a line in CHECKIN_SENDS and a new CONSENT_VERSION');
-  assert.equal(CHECKIN_SENDS.length, 7);
+  const f = displayFacts(brainFacts({ S: p.S, doc: p.doc, targets: p.doc.targets, targetsFrom: 'own', goal: 'recomp', today: TODAY }), p.S, { answers: null, diet: null });
+  assert.deepEqual(Object.keys(f).sort(), ['allowedMoves', 'band', 'goal', 'last7Days', 'plan', 'protein', 'realBurn', 'reasons', 'situation', 'stepTarget', 'targets', 'targetsFromTrainer', 'training', 'usualDiet', 'waist', 'weight', 'workoutsPerWeek'], 'a new fact needs a line in CHECKIN_SENDS and a new CONSENT_VERSION');
+  assert.equal(CHECKIN_SENDS.length, 8); assert.equal(CONSENT_VERSION, 2);
+});
+
+test('the plan, the own diet and the training reach the AI after a new yes; health answers and typed words never', async () => {
+  const { addItem, dietItems, dietAdvice } = await import('../diet.js');
+  const answers = { goal: 'fat', goals: ['fat', 'strength'], sex: 'male', dob: '1989-06-01', heightCm: 185, weightKg: 84, days: 3, diet: 'halal', allergies: ['nuts', 'other'], allergyNote: 'SECRETKIWI', dislikes: 'SECRETOKRA', injuries: ['knee'], injuryNote: 'SECRETKNEE', health: ['diabetes'], doctorOk: true, fat: { now: 19.9, goal: 12 } };
+  const p = person(); p.S.workouts = [7, 10, 11, 31].map((n, i) => ({ id: 'w' + i, d: day(-n), start: 1e12, end: 1e12 + 60 * 60e3, entries: [] }));
+  const food = { id: 'x', name: 'Chicken thigh <b>', src: 'own', per100: { kcal: 121, p: 19.7, c: 0, f: 4.1 } }; addItem(p.doc, { slot: 'dinner', qty: 300, unit: 'g' }, food);
+  const more = { answers, diet: { items: dietItems(p.doc), advice: dietAdvice(p.doc, { targets: p.doc.targets, burn: 2500, sex: 'male', answers }) } };
+  const h = harness(p, { more });
+  const s = await h.call('POST /api/coach/checkin/start', {}); script = [say('Good. And training?', { filled: { week: 'good' } })];
+  assert.equal((await h.call('POST /api/coach/checkin/turn', { id: s.body.convo.id, text: 'good week' })).status, 200);
+  const sent = JSON.stringify(asked[0]).replace(/\\+"/g, '"');
+  for (const x of ['"goals":["reach a body fat %","get stronger"]', '"bodyFatPctGoal":12', '"weightAtGoal":76.5', '"trainingDaysAWeek":3', '"eats":"halal"', '"allergies":["nuts"]', '"workoutsLast4Weeks":3', '"workouts4WeeksBefore":1', '"daysSinceLast":7', '"minutesAvg":60', 'Chicken thigh b, 300 g', '"kcalPerDay":363']) assert.ok(sent.includes(x), x);
+  assert.doesNotMatch(sent, /SECRET|1989|diabetes|"knee"/);
+  // Food worries: neither the diet nor the body fat goes out while they last.
+  const h2 = harness(p, { more }); h2.docs.u1.coach.noCutUntil = day(5);
+  const s2 = await h2.call('POST /api/coach/checkin/start', {}); script = [say('Good. And training?', { filled: { week: 'good' } })];
+  await h2.call('POST /api/coach/checkin/turn', { id: s2.body.convo.id, text: 'good week' });
+  assert.doesNotMatch(JSON.stringify(asked.at(-1)), /Chicken thigh|bodyFatPctGoal\\*":/);
 });
 
 test('their name is for them, not for the AI', async () => {

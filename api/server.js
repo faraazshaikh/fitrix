@@ -3856,6 +3856,8 @@ const routes = {
   // "Talk to Coach", the weekly check-in (api/coach-checkin-routes.js).
   ...checkinRoutes({
     json, readBody, readSession, readState: readStateCached, diaryTargets,
+    // Their plan and their own diet, as their screens show them (coach-checkin.js moreFacts picks what goes out).
+    moreOf: (uid, doc) => ({ answers: answersOf(doc), diet: dietView(uid, doc) }),
     loadDiary: uid => loadDiary(DATA, uid), saveDiary: (uid, doc) => saveDiary(DATA, uid, pruneDiary(doc)),
   }),
 

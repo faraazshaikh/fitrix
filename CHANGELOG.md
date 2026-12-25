@@ -6,6 +6,10 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 
 ## Unreleased
 
+**Coach knows your plan.** The check-in now also sees your goals, My diet and how often you train, so it
+can ask about the food you really eat. It asks for your go-ahead once more and lists what it sends.
+Health answers from the setup are never sent.
+
 **Steps on Today.** With Health Connect on, Today shows your steps so far. Tap them to set a goal. Coach is
 one tap from Today too. The week's step average no longer counts the day that is not over.
 

@@ -46,7 +46,7 @@ export function keepSafe(co, flag, today) {
 }
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 
-export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiary, readState, diaryTargets, serverToday = () => new Date().toISOString().slice(0, 10) }) {
+export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiary, readState, diaryTargets, moreOf = () => null, serverToday = () => new Date().toISOString().slice(0, 10) }) {
   const busy = new Set();
 
   // The phone's own day, if within a day of the server's (the same rule as /api/diary/brain).
@@ -58,7 +58,7 @@ export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiar
     const S = readState(uid) || {};
     const { targets, targetsFrom } = diaryTargets(uid, doc);
     const brain = brainFacts({ S, doc, targets: targets && targets.kcal ? targets : null, targetsFrom: targetsFrom || 'own', goal: doc.goal || null, today });
-    return { S, brain, facts: displayFacts(brain, S) };
+    return { S, brain, facts: displayFacts(brain, S, moreOf(uid, doc)) };
   };
   // Write one change into the diary as it is now on disk.
   const write = (uid, change) => { const doc = loadDiary(uid); const r = change(doc); if (r && !r.error) saveDiary(uid, doc); return r; };

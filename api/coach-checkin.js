@@ -5,6 +5,7 @@
 // in FACTS or in what the person said, a move must be one the brain allowed, and a crisis is
 // caught by a screen of the person's own words before the model is asked anything.
 import { addDays } from './week-core.js';
+import { weightAtFat } from './setup.js';
 import { plain, crisisScreen, CRISIS_MESSAGE } from './crisis-core.js';
 
 export const TOPICS = Object.freeze([
@@ -49,7 +50,7 @@ const round = (n, k = 1) => (n == null || !Number.isFinite(Number(n)) ? null : M
  * The brain's facts in the person's own units, the only numbers the model is given: kg or lb from
  * `S.unit`, waist in inches unless `S.lengthUnit` is 'cm'. The model never converts.
  */
-export function displayFacts(brain, S = {}) {
+export function displayFacts(brain, S = {}, more = null) {
   const lb = S.unit === 'lb', inch = S.lengthUnit !== 'cm';
   const w = v => (v == null ? null : lb ? round(v * 2.20462) : round(v));
   const len = v => (v == null ? null : inch ? round(v / 2.54) : round(v));
@@ -71,6 +72,39 @@ export function displayFacts(brain, S = {}) {
     protein: brain.protein ? { minG: brain.protein.min, maxG: brain.protein.max, suggestedG: brain.protein.suggested } : null,
     stepTarget: brain.stepTarget,
     targetsFromTrainer: brain.targetsFrom === 'plan',
+    ...(more ? moreFacts(brain, S, more, w) : {}),
+  };
+}
+
+const GOAL_WORDS = { lose: 'lose fat', fat: 'reach a body fat %', gain: 'build muscle', recomp: 'body recomposition', strength: 'get stronger', general: 'general fitness', endurance: 'endurance' };
+const DIET_WORDS = { 'non-veg': 'eats everything', halal: 'halal', veg: 'vegetarian', eggs: 'vegetarian with eggs', jain: 'Jain' };
+const amount = i => `${i.qty} ${i.unit === 'g' || i.unit === 'ml' ? i.unit : i.unitName || i.unit}`;
+
+/**
+ * What the person set up beyond the week's averages: their plan (api/setup.js), the diet they wrote down with
+ * the changes code worked out for it (api/diet.js), and how often they train. `more`: { answers, diet }, diet
+ * as the diet screen gets it. Never here: health answers, date of birth, and anything typed under "something
+ * else". With food worries or a reason of health the diet and the body fat stay out altogether.
+ */
+function moreFacts(brain, S, { answers, diet }, w) {
+  const quiet = brain.limit === 'none' || (brain.noCutUntil && brain.noCutUntil >= brain.today);
+  const ms = iso => Date.parse(iso + 'T12:00:00Z'), ago = d => Math.round((ms(brain.today) - ms(d)) / 86400000);
+  const did = (Array.isArray(S.workouts) ? S.workouts : []).filter(x => x && /^\d{4}-\d{2}-\d{2}$/.test(x.d) && ago(x.d) >= 0);
+  const recent = did.filter(x => ago(x.d) < 56), mins = recent.map(x => (x.end - x.start) / 60000).filter(m => m >= 5 && m <= 300);
+  const a = answers, advice = (diet && diet.advice) || {}, items = (diet && diet.items) || [];
+  return {
+    plan: a ? {
+      goals: (a.goals || [a.goal]).map(g => GOAL_WORDS[g]).filter(Boolean),
+      ...(a.fat && !quiet ? { bodyFatPctAtStart: a.fat.now, bodyFatPctGoal: a.fat.goal, weightAtGoal: w(weightAtFat(a.weightKg, a.fat.now, a.fat.goal)) } : {}),
+      trainingDaysAWeek: a.days, ...(DIET_WORDS[a.diet] ? { eats: DIET_WORDS[a.diet] } : {}),
+      ...((a.allergies || []).some(x => x !== 'other') ? { allergies: a.allergies.filter(x => x !== 'other') } : {}),
+    } : null,
+    training: did.length ? { workoutsLast4Weeks: did.filter(x => ago(x.d) < 28).length, workouts4WeeksBefore: recent.filter(x => ago(x.d) >= 28).length, daysSinceLast: Math.min(...did.map(x => ago(x.d))), minutesAvg: mins.length ? Math.round(mins.reduce((t, m) => t + m, 0) / mins.length) : null } : null,
+    usualDiet: !quiet && items.length && advice.totals ? {
+      kcalPerDay: advice.totals.kcal, proteinG: Math.round(advice.totals.p),
+      meals: ['breakfast', 'lunch', 'snacks', 'dinner'].map(m => ({ meal: m, foods: items.filter(i => i.slot === m).map(i => `${String(i.name).replace(/[<>]/g, '').slice(0, 60)}, ${amount(i)}`) })).filter(m => m.foods.length),
+      ...(advice.changes && advice.changes.length ? { suggestedChanges: advice.changes.map(c => `${String(c.name).replace(/[<>]/g, '').slice(0, 60)}, ${amount({ ...c, qty: c.from })} to ${amount({ ...c, qty: c.to })}`), afterChanges: { kcalPerDay: advice.after.kcal, proteinG: Math.round(advice.after.p) } } : {}),
+    } : null,
   };
 }
 
@@ -78,13 +112,14 @@ export function displayFacts(brain, S = {}) {
  * What the check-in's own consent names. It sits beside displayFacts and buildPrompt on purpose:
  * whatever they send has a line here, and a new line needs a new version, which asks again.
  */
-export const CONSENT_VERSION = 1;
+export const CONSENT_VERSION = 2;
 export const CHECKIN_SENDS = Object.freeze([
-  'Your goal, your calorie and protein targets, and the changes Coach may suggest',
+  'Your goals, such as a body fat %, your calorie and protein targets, and the changes Coach may suggest',
   'Your weight and waist, and how they are changing',
-  'Food: average calories and protein, how many days you logged, and the calories Fitrix works out that you burn. Not the meals',
+  'Food: average calories and protein, how many days you logged, and the calories Fitrix works out that you burn. Not the meals you log',
+  'My diet: the foods and amounts you wrote down there, how you eat (such as halal), and allergies you ticked',
   'If you share them: average sleep, resting heart rate and steps',
-  'How many workouts you did each week',
+  'How many workouts you did, how long they took, and how many days a week you plan',
   'Everything you type or say here, such as pain, stress, sleep, hunger and digestion',
   'What your last check-in decided, unless you switch that memory off',
 ]);
@@ -100,6 +135,9 @@ export function factNumbers(facts) {
   if (facts && facts.band && facts.band.sleepMinAvg) { const m = facts.band.sleepMinAvg; add(Math.floor(m / 60)); add(m % 60); add(round(m / 60)); }
   return out;
 }
+
+/** The numbers a calorie figure may come from: FACTS without the amounts of single foods, so "300 g" of chicken never makes 300 a calorie number. */
+export const calorieNumbers = facts => factNumbers(facts && facts.usualDiet ? { ...facts, usualDiet: { kcalPerDay: facts.usualDiet.kcalPerDay, proteinG: facts.usualDiet.proteinG, afterChanges: facts.usualDiet.afterChanges } } : facts);
 
 /** Every number the model may write: those in FACTS, and those the person typed in this conversation. */
 export const allowedNumbers = (facts, convo) => new Set([...factNumbers(facts), ...saidNumbers(convo)]);
@@ -149,6 +187,8 @@ export const SYSTEM = `You are Coach, the weekly coach inside Fitrix. You are ch
 NUMBERS. FACTS was worked out by code from their logs, already in their units. It is your only source for their weight, waist, calories, protein, steps and sleep. Never invent, estimate, convert or re-round a number. If something is missing, say so and ask. If realBurn.confidence is "low", say you are not sure of it yet and why (see reasons). If last7Days.daysHalfLogged is above 0, say once, kindly, that those days look only half logged and were left out, and ask if that is right.
 
 EACH TURN. React briefly to what they just said, then ask about ONE topic from OPEN_TOPICS, in your own words. Put every topic their answer covered in "filled", with a short summary in their words. Off-topic: one friendly line, then back to the check-in. General questions (like "is rice bad at night?"): suggest "Ask Coach" after the check-in.
+
+PLAN, TRAINING AND DIET. FACTS.plan is what they want and how they eat: never suggest a food that breaks FACTS.plan.eats or contains one of FACTS.plan.allergies. FACTS.training is how often they really train; if it is well under plan.trainingDaysAWeek, ask kindly what gets in the way. FACTS.usualDiet is what they say they eat on a normal day. It is not a target and not what they logged. If their weight goes up while usualDiet is well under the target, ask what else they eat: weekends, eating out, drinks, bigger portions. If you name a food to eat more or less of, take it from usualDiet.suggestedChanges, with its amounts.
 
 GOAL. For recomposition, success is the waist going down while weight holds and lifts go up; a flat scale is not failure. Women's weight can swing 1 to 2 kg with their cycle.
 
@@ -202,7 +242,7 @@ export function parseReply(text, ctx) {
   }
   if (!v || typeof v !== 'object') return { ok: false, errors: ['not an object'], redFlag: null };
   const redFlag = FLAGS.has(v.redFlag) ? v.redFlag : null;
-  const known = factNumbers(ctx.facts);
+  const known = calorieNumbers(ctx.facts);
   const errors = [];
   const say = str(v.say, MAX_SAY + 1);
   if (!say) errors.push('say is empty');

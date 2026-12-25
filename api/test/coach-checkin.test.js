@@ -156,3 +156,12 @@ test('H3: a burn Coach is not sure of never reaches the model as a number, half-
   assert.equal(f.last7Days.daysHalfLogged, 2);
   assert.ok(unknownNumbers('You burn about 1,710 kcal.', allowedNumbers(f, convoWith())).length);
 });
+
+test('the amount of a food never becomes a calorie number', async () => {
+  const { calorieNumbers } = await import('../coach-checkin.js');
+  const f = { ...facts, usualDiet: { kcalPerDay: 1807, proteinG: 139, meals: [{ meal: 'dinner', foods: ['Chicken, 900 g', 'Rice, 60 g'] }], suggestedChanges: ['Rice, 60 g to 95 g'], afterChanges: { kcalPerDay: 2084, proteinG: 160 } } };
+  const allowed = allowedNumbers(f, convoWith()), known = calorieNumbers(f);
+  assert.deepEqual(unknownNumbers('Your usual day is 1,807 kcal. Rice, 60 g to 95 g, brings it to 2,084 kcal.', allowed, known), []);
+  assert.deepEqual(unknownNumbers('Eat 900 kcal a day.', allowed, known), ['900 kcal']);
+  assert.deepEqual([...calorieNumbers(facts)], [...calorieNumbers({ ...facts, usualDiet: null })]);
+});
