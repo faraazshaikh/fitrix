@@ -114,7 +114,7 @@ function moreFacts(brain, S, { answers, diet }, w) {
  */
 export const CONSENT_VERSION = 2;
 export const CHECKIN_SENDS = Object.freeze([
-  'Your goals, such as a body fat %, your calorie and protein targets, and the changes Coach may suggest',
+  'Your goals, such as the body fat % you have and want, your calorie and protein targets, and the changes Coach may suggest',
   'Your weight and waist, and how they are changing',
   'Food: average calories and protein, how many days you logged, and the calories Fitrix works out that you burn. Not the meals you log',
   'My diet: the foods and amounts you wrote down there, how you eat (such as halal), and allergies you ticked',
