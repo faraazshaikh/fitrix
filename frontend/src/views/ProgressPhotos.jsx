@@ -163,8 +163,8 @@ function ProgressCompare({ a, b, close }) {
       {before.url && <img className="pp-img" src={before.url} alt="" draggable={false}
         style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }} />}
       <div className="pp-handle" style={{ insetInlineStart: pct + '%' }}><div className="pp-grip" /></div>
-      <div className="pp-label pp-label-before">{fmtDate(a.d, true)}</div>
-      <div className="pp-label pp-label-after">{fmtDate(b.d, true)}</div>
+      <div className="pp-label pp-label-before">{fmtDate(a.d, true, a.d.slice(0, 4) !== b.d.slice(0, 4))}</div>
+      <div className="pp-label pp-label-after">{fmtDate(b.d, true, a.d.slice(0, 4) !== b.d.slice(0, 4))}</div>
     </div>
   </div>
 }

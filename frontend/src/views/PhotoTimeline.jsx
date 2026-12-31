@@ -18,6 +18,7 @@ import { openPhotoView, openProgressCompare, progressPhotosOf } from './Progress
 const W = 326, H = 72, PAD = 8
 const KEEP = 'fitrix-timeline-weight'
 const day = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const month = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
 const readKeep = () => { try { return localStorage.getItem(KEEP) !== 'off' } catch { return true } }
 
 /**
@@ -58,11 +59,14 @@ function Stage({ p, small }) {
   const still = rest === p.m.hash
   const full = useMediaUrl(still ? p.m : null)
   const [sharp, setSharp] = useState(null)
+  const [broken, setBroken] = useState({})   // a file that will not open: the other size, else the words
+  const bad = u => setBroken(b => ({ ...b, [u]: true }))
+  const low = small && !broken[small] ? small : null, high = still && full.url && !broken[full.url] ? full.url : null
   const label = 'Progress photo, ' + day(p.d)
   return <button type="button" className="tl-stage" aria-label={label + ', open'} onClick={() => openPhotoView(p)}>
-    {small && <img src={small} alt="" draggable={false} />}
-    {still && full.url && <img key={full.url} className={sharp === full.url ? '' : 'wait'} src={full.url} alt="" draggable={false} onLoad={() => setSharp(full.url)} />}
-    {!small && !(still && full.url) && <span>{['offline', 'missing'].includes(full.status) ? 'This photo is not on this device. It loads when your server can be reached.' : 'Loading…'}</span>}
+    {low && <img src={low} alt="" draggable={false} onError={() => bad(low)} />}
+    {high && <img key={high} className={sharp === high ? '' : 'wait'} src={high} alt="" draggable={false} onLoad={() => setSharp(high)} onError={() => bad(high)} />}
+    {!low && !high && <span>{broken[full.url] || ['offline', 'missing'].includes(full.status) ? 'This photo is not on this device. It loads when your server can be reached.' : 'Loading…'}</span>}
   </button>
 }
 
@@ -133,7 +137,7 @@ export default function PhotoTimeline() {
     <Stage p={p} small={urls[(p.m.poster || p.m).hash]} />
     <div className="tl-say">
       <h1>{now ? <>{fmtNum(now.w)} <small>{S.unit}</small></> : day(p.d)}</h1>
-      <p>{now && <span>{day(p.d)}</span>}{diff ? <span>{diff < 0 ? 'Down' : 'Up'} {fmtNum(Math.abs(diff))} {S.unit} since {day(first.d)}</span> : !now && <span>{i + 1} of {list.length}</span>}</p>
+      <p>{now && <span>{day(p.d)}</span>}{diff ? <span>{diff < 0 ? 'Down' : 'Up'} {fmtNum(Math.abs(diff))} {S.unit} since {month(first.d)}</span> : !now && <span>{i + 1} of {list.length}</span>}</p>
     </div>
     {list.length > 1 && <div className="calm-drag" data-swipe-ignore>
       <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
