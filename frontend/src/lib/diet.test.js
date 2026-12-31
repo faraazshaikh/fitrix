@@ -8,7 +8,7 @@ describe('what the diet screen says', () => {
   it('the pace, never a false precision', () => { expect(paceText(-0.41)).toBe('lose about 0.4 kg a week'); expect(paceText(0.09)).toBe('gain about 0.1 kg a week'); expect(paceText(0.05)).toBe('stay about the same weight'); expect(paceText(null)).toBe('') })
   it('what to cut and what to add, apart, and which meal when a food is there twice', () => {
     const v = verdict(A({ changes: [C('Rice', 150, 80, -91), C('Chapati', 3, 1.5, -109, { unit: 'serving', unitName: 'chapati' }), C('Chapati', 4, 3, -73, { unit: 'serving', unitName: 'chapati', slot: 'dinner' }), C('Chicken', 200, 300, 150)] }), { id: 'lose' })
-    expect(v.title).toBe('To lose fat'); expect(v.cut.map(c => [c.text, c.kcal])).toEqual([['Rice, 150 to 80 g', '−91'], ['Chapati at lunch, 3 to 1.5 chapati', '−109'], ['Chapati at dinner, 4 to 3 chapati', '−73']])
+    expect(v.title).toBe('To lose fat'); expect(v.cut.map(c => [c.text, c.kcal])).toEqual([['Rice, 150 to 80 g', '−91'], ['Chapati at lunch, 3 to 1.5 chapatis', '−109'], ['Chapati at dinner, 4 to 3 chapatis', '−73']])
     expect(v.add.map(c => c.text)).toEqual(['Chicken, 200 to 300 g']); expect(all(v)).toBe('Then you eat 2,230 a day, with 140 g protein, and lose about 0.4 kg a week.'); expect(v.action).toBe('apply')
   })
   it('what is left over once nothing in it can be changed further', () => {
