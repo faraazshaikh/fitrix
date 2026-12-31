@@ -23,7 +23,7 @@ vi.mock('../lib/api.js', () => ({
 }))
 vi.mock('../lib/listen.js', () => ({ listen: vi.fn(async () => 'two rotis'), listenSupported: () => true, listenReady: async () => true }))
 vi.mock('../lib/meal-photo.js', () => ({ mealPhoto: vi.fn(async () => 'data:image/jpeg;base64,/9j/AAAA') }))
-import CoachMeal from './CoachMeal.jsx'
+import CoachTalk from './CoachTalk.jsx'
 import { CRISIS_MESSAGE } from '../../../api/crisis-core.js'
 
 const roti = { key: '1', said: 'Roti', food: { id: 'indb:1', name: 'Chapati/Roti', per100: { kcal: 200, p: 6, c: 36, f: 3.5 }, serving: { unit: 'chapati', g: 36 }, may: ['gluten'] }, qty: 2, unit: 'serving', g: 72, kcal: 144, p: 4.3, c: 26, f: 2.5, guessed: true }
@@ -37,7 +37,7 @@ beforeEach(() => {
   toast = vi.fn(); sheet = vi.fn(); useUI.setState({ toast, openSheet: sheet })
 })
 afterEach(() => { act(() => root.unmount()); host.remove() })
-const mount = async (at = '/coach/meal') => { await act(async () => { root.render(<MemoryRouter initialEntries={[at]}><CoachMeal /></MemoryRouter>) }); await act(async () => {}) }
+const mount = async (at = '/coach/meal') => { await act(async () => { root.render(<MemoryRouter initialEntries={[at]}><CoachTalk food /></MemoryRouter>) }); await act(async () => {}) }
 const button = label => [...host.querySelectorAll('button')].find(b => b.textContent.includes(label) || b.getAttribute('aria-label') === label)
 const click = async label => { const b = button(label); if (!b) throw new Error('no button ' + label); await act(async () => { b.click() }); await act(async () => {}) }
 const type = async words => {

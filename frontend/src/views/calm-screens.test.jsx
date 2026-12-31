@@ -65,7 +65,7 @@ describe('Today', () => {
   })
   it('Talk to Coach only where there is one', async () => {
     await show(<Today />, {}, { config: {} }); expect(button('Talk to Coach')).toBeFalsy()
-    await show(<Today />, {}, { config: { coach: { enabled: true } } }); await click(button('Talk to Coach')); expect(path).toBe('/coach/checkin')
+    await show(<Today />, {}, { config: { coach: { enabled: true } } }); await click(button('Talk to Coach')); expect(path).toBe('/coach')
   })
   it('shows the day this phone knows at once, and the server\'s as it comes', async () => {
     await show(<Today />); act(() => root.unmount()); root = createRoot(host)
@@ -211,7 +211,7 @@ describe('Me', () => {
   })
   it('Talk to Coach is there when the server has the Coach', async () => {
     await show(<Me />, { bodyweight: bw }, { config: { coach: { enabled: true } } })
-    await click(button('Talk to Coach')); expect(path).toBe('/coach/checkin')
+    await click(button('Talk to Coach')); expect(path).toBe('/coach')
   })
   it('weightLine: one point a day, the last twelve weeks, bad rows left out', () => {
     const l = weightLine([{ d: '2026-01-01', w: 90 }, { d: '2026-12-20', w: 81 }, { d: '2026-12-20', w: 80.5 }, { d: '2026-12-22', w: 0 }, null, { d: '2026-12-24', w: 80 }], '2026-12-24')

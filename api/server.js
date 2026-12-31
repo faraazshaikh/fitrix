@@ -37,7 +37,7 @@ import { startAdminSocket } from './admin-socket.js';
 import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from './media.js';
 import { effectiveRoutineId } from './queue.js';
 import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned } from './assigned-plan.js';
-import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
+import { FLOOR_KCAL, targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
 import { loadFoods, importIndb, searchFoods, otherWords, UNITS, UNIT_LABEL } from './foods.js';
 import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, addFoods, addMeal, removeFood, addWater, once, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
 import { brainFacts } from './coach-brain.js';
@@ -46,6 +46,7 @@ import { answersOf, cleanSetup, cutsPaused, saveSetup, setupState, skipSetup, wo
 import { allergensOf, checkable, typedAllergens } from './allergens.js';
 import { checkinRoutes, keepSafe } from './coach-checkin-routes.js';
 import { mealRoutes } from './coach-meal-routes.js';
+import { talkRoutes } from './coach-talk-routes.js';
 import { dropConvos } from './coach-checkin.js';
 import { MAX_FOODS as MAX_MEAL_FOODS } from './coach-meal.js';
 import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
@@ -1520,6 +1521,12 @@ function dietView(uid, doc) {
     items: dietItems(doc).map(withAllergies(doc)), targetsFrom, setup: setupState(doc), goal: answers ? { id: answers.goal, ...(answers.fat ? { fat: answers.fat.goal } : {}) } : null,
     advice: dietAdvice(doc, { targets, burn, sex, limit, paused: cutsPaused(doc, today), answers, otherWords }),
   };
+}
+// The same, with what Coach may not do to it: no cut for a reason of health, and never under the floor.
+function dietAbout(uid, doc) {
+  const today = new Date().toISOString().slice(0, 10), { targets } = diaryTargets(uid, doc);
+  const { limit, sex } = brainFacts({ S: readStateCached(uid) || {}, doc, today });
+  return { advice: dietView(uid, doc).advice, limit: limit || null, paused: cutsPaused(doc, today), floor: FLOOR_KCAL[sex === 'female' ? 'female' : 'male'], target: targets && targets.kcal ? { kcal: targets.kcal, p: targets.p || null } : null };
 }
 const dietWrite = (req, res, user, change) => diaryWrite(req, res, user, doc => { const r = change(doc); return r.error ? r : { ...r, ...dietView(user.id, doc) }; });
 
@@ -3887,6 +3894,16 @@ const routes = {
     // Their own foods and recipes come first, then the list. Without a list there are only their own.
     listsFor: uid => [visibleTo(loadHousehold(DATA), uid, partnerOf(db, uid)), loadFoods(DATA)?.foods || []],
     cardFor: uid => { const mark = withAllergies(loadDiary(DATA, uid)); return food => mark(foodCard(food)); },
+  }),
+
+  // The one Coach chat (coach-talk.js): what someone wants, and changes to My diet.
+  ...talkRoutes({
+    json, readBody, readSession,
+    loadDiary: uid => loadDiary(DATA, uid), saveDiary: (uid, doc) => saveDiary(DATA, uid, pruneDiary(doc)),
+    lookup: lookupFood,
+    listsFor: uid => [visibleTo(loadHousehold(DATA), uid, partnerOf(db, uid)), loadFoods(DATA)?.foods || []],
+    cardFor: uid => { const mark = withAllergies(loadDiary(DATA, uid)); return food => mark(foodCard(food)); },
+    dietFor: dietAbout,
   }),
 
   /* ---------- integrations ---------- */

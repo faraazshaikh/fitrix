@@ -295,7 +295,7 @@ export function checkinRoutes({ json, readBody, readSession, loadDiary, saveDiar
       if (!user) return json(res, 401, { error: 'not signed in' });
       const body = await readBody(req) || {};
       if (typeof body.allow !== 'boolean') return json(res, 400, { error: 'allow must be true or false', code: 'input' });
-      if (!body.allow) { write(user.id, d => { const co = coachOf(d); delete co.aiConsent; delete co.mealConsent; return { ok: true }; }); return json(res, 200, { ok: true, allowed: false }); }
+      if (!body.allow) { write(user.id, d => { const co = coachOf(d); delete co.aiConsent; delete co.mealConsent; delete co.talkConsent; return { ok: true }; }); return json(res, 200, { ok: true, allowed: false }); }
       const g = gate(user.id, {}, { consent: false });
       if (g.error) return json(res, g.status, { error: g.error, code: g.code });
       // The company they were shown, so a change while the question was open is not agreed to unseen.

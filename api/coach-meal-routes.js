@@ -8,15 +8,13 @@ import { coachOf, keepSafe } from './coach-checkin-routes.js';
 import { crisisScreen, CRISIS_MESSAGE } from './crisis-core.js';
 import { FLAG_SAY } from './coach-checkin.js';
 import {
-  SLOTS, MEAL_SENDS, MEAL_VERSION, NAME_SYSTEM, PICK_SYSTEM, namePrompt, pickPrompt, readDraft, readNames, readPhoto, readPicks,
-  choicesFor, keepRow, rowOf, sayFor, settle,
+  SLOTS, MEAL_SENDS, MEAL_VERSION, NAME_SYSTEM, namePrompt, readDraft, readNames, readPhoto, keepRow, rowOf, sayFor,
 } from './coach-meal.js';
+import { matchFoods } from './coach-match.js';
 
 export const DAILY_MEALS = 60;
 const MAX_TEXT = 1000;
 const ALL_MS = 100000;     // both questions together: the proxy in front gives up at 120 seconds
-const PICK_MS = 40000;
-const SECOND_MS = 30000;
 
 export function mealRoutes({ json, readBody, readSession, loadDiary, saveDiary, listsFor, lookup, cardFor, serverToday = () => new Date().toISOString().slice(0, 10) }) {
   const busy = new Set();
@@ -78,21 +76,8 @@ export function mealRoutes({ json, readBody, readSession, loadDiary, saveDiary, 
           const d = draft.find(x => x.key === f.key), food = d.ref && lookup(user.id, d.ref);
           if (food) kept.set(f, keepRow(d, f, food));
         }
-        const rows = said.foods.filter(f => !kept.has(f)).map(food => ({ food, choices: choicesFor(food, lists) }));
-        const open = rows.filter(r => r.choices.length);
-        let picks = null;
-        if (open.length) {
-          const r = await askModel(g, user.id, { system: PICK_SYSTEM, prompt: pickPrompt(open), brief: true }, Math.min(until, Date.now() + PICK_MS));
-          if (r.text) picks = readPicks(r.text, open);
-          // Asked without thinking it is quick (2 seconds, not 35) and gives up too soon on a food that has only
-          // a near match. So it thinks about those, and those alone.
-          const left = picks ? open.filter((_, i) => !picks[i] || !picks[i].food) : [];
-          if (left.length) {
-            const again = await askModel(g, user.id, { system: PICK_SYSTEM, prompt: pickPrompt(left) }, Math.min(until, Date.now() + SECOND_MS));
-            if (again.text) readPicks(again.text, left).forEach((p, i) => { if (p && p.food) picks[open.indexOf(left[i])] = p; });
-          }
-        }
-        const settled = new Map(settle(open, picks).map((x, i) => [open[i].food, x]));
+        const fresh = said.foods.filter(f => !kept.has(f)), found = await matchFoods(g, user.id, fresh, lists, until);
+        const settled = new Map(fresh.map((f, i) => [f, found[i]]));
 
         // A key of its own for every row: one that stays keeps its key, a new one gets the next number.
         const used = new Set(said.foods.map(f => f.key).filter(Boolean));

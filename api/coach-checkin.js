@@ -354,7 +354,7 @@ export function codeVerdict(brain, flags = []) {
 /** Drops every kept conversation, and with `consent` the yes to the AI. The dates that keep them safe
  *  (no cuts, a hold) are not words and stay. */
 export function dropConvos(doc, { consent = false } = {}) {
-  if (doc.coach && typeof doc.coach === 'object') { doc.coach.convos = []; if (consent) { delete doc.coach.aiConsent; delete doc.coach.mealConsent; } }
+  if (doc.coach && typeof doc.coach === 'object') { doc.coach.convos = []; if (consent) { delete doc.coach.aiConsent; delete doc.coach.mealConsent; delete doc.coach.talkConsent; } }
   return { ok: true };
 }
 

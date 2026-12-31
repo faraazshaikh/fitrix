@@ -61,7 +61,7 @@ export default function Me() {
 
   return <div className="calm">
     <div className="calm-top">
-      {coach ? <button type="button" className="calm-corner on" onClick={() => nav('/coach/checkin')}>Talk to Coach</button> : <span />}
+      {coach ? <button type="button" className="calm-corner on" onClick={() => nav('/coach')}>Talk to Coach</button> : <span />}
       <button type="button" className="calm-corner" onClick={() => nav('/settings')}>Settings</button>
     </div>
     <div className="calm-mid">

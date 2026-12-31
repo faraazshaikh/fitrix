@@ -33,9 +33,10 @@ import {
 import { AdaptProposal, adaptTitle } from '../components/WorkoutCoachSheet.jsx'
 import { insightsFor, sessionInsights } from '../lib/coach-insights.js'
 import { CRISIS_MESSAGE } from '../../../api/crisis-core.js'
-import { useCoachStatus, requestReview, requestDebrief, requestPlan, refinePlan, askCoach, resolvePending, cohortStats, setCohortShare, jobErrorText, isCrisis, awaitedJob, settleAwaited, JOB_ERRORS, ensureAiConsent, isDeclined } from '../lib/coach-api.js'
+import { useCoachStatus, requestReview, requestDebrief, requestPlan, refinePlan, askCoach, resolvePending, cohortStats, setCohortShare, isCrisis, JOB_ERRORS, ensureAiConsent, isDeclined } from '../lib/coach-api.js'
 import { AiConsentSection } from '../components/CoachConsentSheet.jsx'
 import { useCoachGate } from '../lib/use-coach-gate.js'
+import { useCoachThread } from '../lib/use-coach-thread.js'
 import { confirmSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
 import { glyphOf } from '../lib/glyphs.js'
@@ -59,7 +60,6 @@ export default function CoachChat() {
   const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
   const endRef = useRef(null)
-  const prevJob = useRef(null)
   const coachMode = coachLocal?.mode
 
   const gate = useCoachGate()
@@ -74,50 +74,7 @@ export default function CoachChat() {
     else if (!ready) nav('/coach/intake', { replace: true })
   }, [storeReady, gate.known, ok, ready])
 
-  // A job that ends is either a proposal, "nothing to change", or a failure. The server tells
-  // the client none of that directly — the job simply stops appearing — so the transition is
-  // read here, once, and written into the thread as the Coach's reply. Two ways to see it end:
-  // the job was seen running and is now gone, or the run this app started (its id came back
-  // from the start request) is already the server's last outcome — a provider that refuses the
-  // connection fails the run before the first status poll, and it is never seen running at all.
-  useEffect(() => {
-    if (loading) return
-    const was = prevJob.current
-    prevJob.current = job
-    if (job) return
-    const mine = awaitedJob()
-    const endedUnseen = !was && !!mine && last?.id === mine
-    if (!was && !endedUnseen) return
-    settleAwaited(was ? was.id : mine)
-    const ms = was?.startedAt ? Date.now() - was.startedAt : 0
-    update(s => {
-      // A run that ended unseen has no duration worth learning from.
-      if (was) recordTiming(s, ms)
-      // A proposal already applied or discarded was settled on another device (#779): its reply is
-      // in that device's thread, which syncs here. "Nothing I would change" would be wrong.
-      const settled = last?.outcome === 'applied' || last?.outcome === 'dismissed' || last?.outcome === 'ready'
-      if (!pending && !settled) {
-        const cls = lastError?.errorClass || (last?.outcome === 'failed' ? (last.errorClass || 'internal') : null)
-        appendChat(s, cls
-          ? { role: 'coach', kind: 'error', text: jobErrorText(cls, lastError?.detail) }
-          : { role: 'coach', kind: 'nochange', text: last?.reading
-            ? last.reading
-            : t('I looked through everything and there is nothing I would change right now. Keep it up, and ask me again after a few more sessions.') })
-      }
-    })
-  }, [job, pending, loading, last?.id])
-
-  // An answer to a question (an `ask` job) has nothing to decide: it goes into the thread as the
-  // Coach's reply, once — `pid` names the job it answers, so a second render or a poll that still
-  // shows it pending cannot write it twice — and the server is told it was read.
-  useEffect(() => {
-    if (!pending || pending.kind !== 'ask' || job) return
-    update(s => {
-      if ((s.coach?.chat || []).some(m => m.pid === pending.id)) return
-      appendChat(s, { role: 'coach', kind: 'text', text: String(pending.answer || ''), pid: pending.id })
-    })
-    resolvePending({ accepted: ['ask'] }).catch(() => {}).finally(() => refresh())
-  }, [pending?.id, !!job])
+  useCoachThread({ job, pending, loading, lastError, last, refresh })
 
   useEffect(() => { if (typeof endRef.current?.scrollIntoView === 'function') endRef.current.scrollIntoView({ block: 'end' }) }, [S.coach?.chat?.length, !!job, !!pending])
 
@@ -238,14 +195,7 @@ export default function CoachChat() {
 
       {job && <Typing S={S} kind={job.kind} coachLocal={coachLocal} config={config} />}
 
-      {pending && !job && pending.kind === 'adapt' && <div className="msg coach" style={{ maxWidth: '100%', width: '100%' }}>
-        <AdaptProposal p={pending} onDone={refresh} />
-      </div>}
-      {pending && !job && pending.kind !== 'ask' && pending.kind !== 'adapt' && (pending.kind === 'create'
-        ? <PlanCard p={pending} S={S} update={update} toast={toast} nav={nav} refresh={refresh} />
-        : pending.kind === 'debrief'
-          ? <DebriefCard p={pending} S={S} update={update} toast={toast} refresh={refresh} />
-          : <ReviewCard p={pending} S={S} update={update} toast={toast} refresh={refresh} />)}
+      {pending && !job && <Proposal pending={pending} S={S} refresh={refresh} />}
 
       <div ref={endRef} />
     </div>
@@ -265,6 +215,18 @@ export default function CoachChat() {
       {cap?.limit > 0 && <div className="composer-cap">{t('{0} of {1} Coach runs used today', cap.used, cap.limit)}</div>}
     </div>
   </div>
+}
+
+/** What the Coach has waiting for a yes, as its card. Shown here and in the one chat (views/CoachTalk.jsx). */
+export function Proposal({ pending, S, refresh }) {
+  const update = useStore(s => s.update)
+  const toast = useUI(s => s.toast)
+  const nav = useNavigate()
+  if (pending.kind === 'ask') return null
+  if (pending.kind === 'adapt') return <div className="msg coach" style={{ maxWidth: '100%', width: '100%' }}><AdaptProposal p={pending} onDone={refresh} /></div>
+  if (pending.kind === 'create') return <PlanCard p={pending} S={S} update={update} toast={toast} nav={nav} refresh={refresh} />
+  if (pending.kind === 'debrief') return <DebriefCard p={pending} S={S} update={update} toast={toast} refresh={refresh} />
+  return <ReviewCard p={pending} S={S} update={update} toast={toast} refresh={refresh} />
 }
 
 /* ---------------------------------- bubbles ---------------------------------- */

@@ -36,6 +36,7 @@ import { installViewportGuard } from './lib/viewport-guard.js'
 import { installChipDrag } from './lib/hchips.js'
 import { syncPushSubscription } from './lib/push.js'
 import { MOBILE, nativePlatform } from './lib/mobile.js'
+import { DEMO } from './lib/demo.js'
 import { isOn } from './lib/modules.js'
 import { exitWorkoutEdit, startFlow, beginWorkout, bwSheet } from './sheets.jsx'
 import Logo from './components/Logo.jsx'
@@ -87,7 +88,7 @@ const Measurements = lazyView(() => import('./views/Measurements.jsx'))
 const CoachIntake = lazyView(() => import('./views/CoachIntake.jsx'))
 const CoachSetup = lazyView(() => import('./views/CoachSetup.jsx'))
 const CoachCheckin = lazyView(() => import('./views/CoachCheckin.jsx'))
-const CoachMeal = lazyView(() => import('./views/CoachMeal.jsx'))
+const CoachTalk = lazyView(() => import('./views/CoachTalk.jsx'))
 const ProgressPhotos = lazyView(() => import('./views/ProgressPhotos.jsx'))
 const PhotoTimeline = lazyView(() => import('./views/PhotoTimeline.jsx'))
 // The tabs and screens past Home (Stats, History, the Library, Settings, ...) as well: a start
@@ -288,6 +289,7 @@ function Shell() {
   // brings it back. Finishing stays in the workout's own header and list, not in a bottom button
   // (owner, 2026-10-14: the bottom Complete / Finish button of #563 is gone again).
   const inWorkout = loc.pathname === '/workout' && !!S.active
+  const byok = useStore(s => s.coachLocal?.mode === 'byok')
   // The first setup, My diet and the photo timeline have the whole screen as well: their button is at the bottom.
   const inSetup = loc.pathname === '/setup' || loc.pathname === '/diet' || loc.pathname === '/photo-timeline'
   useEffect(() => {
@@ -296,7 +298,7 @@ function Shell() {
   }, [inWorkout, inSetup])
   // Both chats own the bottom of the screen as well: their composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const noTabs = inWorkout || inSetup || loc.pathname === '/coach' || loc.pathname === '/coach/checkin' || loc.pathname === '/coach/meal' || loc.pathname === '/food' || needsMobileOnboarding || permSteps
+  const noTabs = inWorkout || inSetup || loc.pathname === '/coach' || loc.pathname === '/coach/workouts' || loc.pathname === '/coach/checkin' || loc.pathname === '/coach/meal' || loc.pathname === '/food' || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
@@ -344,6 +346,9 @@ function Shell() {
     </div>
   )
 
+  // One chat for food, diet and workouts, where a server runs the Coach. A phone with its own key, and the
+  // demo, have the workout part only.
+  const oneChat = !!user && !DEMO && !byok
   const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
     <Routes location={l}>
       {/* The food diary is on the server: without one, the first screen is Train. */}
@@ -364,12 +369,13 @@ function Shell() {
       {/* The Coach screens gate themselves on the instance config; the routes exist whenever the
           AI Coach module is on, so a deep link from a notification lands somewhere sane rather
           than on the catch-all. With the module off, Home is the sane place. */}
-      {isOn(S, 'coach') && <Route path="/coach" element={<CoachChat />} />}
+      {isOn(S, 'coach') && <Route path="/coach" element={oneChat ? <CoachTalk key="all" /> : <CoachChat />} />}
+      {isOn(S, 'coach') && <Route path="/coach/workouts" element={<CoachChat />} />}
       {isOn(S, 'coach') && <Route path="/coach/intake" element={<CoachIntake />} />}
       {isOn(S, 'coach') && <Route path="/coach/proposal" element={<Navigate to="/coach" replace />} />}
       {isOn(S, 'coach') && <Route path="/coach/setup" element={<CoachSetup />} />}
       {isOn(S, 'coach') && <Route path="/coach/checkin" element={<CoachCheckin />} />}
-      {isOn(S, 'coach') && <Route path="/coach/meal" element={<CoachMeal />} />}
+      {isOn(S, 'coach') && <Route path="/coach/meal" element={<CoachTalk key="food" food />} />}
       <Route path="/admin" element={user?.admin ? <Admin /> : <Navigate to="/home" replace />} />
       <Route path="/trainer" element={user?.trainer ? <Trainer /> : <Navigate to="/home" replace />} />
       <Route path="/food" element={<Food />} />
