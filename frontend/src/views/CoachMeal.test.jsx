@@ -13,7 +13,7 @@ vi.mock('../lib/api.js', () => ({
     const body = opts?.body ? JSON.parse(opts.body) : null
     calls.push([path, body])
     const f = server.fail.find(x => x.path === path)
-    if (f) { server.fail.splice(server.fail.indexOf(f), 1); throw Object.assign(new Error(f.message), { status: f.status, data: { code: f.code, ask: f.ask } }) }
+    if (f) { server.fail.splice(server.fail.indexOf(f), 1); if (f.offline) throw new TypeError('Failed to fetch'); throw Object.assign(new Error(f.message), { status: f.status, data: { code: f.code, ask: f.ask } }) }
     if (path === '/api/coach/meal') return server.meal
     if (path === '/api/coach/meal/consent') return { ok: true }
     if (path === '/api/diary/meal') return server.add
@@ -120,5 +120,11 @@ describe('What did you eat?', () => {
     server.fail = [{ path: '/api/coach/meal', message: 'Coach took too long.', code: 'provider', status: 502 }]
     await mount(); await type('roti'); expect(host.textContent).toContain('took too long')
     await click('Try again'); expect(host.textContent).toContain('Chapati/Roti'); expect(host.textContent).not.toContain('took too long')
+  })
+
+  it('without internet it says so, and the message goes out on the second try', async () => {
+    server.fail = [{ path: '/api/coach/meal', offline: true }]
+    await mount(); await type('roti'); expect(host.textContent).toContain('No connection to your server'); expect(host.textContent).not.toContain('Failed to fetch')
+    await click('Try again'); expect(host.textContent).toContain('Chapati/Roti')
   })
 })

@@ -9,6 +9,7 @@ import { useUI } from '../store/useUI.js'
 import { api } from '../lib/api.js'
 import { todayISO } from '../lib/format.js'
 import { speak, hush, speechSupported } from '../lib/speech.js'
+import { plainError } from '../lib/plain-error.js'
 import { listen, listenSupported, listenReady } from '../lib/listen.js'
 import { saveChip, chipLabel } from '../lib/checkin-chips.js'
 import { crisisScreen, CRISIS_MESSAGE } from '../../../api/crisis-core.js'
@@ -62,7 +63,7 @@ export default function CoachCheckin() {
   // helplines come up with no connection too.
   const inDanger = words => { if (!crisisScreen(words)) return false; setText(''); setQuick(null); take({ say: CRISIS_MESSAGE, done: true }); return true }
   // `retry` is what to do again after a yes.
-  const fail = (e, retry) => (e.data?.code === 'consent' && e.data.ask ? setAsk({ ...e.data.ask, retry }) : setError({ message: e.message || 'Something went wrong', code: e.data?.code || e.code }))
+  const fail = (e, retry) => (e.data?.code === 'consent' && e.data.ask ? setAsk({ ...e.data.ask, retry }) : setError({ message: plainError(e), code: e.data?.code || e.code }))
   const allow = async () => {
     const { name, retry } = ask
     setBusy(true); setError(null)

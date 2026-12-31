@@ -9,6 +9,7 @@ import { todayISO, fmtDate } from '../lib/format.js'
 import { listen, listenSupported, listenReady } from '../lib/listen.js'
 import { mealPhoto } from '../lib/meal-photo.js'
 import { newCid } from '../lib/food-queue.js'
+import { plainError } from '../lib/plain-error.js'
 import { SLOTS, slotFor, amountText, kcalText, gText, progress, shiftDay } from '../lib/food-diary.js'
 import { crisisScreen, CRISIS_MESSAGE } from '../../../api/crisis-core.js'
 import { mealRowSheet } from '../components/FoodSheets.jsx'
@@ -73,13 +74,13 @@ export default function CoachMeal() {
       if (crisisScreen(msg.text)) return coach(CRISIS_MESSAGE)
       const retry = () => send(msg, true)
       if (e.data?.code === 'consent' && e.data.ask) setAsk({ ...e.data.ask, retry })
-      else setError({ message: e.message || 'Something went wrong', retry: ['text', 'photo', 'cap', 'off', 'shared'].includes(e.data?.code) ? null : retry })
+      else setError({ message: plainError(e), retry: ['text', 'photo', 'cap', 'off', 'shared'].includes(e.data?.code) ? null : retry })
     } finally { if (alive.current) setBusy(false) }
   }
   const allow = async () => {
     const { name, retry } = ask
     setBusy(true); setError(null)
-    try { await post('/api/coach/meal/consent', { allow: true, name }) } catch (e) { setBusy(false); if (e.data?.ask) setAsk({ ...e.data.ask, retry }); else { setAsk(null); setError({ message: e.message, retry }) } return }
+    try { await post('/api/coach/meal/consent', { allow: true, name }) } catch (e) { setBusy(false); if (e.data?.ask) setAsk({ ...e.data.ask, retry }); else { setAsk(null); setError({ message: plainError(e), retry }) } return }
     setAsk(null); retry()
   }
   const talk = async () => {
@@ -115,7 +116,7 @@ export default function CoachMeal() {
       coach(`Added to ${slotName}${date === today ? '' : ', ' + fmtDate(date, true)}: ${kcalText(kcal)} kcal, ${gText(protein)} g protein.${left && !left.over && left.left > 0 ? ` ${kcalText(left.left)} kcal left today.` : ''}`)
       setUndo(r.ids ? { ids: r.ids, date } : null)
       change([])
-    } catch (e) { if (alive.current) setError({ message: e.message || 'Could not save that', retry: null }) } finally { if (alive.current) setBusy(false) }
+    } catch (e) { if (alive.current) setError({ message: plainError(e, 'Could not save that'), retry: null }) } finally { if (alive.current) setBusy(false) }
   }
   const takeBack = async () => {
     const u = undo
