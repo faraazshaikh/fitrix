@@ -120,7 +120,8 @@ body.resting .calm{--calm-b:176px}
 .calm .tl-say h1{flex:none;font-size:2.5rem;font-weight:300;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .tl-say small{font-size:1.0625rem;letter-spacing:0;color:var(--label-2)}
 .calm .tl-say p{display:flex;flex-direction:column;text-align:end;font-size:1rem;line-height:1.35;font-variant-numeric:tabular-nums}
-.tl-say p span+span{color:var(--label-2);font-size:.9375rem}
+.tl-say p span{white-space:nowrap}   /* never a second line: the photo above would change size under the finger */
+.tl-say p span+span{color:var(--label-2);font-size:.875rem}
 .tl .calm-drag{flex:none;margin-top:8px}
 .tl .calm-do{position:relative;bottom:auto;min-height:54px;margin-top:6px}
 .tl-words{flex:none;display:flex;gap:22px;overflow-x:auto;scrollbar-width:none}

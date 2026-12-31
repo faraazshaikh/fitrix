@@ -6,6 +6,12 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 
 ## Unreleased
 
+**The photo timeline.** Drag along your weight line and your progress photo, its date and your weight go with
+it, from the first photo to the newest. It stays on one side: front, side, back or the other side. Compare
+any day with the first, look at the last year or six months, or hide the weight. Open it from Progress photos.
+Photos without a side are sorted with one tap each. Add your usual four at once and Fitrix can take them in
+the order you took them. Nothing and nobody looks at your photos to work it out.
+
 **Tell Coach what you ate.** Type it, say it or take a photo: "2 rotis and a katori of dal". Coach lists the
 foods and amounts, you check them, and nothing is logged until you tap Add. "Make it 3" changes the list. The
 calories come from the food list, never from the AI. It is under Add food, Tell Coach, and asks for your
