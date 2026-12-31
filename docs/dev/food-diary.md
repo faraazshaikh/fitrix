@@ -74,3 +74,20 @@ Information, not a diagnosis (`lib/body-calc.js`).
 
 Barcode scanning (Open Food Facts), typed or photo meal logging through the AI coach with a confirm
 step, meal and water reminders, and a Food card on Home.
+
+## One Coach (`/coach`, `views/CoachTalk.jsx`)
+One chat in front of the parts that already existed. `POST /api/coach/talk` only sorts a message into wants
+(`api/coach-talk.js` `KINDS`); the app then calls the part that does each one:
+- `ate`: `POST /api/coach/meal`, as before. `/coach/meal` (from Add food) skips the sorting.
+- `diet`: `POST /api/coach/diet` gives rows, numbers and `steps`, and saves nothing. `POST /api/coach/diet/apply`
+  carries the steps out, reading every food from the list again by its id. `at` (the diet's `updatedAt`) must still
+  match. `POST /api/coach/diet/undo` puts back the copy kept as `dietBefore`, until the diet is changed again.
+- `plan`, `workout`, `question`: the plan Coach's jobs (`api/coach/`), with its cards from `views/CoachChat.jsx`.
+  Its own screen, with the kept thread, history and automatic reviews, is `/coach/workouts`.
+- `target`, `checkin`: a button to the weekly check-in. Only the check-in moves the calorie target.
+
+The model names foods and amounts. Code decides the rest: `sameCalories` sizes a swap with no amount given, "make it
+fit" is `dietAdvice`'s own sums, and `guard` refuses to go under `FLOOR_KCAL` or to cut while cuts are held. One yes
+(`talkConsent`, `TALK_VERSION`) covers the chat and its meals; the workout part keeps its own as well
+(`S.coach.consent`), and is asked for again if only that one was taken back. What was typed about an injury in the
+setup is never sent (`lib/coach-setup.js`).

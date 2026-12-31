@@ -6,6 +6,16 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 
 ## Unreleased
 
+**One Coach for everything.** "Talk to Coach" is now one chat for what you ate, your diet and your workouts. Say
+"swap rice for roti at dinner" and you see the change with its calories next to your target. Say "my shoulder
+hurts, change Monday" or "build me a plan" and Coach works on your workout plan, with what you told Fitrix in the
+setup. Both in one message works too. Nothing changes until you tap, and Undo puts it back. Coach never takes your
+diet under the lowest amount Fitrix suggests. The weekly check-in is one tap from the chat, and so is everything
+Coach suggested before.
+
+**No more false warning.** With a resistance band exercise in the plan, every suggestion said your plan had changed
+in the meantime. It no longer does.
+
 **The photo timeline.** Drag along your weight line and your progress photo, its date and your weight go with
 it, from the first photo to the newest. It stays on one side: front, side, back or the other side. Compare
 any day with the first, look at the last year or six months, or hide the weight. Open it from Progress photos.

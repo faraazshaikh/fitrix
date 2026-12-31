@@ -145,8 +145,12 @@ export const modeOf = (cfg, ex) => {
    progression that is working and propose adding weight to a push-up.
 
    Absent reads as false on every plan written before these existed, exactly as upstream. */
+// The same kinds as the app's BODYWEIGHT_EQ (frontend/src/lib/exercises.js): a band carries no number either.
+// Without them the two fingerprints of a plan with a band exercise never matched, and every suggestion for it
+// said the plan had changed.
+const BODYWEIGHT_EQ = new Set(['body weight', 'band', 'resistance band']);
 export const isBw = (cfg, ex) =>
-  (cfg && cfg.bodyweight != null ? !!cfg.bodyweight : (ex && ex.eq) === 'body weight');
+  (cfg && cfg.bodyweight != null ? !!cfg.bodyweight : BODYWEIGHT_EQ.has(ex && ex.eq));
 export const isPerSide = cfg => !!(cfg && cfg.side);
 // Mirror of frontend/src/lib/workout-model.js isWarmupRow: an explicit phase wins, else the
 // legacy boolean. A warm-up row is prep, not the session: it is filtered out of the stall

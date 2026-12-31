@@ -75,8 +75,10 @@ export default function CoachTalk({ food = false }) {
     listenReady().then(v => { if (alive.current) setMic(v) }).catch(() => {})
     return () => { alive.current = false }
   }, [])
-  useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }) }, [turns, rows, busy, ask, photo, diet, offer, !!job])
-  useEffect(() => { if (pending) document.querySelector('.talk-card')?.scrollIntoView?.({ block: 'start' }) }, [pending?.id])
+  useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }) }, [turns, rows, busy, ask, photo, diet, offer])
+  useEffect(() => { if (job) end.current?.scrollIntoView?.({ block: 'end' }) }, [job?.id])
+  // Not past a change to the diet that is still waiting above it.
+  useEffect(() => { if (pending && !diet) document.querySelector('.talk-card')?.scrollIntoView?.({ block: 'start' }) }, [pending?.id])
 
   const coach = line => setTurns(ts => [...ts, { role: 'coach', text: line }])
   // What the workout part says goes into its own kept thread, and from there onto this screen.
@@ -135,6 +137,8 @@ export default function CoachTalk({ food = false }) {
   }
   const train = async (kind, text) => {
     if (!hasConsent(useStore.getState().S)) throw Object.assign(new Error('consent'), { data: { code: 'consent', ask: { training: true, sends: [TRAINING] } } })
+    // What was changed here a moment ago has to be on the server before Coach reads the plan there.
+    await useStore.getState().syncNow?.()
     if (kind === 'question') return start(() => askCoach(text), text)
     // A new plan on the screen: what is said is about that one.
     if (pending?.kind === 'create') return start(() => refinePlan(text), text)
@@ -359,7 +363,7 @@ export default function CoachTalk({ food = false }) {
       {photo && <div className="meal-ready"><img src={photo} alt="Photo to send" /><button type="button" className="iconbtn" aria-label="Remove the photo" onClick={() => setPhoto(null)}><Icon name="xmark" /></button></div>}
       <div className="composer-in">
         <button className="send meal-quiet" onClick={() => setPicking(p => !p)} disabled={busy || !!ask} aria-label="Photo" aria-expanded={picking}><Icon name="camera" /></button>
-        <TextArea rows={1} value={text} onChange={e => setText(e.target.value)} placeholder={rows.length || diet || pending?.kind === 'create' ? 'Change something?' : photo ? 'Add a word, or just send' : food ? '2 rotis and dal' : 'Swap rice for roti at dinner'} maxLength={1000} disabled={busy}
+        <TextArea rows={1} value={text} onChange={e => setText(e.target.value)} placeholder={rows.length || diet || pending?.kind === 'create' ? 'Change something?' : photo ? 'Add a word, or just send' : food ? '2 rotis and dal' : 'Tell Coach anything'} maxLength={1000} disabled={busy}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
         {mic && <button className="send meal-quiet" onClick={talk} disabled={busy || hearing || !!ask} aria-label="Speak"><Icon name="mic" /></button>}
         <button className="send" onClick={() => send()} disabled={(!text.trim() && !photo) || busy || !!ask} aria-label="Send"><Icon name="arrowUp" /></button>

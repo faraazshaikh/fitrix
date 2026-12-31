@@ -112,6 +112,8 @@ body.resting .calm{--calm-b:176px}
 
 /* The photo timeline (views/PhotoTimeline.jsx): one screen, never longer. The photo takes what is left. */
 .calm.tl{--calm-b:16px;height:calc(100dvh - var(--sat) - var(--conn) - 8px - 16px - var(--sab));min-height:520px;margin-bottom:-8px}
+/* On a computer the page keeps other margins (index.css): without this it was 40px too tall. */
+@media (min-width:1000px){.calm.tl{height:calc(100dvh - var(--conn) - 48px - var(--sab));margin-bottom:-24px}}
 .calm .tl-stage{position:relative;flex:1 1 0;min-height:0;width:100%;border-radius:14px;overflow:hidden;background:var(--surface-2)}
 .tl-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-select:none;user-select:none}
 .tl-stage img.wait{opacity:0}
