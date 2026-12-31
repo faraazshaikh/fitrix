@@ -247,3 +247,10 @@ test('what is put in a drink is a row of its own, and chai finds the milky one',
   const got = (name, ...search) => M.choicesFor({ name, search }, [[], tea]).map(f => f.id);
   assert.equal(got('Tea, black', 'Black tea')[0], 'b'); assert.ok(got('Tea with milk', 'Chai').slice(0, 4).includes('a'));
 });
+
+test('a meal asks OpenRouter to think only a little; the check-in and other servers get what they always got', () => {
+  const at = (base, brief) => compatibleSpec.body({ model: 'deepseek/deepseek-v4.1-flash', prompt: 'p', system: null, maxTokens: 100, base, brief });
+  assert.deepEqual(at('https://openrouter.ai/api/v1', true).reasoning, { effort: 'low' });
+  assert.deepEqual(at('https://openrouter.ai/api/v1', true).provider, { data_collection: 'deny' });
+  assert.equal(at('https://openrouter.ai/api/v1', false).reasoning, undefined); assert.equal(at('http://127.0.0.1:11434/v1', true).reasoning, undefined);
+});

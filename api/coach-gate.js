@@ -38,8 +38,11 @@ export function gate(uid, { yes, version, sends, what = 'the check-in' }) {
   return { cfg, adapter, cred, who };
 }
 
-/** One question. { text } or { error, detail }. `until`: when the whole answer must be there, in ms. */
-export async function askModel(g, uid, { system, prompt, images }, until) {
+/**
+ * One question. { text } or { error, detail }. `until`: when the whole answer must be there, in ms.
+ * `brief`: a small job, for which a model that thinks before it answers should think only a little.
+ */
+export async function askModel(g, uid, { system, prompt, images, brief }, until) {
   const left = until - Date.now();
   if (left < 5000) return { error: 'timed out' };
   cfgStore.bindInstanceCredential(uid);
@@ -49,7 +52,7 @@ export async function askModel(g, uid, { system, prompt, images }, until) {
   try {
     const r = await g.adapter.invoke({
       signal: stop.signal,
-      cfg: g.cfg, prompt, system, images, env: cfgStore.jobEnv(os.tmpdir(), g.cred), model: cfgStore.modelFor(g.cfg),
+      cfg: g.cfg, prompt, system, images, brief, env: cfgStore.jobEnv(os.tmpdir(), g.cred), model: cfgStore.modelFor(g.cfg),
       timeoutMs: Math.min(TIMEOUT_MS, left), fetch: fetchFor(TIMEOUT_MS), maxTokens: g.cfg.maxOutputTokens,
     });
     return r && r.code === 0 ? { text: r.text } : { error: r && r.timedOut ? 'timed out' : 'provider error', detail: r && r.stderr };

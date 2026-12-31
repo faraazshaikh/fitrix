@@ -55,7 +55,7 @@ export function mealRoutes({ json, readBody, readSession, loadDiary, saveDiary, 
         const draft = readDraft(body.draft);
         let said = null, failed = null;
         for (let i = 0; i < 2 && !said; i++) {
-          const r = await askModel(g, user.id, { system: NAME_SYSTEM, prompt: namePrompt({ text, draft, photo }), images: photo ? [photo] : [] }, until);
+          const r = await askModel(g, user.id, { system: NAME_SYSTEM, prompt: namePrompt({ text, draft, photo }), images: photo ? [photo] : [], brief: true }, until);
           if (r.error) { failed = r; break; }   // the adapter has tried again already
           const v = readNames(r.text, draft);
           if (v.redFlag === 'crisis') { log('ready'); return crisis(res, user.id); }
@@ -81,7 +81,7 @@ export function mealRoutes({ json, readBody, readSession, loadDiary, saveDiary, 
         const open = rows.filter(r => r.choices.length);
         let picks = null;
         if (open.length) {
-          const r = await askModel(g, user.id, { system: PICK_SYSTEM, prompt: pickPrompt(open) }, Math.min(until, Date.now() + PICK_MS));
+          const r = await askModel(g, user.id, { system: PICK_SYSTEM, prompt: pickPrompt(open), brief: true }, Math.min(until, Date.now() + PICK_MS));
           if (r.text) picks = readPicks(r.text, open);
         }
         const settled = new Map(settle(open, picks).map((x, i) => [open[i].food, x]));

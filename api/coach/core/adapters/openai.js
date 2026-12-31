@@ -22,13 +22,13 @@ export function chatCompletionsSpec(id, { maxTokensField = 'max_completion_token
     // llama.cpp/Ollama endpoint can reuse its KV prefix cache and only ever re-processes the
     // payload. A schema, when given, turns JSON mode into grammar-constrained decoding —
     // the answer cannot leave the shape, which is most of what the repair round used to fix.
-    body: ({ model, prompt, system, schema, images = [], maxTokens, base }) => ({
+    body: ({ model, prompt, system, schema, images = [], brief = false, maxTokens, base }) => ({
       model,
       messages: [
         { role: 'system', content: system ? SYSTEM_PROMPT + '\n\n' + system : SYSTEM_PROMPT },
         { role: 'user', content: images.length ? [{ type: 'text', text: prompt }, ...images.map(i => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.data}` } }))] : prompt }
       ],
-      ...(extra ? extra({ model, base }) : {}),
+      ...(extra ? extra({ model, base, brief }) : {}),
       ...withTemperature(typeof temperature === 'function' ? temperature({ model, base }) : temperature),
       response_format: schema
         ? { type: 'json_schema', json_schema: { name: 'coach_answer', schema } }
