@@ -1,6 +1,7 @@
 // The food list the diary searches (diary.js): the Indian Nutrient Databank (INDB) and the two small
 // gap-filler tables that come with it (USDA and UK foods), imported once by an admin into
-// DATA_DIR/foods/indb.json, plus each household's own foods and recipes (household.js).
+// DATA_DIR/foods/indb.json, the everyday basics it lacks (basic-foods.js, public domain, so in the
+// repository), plus each household's own foods and recipes (household.js).
 //
 // The INDB has no licence file, so it is never committed to the repository or built into an image:
 // the server downloads it from the authors' GitHub when the admin asks, for private use on that
@@ -9,10 +10,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { atomicWrite } from './durable.js';
 import { readXlsx } from './xlsx-lite.js';
+import { BASIC_FOODS } from './basic-foods.js';
 
 export const INDB_REPO = 'https://raw.githubusercontent.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-/main/';
 export const INDB_FILES = { indb: 'INDB.xlsx', usda: 'US_fct.xlsx', ukfct: 'UK_fct.xlsx' };
-export const CREDIT = 'Indian Nutrient Databank (Vijayakumar et al., 2024), with its USDA and UK tables';
+export const CREDIT = 'Indian Nutrient Databank (Vijayakumar et al., 2024), with its USDA and UK tables, and USDA FoodData Central';
 
 import { UNITS, UNIT_LABEL, gramsFor, macrosFor } from './food-core.js';
 export { UNITS, UNIT_LABEL, gramsFor, macrosFor };
@@ -101,6 +103,11 @@ export function withoutPanOil(food) {
   return { ...food, per100, est: true, ...(food.serving ? { serving: { ...food.serving, g: Math.max(5, Math.round(food.serving.g * left)) } } : {}) };
 }
 
+// Two foods of the INDB that count far too little for what people weigh: its boiled egg includes the water of
+// the pan (45 kcal per 100 g; an egg has 155), and its banana is weighed with the skin on. The basics have
+// both. They stay in `byId`, for what was logged with them, and are left out of what can be found.
+const COUNTS_TOO_LITTLE = /^(boiled egg \(ubla anda\)|bananas, raw, flesh only, weighed with skin)$/i;
+
 let cache = null; // { dir, mtime, data }
 /** The imported list ({ importedAt, credit, foods }), or null before the first import. */
 export function loadFoods(dataDir) {
@@ -110,9 +117,10 @@ export function loadFoods(dataDir) {
   if (cache && cache.dir === dataDir && cache.mtime === st.mtimeMs) return cache.data;
   try {
     const data = JSON.parse(fs.readFileSync(f, 'utf8'));
-    data.foods = data.foods.map(withoutPanOil);
-    data.byId = new Map(data.foods.map(x => [x.id, x]));
-    data.keys = data.foods.map(x => x.name.toLowerCase());
+    const all = [...data.foods.map(withoutPanOil), ...BASIC_FOODS];
+    data.credit = CREDIT;
+    data.byId = new Map(all.map(x => [x.id, x]));
+    data.foods = all.filter(x => !COUNTS_TOO_LITTLE.test(x.name));
     cache = { dir: dataDir, mtime: st.mtimeMs, data };
     return data;
   } catch { return null; }
@@ -123,12 +131,12 @@ const words = q => String(q || '').toLowerCase().normalize('NFKD').replace(/[^\p
 // The same food, as people type it and as the list spells it: the INDB writes channa, poori, ladoo and
 // burfi, and gives many dishes their English name only. A typed word also finds the others on its line,
 // as whole words. "chana", "puri" or "sambhar" used to find nothing at all.
-const SAME = [
+export const SAME = [
   'chana channa chane chole chhole chickpea', 'toor tur tuvar tuver arhar', 'rajma rajmah', 'moong mung', 'masoor masur',
   'chapati chapathi phulka roti', 'puri poori', 'paratha parantha parotta parata', 'bhatura bhature', 'idli idly',
   'dosa dosai', 'sambar sambhar', 'vada wada vadai', 'pulao pulav pulaav pilaf pilau', 'biryani biriyani briyani',
   'khichdi khichri khitchdi', 'halwa halva', 'ladoo laddu laddoo ladu', 'burfi barfi', 'rasgulla rasogulla',
-  'kebab kabab kabob', 'pakora pakoda pakode bhajiya', 'keema kheema minced', 'bhartha bharta',
+  'kebab kabab kabob', 'pakora pakoda pakode bhajiya', 'keema kheema mince minced', 'bhartha bharta',
   'curd dahi yogurt yoghurt', 'buttermilk chaas chaach', 'matar mutter mattar pea', 'aloo alu potato', 'pyaaz pyaz onion',
   'tamatar tomato', 'palak spinach', 'gobi gobhi phoolgobhi cauliflower', 'pattagobhi cabbage', 'gajar carrot',
   'bhindi okra', 'baingan brinjal eggplant aubergine', 'lauki dudhi ghiya', 'karela karele bittergourd', 'kheera cucumber',
@@ -136,6 +144,9 @@ const SAME = [
   'peanut groundnut moongfali mungfali moongphali', 'kaju cashew cashewnut', 'badam almond', 'pista pistachio', 'akhrot walnut',
   'khajur khajoor date', 'til sesame', 'nariyal coconut', 'kela banana', 'seb apple', 'anda ande egg', 'murgh chicken',
   'machli machhli fish', 'gosht mutton lamb', 'jhinga prawn shrimp', 'chawal rice', 'doodh milk',
+  'orange santra', 'mango aam', 'grape angoor', 'papaya papita', 'pineapple ananas', 'watermelon tarbooz', 'pear nashpati',
+  'guava amrud amrood', 'pomegranate anar', 'raisin kishmish', 'fig anjeer', 'beetroot beet chukandar', 'radish mooli', 'garlic lehsun',
+  'ginger adrak', 'flaxseed linseed alsi', 'soya soy', 'wholemeal wholewheat', 'jaggery gud gur', 'courgette zucchini',
 ].map(l => l.split(' '));
 const others = new Map();
 for (const line of SAME) for (const w of line) others.set(w, line.filter(x => x !== w).map(x => [x, new RegExp('(?<![a-z])' + x + '(?:e?s)?(?![a-z])')]));
@@ -158,6 +169,7 @@ export function score(name, q) {
   let also = 0;
   const ws = typed.map(w => {
     if (n.includes(w)) return w;
+    if (n.includes(single(w))) return single(w);   // "apples", "eggs"
     const hit = (others.get(w) || []).find(([, re]) => re.test(n));
     if (hit) also++;
     return hit?.[0];
@@ -169,6 +181,9 @@ export function score(name, q) {
   if (n.startsWith(whole)) s += 50;
   else if (new RegExp('\\b' + esc).test(n)) s += 30;
   if (new RegExp('\\b' + esc + '\\b').test(n)) s += 20; // "dal" in "Dal makhani", not in "Dalia"
+  // The food itself before what is made of it: "apple" is "Apple, raw" and then the apple cake.
+  const asked = typed.map(canonical).join(' ');
+  if (n.split(/[,(]/)[0] !== n && [n.split(/[,(]/)[0], ...(/^[^(]*\(([^)]*)\)(,.*)?$/.exec(n) || []).slice(1, 2)].some(x => nameWords(x).join(' ') === asked)) s += 60;
   for (const w of ws) if (new RegExp('\\b' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).test(n)) s += 5;
   return s + (also ? 0 : 100) - Math.min(n.length, 80) / 10;   // what was typed comes before another word for it
 }

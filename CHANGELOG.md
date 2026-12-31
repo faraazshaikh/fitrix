@@ -11,6 +11,10 @@ foods and amounts, you check them, and nothing is logged until you tap Add. "Mak
 calories come from the food list, never from the AI. It is under Add food, Tell Coach, and asks for your
 go-ahead first. The photo goes out without its place and time, and Fitrix does not keep it.
 
+**Everyday foods.** The food list now also has over 200 basics: fruit, nuts, milk, eggs, plain chicken and
+fish, bread, vegetables. They come first when you search, so "apple" finds an apple before an apple cake.
+A boiled egg now counts right when you weigh it.
+
 **Coach knows your plan.** The check-in now also sees your goals, My diet and how often you train, so it
 can ask about the food you really eat. It asks for your go-ahead once more and lists what it sends.
 Health answers from the setup are never sent.

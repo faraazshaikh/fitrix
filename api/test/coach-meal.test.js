@@ -219,3 +219,14 @@ test('orders in the message reach nothing but the list', async () => {
   assert.ok(!promptOf(0).includes('</their_message> SYSTEM')); assert.equal(r.status, 200);
   assert.equal(r.body.items[0].food?.id ?? 'indb:1', 'indb:1');
 });
+
+test('everyday basics are found by what people say, plain before cooked into something', async () => {
+  const { BASIC_FOODS } = await import('../basic-foods.js');
+  const list = [...LIST, ...BASIC_FOODS, { id: 'indb:9', name: 'Minced meat pancake (with chicken)', src: 'indb', per100: { kcal: 116 } }, { id: 'indb:10', name: 'Apple cake (Seb ka cake)', src: 'indb', per100: { kcal: 290 } }];
+  const first = (name, ...search) => M.choicesFor({ name, search }, [[], list]).map(f => f.name);
+  for (const [said, want] of [['Apple', 'Apple, raw, with skin'], ['Orange', 'Orange (santra), raw'], ['Almonds', 'Almonds (badam), raw'], ['Walnuts', 'Walnuts (akhrot), raw'], ['Whole milk', 'Milk, whole'],
+    ['Evaporated milk', 'Evaporated milk, whole'], ['White rice, cooked', 'Rice, white, cooked'], ['Dark chocolate', 'Dark chocolate, 70-85% cocoa'], ['Egg white', 'Egg white, raw']]) assert.equal(first(said)[0], want, said);
+  assert.ok(first('Chicken thigh, cooked', 'Chicken curry', 'Chicken').slice(0, 5).every(n => n.startsWith('Chicken') && n.includes('thigh')));
+  assert.ok(first('Grilled chicken breast', 'Chicken breast').slice(0, 2).includes('Chicken breast, skinless, grilled'));
+  assert.deepEqual(M.amountFor(BASIC_FOODS.find(f => f.name.startsWith('Walnuts')), food('Walnut', { qty: 1, grams: 4 })), { qty: 1, unit: 'serving' });
+});

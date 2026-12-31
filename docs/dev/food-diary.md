@@ -20,6 +20,7 @@ English only, like the other Fitrix additions. The Project copy of this note is
 | Diary: targets, habits, days (food, water ml, habits done), check-ins | `DATA_DIR/diary/<uid>.json` | `api/diary.js` |
 | Our foods and recipes (owner + partner see them) | `DATA_DIR/diary/household.json` | `api/household.js` |
 | The INDB food list | `DATA_DIR/foods/indb.json` | `api/foods.js`, `api/xlsx-lite.js` |
+| Everyday basics (USDA) | in the repository | `api/basic-foods.js`, made by `scripts/build-basic-foods.mjs` |
 | Partner links, codes, weight sharing | `db.json` (`partners`, `partnerCodes`, `partnerShare`) | `api/partner.js` |
 | The week summary (phone and server) | | `api/week-core.js` |
 | Meal plan statuses (swapped, skipped) | `db.json` (`nutritionStatus`) | `api/nutrition.js` |
@@ -36,6 +37,13 @@ An admin presses "Add the food list" on the Food screen; the server downloads th
 spreadsheets and converts them (`importIndb`) for private use on that server. The app credits the
 source wherever the foods show. Before coaching clients use it, ask the INDB authors. IFCT 2017 is
 not used (NIN requires written permission). Open Food Facts (ODbL) would be the barcode source later.
+
+The INDB is mostly cooked dishes. About 200 everyday basics (fruit, nuts, milk, plain meat and fish, bread,
+vegetables) come from the USDA's FoodData Central, SR Legacy, which is in the public domain (CC0), so they
+are in the repository. `scripts/build-basic-foods.mjs` picks and names them; every number is the USDA's. They
+join the list once it is imported. It has no jaggery and no chicken biryani: those are for "our foods".
+Two INDB entries that count far too little (a boiled egg weighed with its water, a banana weighed with its
+skin) cannot be found any more; what was logged with them still opens.
 
 ## Portions
 

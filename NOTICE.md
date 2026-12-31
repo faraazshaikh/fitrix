@@ -162,3 +162,9 @@ by the Capawesome Team (Robin Genz), a Capacitor wrapper around Google's ML Kit,
 **Apache License 2.0**. openGym pins the `7.x` line to stay on Capacitor 7. The full license text is
 available at <https://www.apache.org/licenses/LICENSE-2.0> and in the package's own `LICENSE` file.
 The decoded string is what openGym keeps; the photo itself is never stored.
+
+## Everyday foods
+
+The basics of the food list (`api/basic-foods.js`) are taken from **FoodData Central**, SR Legacy (April 2018),
+U.S. Department of Agriculture, Agricultural Research Service, <https://fdc.nal.usda.gov>. The data is in the
+public domain (CC0 1.0). The names were shortened and translated; the numbers are the USDA's.

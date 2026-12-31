@@ -3664,7 +3664,7 @@ paths:
       tags: [data]
       operationId: foodsStatus
       summary: Whether the food list is imported
-      description: "Whether an admin has imported the INDB food list, how many foods, when, the credit line, and the portion units."
+      description: "Whether an admin has imported the INDB food list, how many foods (the built-in USDA basics count once it is), when, the credit line, and the portion units."
       responses:
         '200':
           description: OK.
@@ -3698,7 +3698,7 @@ paths:
       tags: [data]
       operationId: foodsSearch
       summary: Search foods
-      description: "Our foods and recipes first (mine and my partner's), then the INDB list. With no `q`, my recent foods."
+      description: "Our foods and recipes first (mine and my partner's), then the food list (INDB and the built-in USDA basics). With no `q`, my recent foods."
       parameters:
         - { name: q, in: query, required: false, schema: { type: string }, description: "Words to look for." }
       responses:

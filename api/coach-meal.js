@@ -121,8 +121,8 @@ function indexOf(list) {
   if (!ix) {
     const seen = new Map();
     // "Boiled egg (Ubla anda)" has two names: either may be the one that fits. "Bananas, raw, flesh only" is a
-    // banana first and the rest is detail.
-    const rows = list.map(f => ({ f, names: [f.name.replace(/\([^)]*\)/g, ' '), ...[...f.name.matchAll(/\(([^)]*)\)/g)].map(m => m[1]), f.name, ...(f.name.includes(',') ? [f.name.split(',')[0]] : [])].map(n => [...new Set(usable(n))]).filter(n => n.length) }));
+    // banana first and the rest is detail. "Pancake (with chicken)" is no second name.
+    const rows = list.map(f => ({ f, names: [f.name.replace(/\([^)]*\)/g, ' '), ...[...f.name.matchAll(/\((?!with)([^)]*)\)/g)].map(m => m[1]), f.name, ...(f.name.includes(',') ? [f.name.split(',')[0]] : [])].map(n => [...new Set(usable(n))]).filter(n => n.length) }));
     for (const r of rows) for (const w of new Set(r.names.flat())) seen.set(w, (seen.get(w) || 0) + 1);
     ix = { rows, weight: w => (STATE.has(w) ? 0.8 : Math.log(1 + (list.length + 1) / (1 + (seen.get(w) || 0)))) };
     indexes.set(list, ix);
@@ -132,7 +132,8 @@ function indexOf(list) {
 
 /**
  * The foods one row could be, best first: how much of what was said is in the food's name, then how little
- * else is, so "banana" finds the fruit before the cake. `lists`: their own foods, then the food list.
+ * else is, so "banana" finds the fruit before the cake. What they said counts a little more than another word
+ * for it, and a food with every word of it more again. `lists`: their own foods, then the food list.
  */
 export function choicesFor(food, lists) {
   const asked = [food.name, ...food.search].map(q => [...new Set(usable(q))]).filter(q => q.length);
@@ -141,11 +142,11 @@ export function choicesFor(food, lists) {
     const { rows, weight } = indexOf(list), sum = ws => ws.reduce((t, w) => t + weight(w), 0);
     for (const { f, names } of rows) {
       let best = 0;
-      for (const q of asked) for (const n of names) {
+      asked.forEach((q, other) => { for (const n of names) {
         const both = q.filter(w => n.includes(w));
         if (!both.some(w => !STATE.has(w)) && !(both.length === q.length && both.length)) continue;
-        best = Math.max(best, 0.6 * sum(both) / sum(q) + 0.4 * sum(both) / sum(n));
-      }
+        best = Math.max(best, (0.6 * sum(both) / sum(q) + 0.4 * sum(both) / sum(n)) * (other ? 0.9 : 1) + (!other && both.length === q.length ? 0.05 : 0));
+      } });
       if (best > 0.3) hits.set(f.id, { f, s: best + (own === 0 ? 0.1 : 0) });
     }
   });

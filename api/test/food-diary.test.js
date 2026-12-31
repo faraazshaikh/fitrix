@@ -8,7 +8,9 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { readXlsx, unzip, sheetRows, sharedStrings } from '../xlsx-lite.js';
-import { num, foodFromRow, buildFoods, searchFoods, gramsFor, macrosFor, importIndb, loadFoods, INDB_FILES } from '../foods.js';
+import { SAME, num, foodFromRow, buildFoods, searchFoods, gramsFor, macrosFor, importIndb, loadFoods, INDB_FILES } from '../foods.js';
+import { BASIC_FOODS } from '../basic-foods.js';
+import { allergensOf } from '../allergens.js';
 import { emptyDiary, okDay, addFood, removeFood, addWater, setHabits, markHabit, setTargets, saveCheckin, dayView, prune, loadDiary, saveDiary, deleteDiary, KEEP_DAYS, MAX_FOOD_PER_DAY } from '../diary.js';
 import { cleanFood, cleanRecipe, putItem, removeItem, visibleTo, dropOwner, loadHousehold, saveHousehold } from '../household.js';
 import { makeCode, useCode, unlink, setShare, sharesWeight, partnerOf, dropPartner, partnerCard, CODE_TTL_MS } from '../partner.js';
@@ -130,9 +132,47 @@ test('import: downloads the three tables, saves them under foods/, and refuses a
     fs.mkdirSync(path.join(dir, 'foods'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'foods', 'indb.json'), JSON.stringify({ importedAt: 'x', credit: 'c', foods: big }));
     const loaded = loadFoods(dir);
-    assert.equal(loaded.foods.length, 520);
-    assert.equal(loaded.byId.get('indb:7').name, 'Food 7');
+    assert.equal(loaded.foods.length, 520 + BASIC_FOODS.length, 'the basics come with it');
+    assert.equal(loaded.byId.get('indb:7').name, 'Food 7'); assert.equal(loaded.byId.get('fdc:171688').name, 'Apple, raw, with skin');
+    assert.match(loaded.credit, /FoodData Central/, 'also for a list imported before there were basics');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a boiled egg weighed with its water cannot be found any more, but what was logged with it still opens', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'foods-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'foods'));
+    fs.writeFileSync(path.join(dir, 'foods', 'indb.json'), JSON.stringify({ foods: [{ id: 'indb:E', name: 'Boiled egg (Ubla anda)', src: 'indb', per100: { kcal: 45 } }, { id: 'ukfct:B', name: 'Bananas, raw, flesh only, weighed with skin', src: 'ukfct', per100: { kcal: 51 } }] }));
+    const l = loadFoods(dir);
+    assert.equal(searchFoods(l.foods, 'boiled egg')[0].per100.kcal, 155); assert.equal(searchFoods(l.foods, 'banana')[0].per100.kcal, 89);
+    assert.ok(l.byId.get('indb:E') && l.byId.get('ukfct:B'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the basics are sound: one of each, numbers that add up, servings a hand could hold', () => {
+  assert.ok(BASIC_FOODS.length > 150);
+  for (const k of ['id', 'name']) assert.equal(new Set(BASIC_FOODS.map(f => f[k].toLowerCase())).size, BASIC_FOODS.length, k);
+  for (const f of BASIC_FOODS) {
+    const { kcal, p, c, f: fat, fib } = f.per100, sum = 4 * p + 4 * (c - (fib || 0)) + 2 * (fib || 0) + 9 * fat;
+    assert.ok(p + c + fat <= 101, f.name);
+    if (!/^(beer|red wine|white wine|spirits)/i.test(f.name)) assert.ok(Math.abs(sum - kcal) <= Math.max(15, 0.14 * kcal), `${f.name}: ${kcal} kcal, its macros say ${Math.round(sum)}`);
+    if (f.serving) assert.ok(f.serving.unit && f.serving.g > 0.5 && f.serving.g < 300, f.name);
+  }
+});
+
+test('the basics carry the allergies their name points to', () => {
+  const may = name => allergensOf(BASIC_FOODS.find(f => f.name.startsWith(name)).name);
+  for (const n of ['Almonds', 'Walnuts', 'Brazil nuts', 'Cashew nuts', 'Pistachio', 'Peanuts', 'Hazelnuts', 'Pecans', 'Macadamia', 'Pine nuts', 'Almond milk']) assert.ok(may(n).includes('nuts'), n);
+  for (const n of ['Bread, white', 'Bagel', 'Croissant', 'Pitta', 'Weetabix', 'Doughnut', 'Hamburger', 'Cheeseburger', 'Chicken nuggets', 'Pizza', 'Blueberry muffin', 'Couscous', 'Beer', 'Pretzels']) assert.ok(may(n).includes('gluten'), n);
+  for (const n of ['Milk, whole', 'Evaporated milk', 'Whey', 'Croissant', 'Pizza', 'Milk chocolate', 'Processed cheese', 'Greek yogurt']) assert.ok(may(n).includes('dairy'), n);
+  for (const n of ['Tofu', 'Edamame', 'Soya milk']) assert.ok(may(n).includes('soy'), n);
+  assert.ok(may('Prawns').includes('shellfish')); assert.ok(may('Egg, boiled').includes('eggs')); assert.deepEqual(may('Apple'), []);
+});
+
+test('the plain food comes before what is made of it, and no word means two foods', () => {
+  const list = [{ name: 'Apple mousse' }, { name: 'Apple cake (Seb ka cake)' }, { name: 'Apple, raw, with skin' }, { name: 'Almond soup (Badam ka soup)' }, { name: 'Almonds (badam), raw' }];
+  for (const [q, want] of [['apple', 'Apple, raw, with skin'], ['apples', 'Apple, raw, with skin'], ['almond', 'Almonds (badam), raw'], ['badam', 'Almonds (badam), raw'], ['apple cake', 'Apple cake (Seb ka cake)']]) assert.equal(searchFoods(list, q)[0]?.name, want, q);
+  const all = SAME.flat(); assert.deepEqual(all.filter((w, i) => all.indexOf(w) !== i), []);
 });
 
 // ── diary

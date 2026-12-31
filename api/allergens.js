@@ -15,21 +15,21 @@ const WORDS = {
     'malt', 'bournvita', 'horlicks', 'boost', 'beer', 'pasta', 'macaroni', 'penne', 'fettuccin', 'lasagn', 'ravioli', 'noodle', 'chowmein', 'chow mein', 'hakka',
     'talaumein', 'spaghetti', 'minestrone', 'bread', 'loaf', 'toast', 'bun', 'pav', 'baguette', 'crouton', 'biscuit', 'cookie', 'cake', 'pancake', 'waffle', 'crepe', 'pastry', 'pie',
     'tart', 'flan', 'puff', 'patties', 'patty', 'eclair', 'choux', 'aigrette', 'gateau', 'swiss roll', 'coconut finger', 'melting moments', 'nankhatai', 'pudding', 'trifle', 'triffle', 'charlotte',
-    'crumb', 'crumble', 'pizza', 'burger', 'sandwich', 'cracker', 'cereal', 'cornflake', 'muesli', 'granola', 'oat', 'seitan', 'samosa', 'kachori', 'khakhra', 'thepla', 'sevai',
+    'crumb', 'crumble', 'pizza', 'burger', 'hamburger', 'cheeseburger', 'sandwich', 'cracker', 'cereal', 'cornflake', 'muesli', 'granola', 'oat', 'seitan', 'samosa', 'kachori', 'khakhra', 'thepla', 'sevai',
     'sevia', 'seviya', 'sewai', 'semiya', 'vermicelli', 'couscous', 'cutlet', 'wrap', 'spring roll', 'momo', 'dumpling', 'wonton', 'tortilla', 'halwa', 'rusk', 'papdi', 'mathri',
     'namak para', 'shakar para', 'namkeen', 'sev', 'gujia', 'gunjia', 'ghujia', 'lavang latika', 'mal pua', 'malpua', 'puran poli', 'puranpoli', 'poli', 'holige', 'obbattu', 'modak', 'jalebi', 'balushahi',
     'imarti', 'dhokli', 'handvo', 'muthia', 'souffle', 'au gratin', 'white sauce', 'brown sauce', 'mushroom sauce', 'mustard sauce', 'cream soup', 'creamed', 'creamy', 'soy sauce', 'soya sauce', 'french onion', 'meat ball', 'meatball', 'sattu',
     'manchurian', 'schezwan', 'szechuan', 'teriyaki', 'chilli chicken', 'sweet and sour', 'hot and sour', 'chinese', 'stir fry', 'fish finger', 'crispy', 'batter', 'fried fish', 'fish orly', 'fritter',
-    'shepherd', 'sausage', 'poshtik', 'paushtik', 'shishu', 'infant', 'hing', 'worcestershire', 'yeast extract', 'marmite', 'khichda', 'haleem'],
+    'shepherd', 'sausage', 'poshtik', 'paushtik', 'shishu', 'infant', 'hing', 'worcestershire', 'yeast extract', 'marmite', 'khichda', 'haleem', 'bagel', 'croissant', 'pita', 'pitta', 'muffin', 'doughnut', 'donut', 'weetabix', 'nugget', 'pretzel', 'burrito', 'falafel'],
   dairy: ['milk', 'doodh', 'curd', 'dahi', 'doi', 'yogurt', 'yoghurt', 'paneer', 'paaner', 'chaman', 'ghee', 'butter', 'cheese', 'cream', 'creme', 'malai', 'creamy', 'creamed', 'french onion', 'gatte', 'putharekulu', 'khoa', 'khoya', 'mawa', 'lassi',
     'raita', 'pachadi', 'chaas', 'chaach', 'chhaas', 'kheer', 'phirni', 'firni', 'payasam', 'rabri', 'rabdi', 'basundi', 'whey', 'casein', 'custard', 'kulfi', 'thandai',
     'rasgulla', 'rasogulla', 'rosogolla', 'rasmalai', 'ras malai', 'gulab jamun', 'burfi', 'barfi', 'peda', 'sandesh', 'chum chum', 'cham cham', 'rajbhog', 'rajbogh', 'rasbhari', 'dil bahar', 'shrikhand',
     'kadhi', 'makhan', 'makhni', 'korma', 'kurma', 'shahi', 'navratan', 'tikka', 'tandoori', 'yakhni', 'yakhani', 'roghan josh', 'rogan josh', 'gushtaba', 'musallam', 'kofta', 'biryani', 'biriyani', 'afghani', 'handi',
     'hariyali', 'boti', 'latte', 'cappuccino', 'coffee', 'chai', 'hot tea', 'cocoa', 'chocolate', 'chhena', 'chenna', 'cottage', 'halwa', 'sheera', 'shira', 'kesari', 'mysore pak', 'ladoo', 'laddu', 'laddoo', 'ladu',
     'souffle', 'mousse', 'pudding', 'cake', 'pancake', 'waffle', 'pastry', 'pie', 'tart', 'flan', 'eclair', 'choux', 'gateau', 'charlotte', 'trifle', 'triffle', 'biscuit', 'cookie', 'puff', 'patties', 'coconut finger',
-    'melting moments', 'crumble', 'crumb', 'fool', 'whip', 'sunday', 'sundae', 'alaska', 'glace icing', 'frosting', 'butterscotch', 'au gratin', 'white sauce', 'mushroom sauce', 'mustard sauce', 'pizza', 'burger',
+    'melting moments', 'crumble', 'crumb', 'fool', 'whip', 'sunday', 'sundae', 'alaska', 'glace icing', 'frosting', 'butterscotch', 'au gratin', 'white sauce', 'mushroom sauce', 'mustard sauce', 'pizza', 'burger', 'hamburger',
     'lasagn', 'penne', 'fettuccin', 'shepherd', 'caesar', 'ranch', 'gujia', 'gunjia', 'ghujia', 'mal pua', 'malpua', 'modak', 'puran poli', 'puranpoli', 'naan', 'bhatur', 'bhature', 'dhokla', 'handvo', 'mishti',
-    'bournvita', 'horlicks', 'boost', 'margarine', 'ala king', 'fricassee', 'meethe chawal', 'sweet rice', 'ice-cream', 'consomme royale', 'porridge', 'delight', 'pav bhaji', 'moti mahal'],
+    'bournvita', 'horlicks', 'boost', 'margarine', 'croissant', 'muffin', 'doughnut', 'donut', 'ala king', 'fricassee', 'meethe chawal', 'sweet rice', 'ice-cream', 'consomme royale', 'porridge', 'delight', 'pav bhaji', 'moti mahal'],
   nuts: ['almond', 'badam', 'cashew', 'kaju', 'peanut', 'groundnut', 'ground nut', 'moongfali', 'mungfali', 'moongphali', 'singdana', 'shengdana', 'walnut', 'waldroff', 'waldorf', 'akhrot', 'pistachio', 'pista', 'hazelnut',
     'pecan', 'macadamia', 'brazil nut', 'pine nut', 'chilgoza', 'nut', 'mixed nut', 'dry fruit', 'dryfruit', 'nutella', 'marzipan', 'praline', 'chikki', 'korma', 'kurma', 'shahi', 'navratan', 'kofta', 'makhan', 'makhni',
     'musallam', 'satay', 'thandai', 'barfi', 'burfi', 'ladoo', 'laddu', 'laddoo', 'ladu', 'kheer', 'phirni', 'firni', 'halwa', 'kulfi', 'rasmalai', 'gujia', 'gunjia', 'ghujia', 'granola', 'muesli', 'kehwa', 'kahwa',
@@ -38,14 +38,14 @@ const WORDS = {
   eggs: ['egg', 'anda', 'omelette', 'omelet', 'mayonnaise', 'mayo', 'meringue', 'pavlova', 'custard', 'quiche', 'frittata', 'souffle', 'mousse', 'cake', 'pancake', 'waffle', 'crepe', 'pastry', 'pudding', 'trifle', 'triffle', 'gateau',
     'eclair', 'choux', 'swiss roll', 'charlotte', 'tart', 'pie', 'flan', 'puff', 'alaska', 'aigrette', 'ducheese', 'duchess', 'coconut finger', 'melting moments', 'cookie', 'biscuit', 'brownie', 'icing', 'frosting', 'noodle', 'chowmein', 'chow mein', 'fettuccin', 'lasagn', 'fried rice', 'fish finger',
     'fried fish', 'fish orly', 'crispy', 'batter', 'cutlet', 'thousand island', 'tartare', 'tartar', 'caesar', 'russian salad', 'coleslaw', 'cole slaw', 'hawain', 'hawaiian salad', 'waldroff', 'waldorf', 'consomme', 'manchurian', 'chilli chicken', 'nargisi', 'nougat', 'marshmallow', 'ice cream',
-    'whip', 'kebab', 'meat ball', 'meatball', 'hot and sour', 'corn soup', 'talaumein', 'spring roll', 'parotta', 'naan'],
+    'whip', 'kebab', 'meat ball', 'meatball', 'croissant', 'muffin', 'doughnut', 'donut', 'hot and sour', 'corn soup', 'talaumein', 'spring roll', 'parotta', 'naan'],
   shellfish: ['prawn', 'shrimp', 'crab', 'lobster', 'shellfish', 'mussel', 'oyster', 'clam', 'squid', 'calamari', 'scallop', 'crayfish', 'cockle', 'jhinga', 'jheenga', 'kolambi', 'chingri', 'kekda', 'seafood', 'sea food', 'paella', 'balachaung'],
   soy: ['soy', 'shoyu', 'tofu', 'edamame', 'tempeh', 'miso', 'nutrela', 'nutri nugget', 'meal maker', 'natto', 'tamari', 'teriyaki', 'manchurian', 'schezwan', 'szechuan', 'chowmein', 'chow mein', 'hakka', 'chinese',
     'chilli chicken', 'sweet and sour', 'hot and sour', 'fried rice', 'stir fry', 'talaumein', 'spring roll', 'noodle', 'worcestershire', 'lecithin', 'vegetable protein', 'tvp', 'margarine', 'mock duck']
 };
 // Short words that begin other, harmless ones ("nut" and "nutmeg", "sev" and "seven", "pie" and "piece"): whole words only.
 const WHOLE = new Set(['nut', 'sev', 'pie', 'tart', 'bun', 'rye', 'poli', 'pav', 'jau', 'hing', 'wrap', 'puff', 'fool', 'whip', 'doi', 'oat', 'malt', 'boost', 'beer', 'cake', 'crumb', 'crab', 'clam', 'puri', 'atta', 'roti',
-  'anda', 'miso', 'ranch', 'cream', 'butter', 'egg', 'loaf', 'infant', 'handi', 'boti', 'chai', 'momo', 'bread', 'tartar', 'patty', 'mayo', 'cereal', 'sago', 'gravy', 'delight', 'poha', 'icing', 'tamari']);
+  'anda', 'miso', 'ranch', 'cream', 'butter', 'egg', 'loaf', 'infant', 'handi', 'boti', 'chai', 'momo', 'bread', 'tartar', 'patty', 'mayo', 'cereal', 'sago', 'gravy', 'delight', 'poha', 'icing', 'tamari', 'pita']);
 // Compounds whose second half is the allergen: "milkcake", "cheesecake", "oatmeal", "butterscotch".
 const JOINED = { gluten: /(wheat|\boatmeal|cake|bread)/, dairy: /(milk|cheese|butter)/, eggs: /(cheese|short|milk)cake/, nuts: /[a-z]nuts?\b/ };
 
