@@ -98,7 +98,7 @@ export default function CoachMeal() {
 
   const edit = row => mealRowSheet({
     row,
-    take: r => change(rows.map(x => (x.key === row.key ? { ...r, key: row.key, said: row.said, guessed: false, unsure: false } : x))),
+    take: r => change(rows.map(x => (x.key === row.key ? { ...r, key: row.key, said: row.said, guessed: false, unsure: false, near: false } : x))),
     remove: () => change(rows.filter(x => x.key !== row.key)),
   })
   const missing = rows.some(r => !r.food)
@@ -146,7 +146,7 @@ export default function CoachMeal() {
         <ul>{rows.map(r => <li key={r.key}><button type="button" onClick={() => edit(r)} disabled={busy}
           aria-label={r.food ? `${r.food.name}, ${amountText({ ...r, unitName: r.food.serving?.unit })}, ${kcalText(r.kcal)} calories. Change` : `${r.said}, not in the food list. Choose a food`}>
           <span><b>{r.food ? r.food.name : r.said}</b>
-            <small>{r.food ? (r.guessed ? 'about ' : '') + amountText({ ...r, unitName: r.food.serving?.unit }) + (r.unsure ? ', is this right?' : '') : 'Tap to choose'}</small>
+            <small>{r.food ? (r.guessed ? 'about ' : '') + amountText({ ...r, unitName: r.food.serving?.unit }) + (r.near ? ', closest to ' + r.said.toLowerCase() : r.unsure ? ', is this right?' : '') : 'Tap to choose'}</small>
             {r.food?.may?.length > 0 && <small className="food-may">May contain {r.food.may.join(', ')}</small>}</span>
           <span>{r.food ? kcalText(r.kcal) : ''}</span>
         </button></li>)}</ul>

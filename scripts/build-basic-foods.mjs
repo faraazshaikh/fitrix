@@ -194,6 +194,9 @@ const PICKS = `
 173740|Kidney beans, boiled
 173735|Black beans, boiled
 172421|Lentils, boiled, plain
+172436|Toor dal (arhar), raw
+174256|Moong (green gram), raw
+174284|Masoor dal (red lentils), raw
 175182|Baked beans, canned
 168411|Edamame beans, cooked
 174289|Hummus

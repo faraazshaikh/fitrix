@@ -127,4 +127,9 @@ describe('What did you eat?', () => {
     await mount(); await type('roti'); expect(host.textContent).toContain('No connection to your server'); expect(host.textContent).not.toContain('Failed to fetch')
     await click('Try again'); expect(host.textContent).toContain('Chapati/Roti')
   })
+
+  it('a food that is only the closest one says so on its row', async () => {
+    server.meal = { ...server.meal, items: server.meal.items.map((x, k) => (k ? x : { ...x, said: 'Toor dal', near: true })) }
+    await mount(); await type('a katori of toor dal'); expect(host.textContent).toContain('closest to toor dal')
+  })
 })

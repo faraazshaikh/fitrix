@@ -230,3 +230,20 @@ test('everyday basics are found by what people say, plain before cooked into som
   assert.ok(first('Grilled chicken breast', 'Chicken breast').slice(0, 2).includes('Chicken breast, skinless, grilled'));
   assert.deepEqual(M.amountFor(BASIC_FOODS.find(f => f.name.startsWith('Walnuts')), food('Walnut', { qty: 1, grams: 4 })), { qty: 1, unit: 'serving' });
 });
+
+test('no such dal in the list: the closest one is offered, and Coach says so by name', async () => {
+  const h = harness();
+  script = [names([food('Masoor dal', { unit: 'katori', grams: 150 }), food('Dragon stew')]), { picks: [{ row: 1, pick: 1, near: true, qty: 1, unit: 'katori' }] }];
+  const r = await h.eat('a katori of masoor dal and dragon stew');
+  const [dal, stew] = r.body.items;
+  assert.ok(dal.food && dal.near); assert.equal(dal.said, 'Masoor dal'); assert.equal(stew.food, null);
+  assert.match(r.body.say, /I don’t have masoor dal, so I used the closest: .+\. Tap to change\. One food is not in the food list/);
+  assert.doesNotMatch(r.body.say, /tap Add/);
+});
+
+test('what is put in a drink is a row of its own, and chai finds the milky one', async () => {
+  assert.match(M.NAME_SYSTEM, /"chai with evaporated milk" is "Tea, black" and "Evaporated milk"/);
+  const tea = [{ id: 'a', name: 'Hot tea (Garam Chai)', per100: { kcal: 16 } }, { id: 'b', name: 'Tea, black, infusion, average', per100: { kcal: 0 } }, { id: 'c', name: 'Tea, green, infusion', per100: { kcal: 0 } }, { id: 'd', name: 'Milk, whole', per100: { kcal: 61 } }];
+  const got = (name, ...search) => M.choicesFor({ name, search }, [[], tea]).map(f => f.id);
+  assert.equal(got('Tea, black', 'Black tea')[0], 'b'); assert.ok(got('Tea with milk', 'Chai').slice(0, 4).includes('a'));
+});

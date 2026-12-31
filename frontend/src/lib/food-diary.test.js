@@ -16,7 +16,10 @@ describe('food diary helpers', () => {
     expect(macrosFor(food, gramsFor(food, 2, 'serving'))).toEqual({ kcal: 144, p: 4.3, c: 25.9, f: 2.5 })
   })
   it('reads amounts, totals and water the plain way', () => {
-    expect(amountText({ qty: 2, unit: 'serving', unitName: 'chapati' })).toBe('2 chapati')
+    const n = (qty, unitName) => amountText({ qty, unit: 'serving', unitName })
+    expect([n(2, 'chapati'), n(4, 'egg'), n(1, 'egg'), n(0.5, 'bowl'), n(1.5, 'bowl'), n(2, 'tall glass'), n(2, 'cherry'), n(3, 'sandwich'), n(2, 'cookies'), n(2, 'fish'), n(2, 'half')])
+      .toEqual(['2 chapatis', '4 eggs', '1 egg', '0.5 bowl', '1.5 bowls', '2 tall glasses', '2 cherries', '3 sandwiches', '2 cookies', '2 fish', '2 halves'])
+    expect(amountText({ qty: 2, unit: 'cup' })).toBe('2 cups'); expect(amountText({ qty: 2, unit: 'katori' })).toBe('2 katori')
     expect(amountText({ qty: 150, unit: 'g' })).toBe('150 g')
     expect(amountText({ qty: 1.5, unit: 'katori' })).toBe('1.5 katori')
     expect(amountText({ src: 'quick' })).toBe('')

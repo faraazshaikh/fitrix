@@ -33,14 +33,20 @@ export function portionOptions(food) {
   return out
 }
 
-/** "2 chapati", "150 g", "1.5 katori": how an entry's amount reads. */
+// "4 eggs", "2 chapatis", "3 tall glasses", "2 cherries": the food list names one of them.
+function many(one, q) {
+  if (!(q > 1) || /(^|\s)(small|fish)$|[^s]s$/i.test(one)) return one
+  return one.replace(/([^aeiou])y$/i, '$1ie').replace(/(half)$/i, m => m.slice(0, -1) + 've').replace(/(ss|x|ch|sh)$/i, '$1e') + 's'
+}
+
+/** "2 chapatis", "150 g", "1.5 katori": how an entry's amount reads. */
 export function amountText(e) {
   if (!e || e.qty == null) return ''
   const q = Number(e.qty)
   const n = Number.isInteger(q) ? String(q) : String(Math.round(q * 10) / 10)
   if (e.unit === 'g' || e.unit === 'ml') return n + ' ' + e.unit
-  if (e.unit === 'serving') return n + ' ' + (e.unitName || 'serving')
-  return n + ' ' + e.unit
+  if (e.unit === 'serving') return n + ' ' + many(e.unitName || 'serving', q)
+  return n + ' ' + (e.unit === 'cup' ? many('cup', q) : e.unit)
 }
 
 /**

@@ -15,6 +15,9 @@ go-ahead first. The photo goes out without its place and time, and Fitrix does n
 fish, bread, vegetables. They come first when you search, so "apple" finds an apple before an apple cake.
 A boiled egg now counts right when you weigh it.
 
+**Coach gives up less often.** When the food list has no toor dal, Coach offers the closest dal and tells you so.
+"Chai with evaporated milk" is now tea and evaporated milk, and four eggs are "4 eggs".
+
 **Coach knows your plan.** The check-in now also sees your goals, My diet and how often you train, so it
 can ask about the food you really eat. It asks for your go-ahead once more and lists what it sends.
 Health answers from the setup are never sent.

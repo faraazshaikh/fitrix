@@ -177,6 +177,9 @@ const ROWS = [
   [173740, "Kidney beans, boiled", 127, 8.7, 22.8, 0.5, 6.4], // Beans, kidney, all types, mature seeds, cooked, boiled, without salt
   [173735, "Black beans, boiled", 132, 8.9, 23.7, 0.5, 8.7], // Beans, black, mature seeds, cooked, boiled, without salt
   [172421, "Lentils, boiled, plain", 116, 9, 20.1, 0.4, 7.9], // Lentils, mature seeds, cooked, boiled, without salt
+  [172436, "Toor dal (arhar), raw", 343, 21.7, 62.8, 1.5, 15], // Pigeon peas (red gram), mature seeds, raw
+  [174256, "Moong (green gram), raw", 347, 23.9, 62.6, 1.2, 16.3], // Mung beans, mature seeds, raw
+  [174284, "Masoor dal (red lentils), raw", 358, 23.9, 63.1, 2.2, 10.8], // Lentils, pink or red, raw
   [175182, "Baked beans, canned", 94, 4.8, 21.1, 0.4, 4.1], // Beans, baked, canned, plain or vegetarian
   [168411, "Edamame beans, cooked", 121, 11.9, 8.9, 5.2, 5.2], // Edamame, frozen, prepared
   [174289, "Hummus", 237, 7.8, 15, 17.8, 5.5], // Hummus, commercial
