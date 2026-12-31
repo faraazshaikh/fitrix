@@ -396,3 +396,21 @@ test('my diet: no advice after an eating disorder answer, no cuts while Coach ho
   const file = path.join(h.dataDir, 'diary', A + '.json'), doc = JSON.parse(fs.readFileSync(file, 'utf8')); doc.coach = { noCutUntil: '2999-01-01' }; fs.writeFileSync(file, JSON.stringify(doc));
   const p = (await h.call('GET', '/api/diet', undefined, as(A))).body.advice; assert.equal(p.state, 'no-cut'); assert.ok(p.changes.every(c => c.kcal >= 0));
 });
+
+test('a meal of several foods goes in whole, once, with the server’s own numbers', async t => {
+  const h = await start(t);
+  const items = [{ ref: 'indb:T002', qty: 2, unit: 'serving', kcal: 1 }, { ref: 'indb:T001', qty: 150, unit: 'g' }];
+  assert.equal((await h.call('POST', '/api/diary/meal', { date: today, slot: 'lunch', items })).status, 401);
+  let r;
+  for (let i = 0; i < 2; i++) { const x = await h.call('POST', '/api/diary/meal', { date: today, slot: 'lunch', items, cid: 'coach-meal-01' }, as(A)); assert.equal(x.status, 200, JSON.stringify(x.body)); r ||= x.body; }
+  assert.equal(r.added, 2); assert.equal(r.ids.length, 2); assert.equal(r.totals.kcal, 324);
+  const day = async () => (await h.call('GET', '/api/diary/day?date=' + today, undefined, as(A))).body;
+  assert.deepEqual((await day()).food.map(f => [f.name, f.slot, f.kcal]), [['Chapati/Roti', 'lunch', 144], ['Dal tadka', 'lunch', 180]]);
+  // One bad row and none goes in.
+  for (const bad of [{ ref: 'nope', qty: 1, unit: 'g' }, { ref: 'indb:T001', qty: -1, unit: 'g' }, { ref: 'indb:T003', qty: 1, unit: 'serving' }]) {
+    const x = await h.call('POST', '/api/diary/meal', { date: today, slot: 'lunch', items: [items[0], bad] }, as(A));
+    assert.ok([400, 404].includes(x.status)); assert.equal((await day()).food.length, 2);
+  }
+  assert.equal((await h.call('POST', '/api/diary/meal', { date: today, slot: 'brunch', items }, as(A))).status, 400);
+  assert.equal((await h.call('POST', '/api/diary/meal', { date: today, slot: 'lunch', items: [] }, as(A))).status, 400);
+});

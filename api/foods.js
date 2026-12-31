@@ -143,6 +143,13 @@ for (const line of SAME) for (const w of line) others.set(w, line.filter(x => x 
 /** The other words for one word, as people type it and as the list spells it. */
 export const otherWords = w => (others.get(w) || []).map(([x]) => x);
 
+// One spelling for a word: singular, and the first of its line above ("anda" and "eggs" are both "anda").
+const single = w => (w.length > 4 && /(?:toe|sse|xe|she|che)s$/.test(w) ? w.slice(0, -2) : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
+const FIRST = new Map(SAME.flatMap(line => line.map(w => [w, line[0]])));
+export const canonical = w => FIRST.get(w) || FIRST.get(single(w)) || single(w);
+/** The words of a food's name, each in its one spelling. */
+export const nameWords = s => words(s).map(canonical);
+
 /** Rank: whole query at the start, then a word starting with it, then every word present. */
 export function score(name, q) {
   const n = name.toLowerCase();

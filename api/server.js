@@ -39,13 +39,15 @@ import { effectiveRoutineId } from './queue.js';
 import { assignPlan, unassignPlan, assignedFor, assignedReport, dropAssigned } from './assigned-plan.js';
 import { targetsFor, setNutrition, getNutrition, removeNutrition, tickMeal, ticksFor, statusesFor, adherence, dropNutrition } from './nutrition.js';
 import { loadFoods, importIndb, searchFoods, otherWords, UNITS, UNIT_LABEL } from './foods.js';
-import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, addMeal, removeFood, addWater, once, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
+import { loadDiary, saveDiary, deleteDiary, prune as pruneDiary, setTargets, addFood, addFoods, addMeal, removeFood, addWater, once, setHabits, markHabit, saveCheckin, dayView, saveHealthWeeks, clearHealthWeeks, setGoal } from './diary.js';
 import { brainFacts } from './coach-brain.js';
 import { addItem as addDietItem, changeItems, removeItem as removeDietItem, dietItems, dietAdvice, mealEntries, mealList } from './diet.js';
 import { answersOf, cleanSetup, cutsPaused, saveSetup, setupState, skipSetup, workOut } from './setup.js';
 import { allergensOf, checkable, typedAllergens } from './allergens.js';
 import { checkinRoutes, keepSafe } from './coach-checkin-routes.js';
+import { mealRoutes } from './coach-meal-routes.js';
 import { dropConvos } from './coach-checkin.js';
+import { MAX_FOODS as MAX_MEAL_FOODS } from './coach-meal.js';
 import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
 import { partnerOf, sharesWeight, makeCode, useCode, unlink, setShare, dropPartner, partnerCard } from './partner.js';
 import { mondayOf, weekSummary, addDays } from './week-core.js';
@@ -3308,6 +3310,22 @@ const routes = {
     diaryWrite(req, res, user, doc => once(doc, body.cid, d => addFood(d, body, food)));
   },
 
+  // Several foods at once, all of them or none: what "What did you eat?" put together (coach-meal.js), after
+  // the person's tap. The numbers are worked out here again; `ids` is what Undo takes away.
+  'POST /api/diary/meal': async (req, res) => {
+    const user = readSession(req);
+    if (!user) return json(res, 401, { error: 'not signed in' });
+    const body = await readBody(req);
+    const list = Array.isArray(body.items) ? body.items : [];
+    if (!list.length || list.length > MAX_MEAL_FOODS) return json(res, 400, { error: 'nothing to add', code: 'items' });
+    const foods = list.map(i => lookupFood(user.id, text(i && i.ref)));
+    if (foods.some(f => !f)) return json(res, 404, { error: 'no such food', code: 'ref' });
+    diaryWrite(req, res, user, doc => {
+      const r = once(doc, body.cid, d => addFoods(d, { date: text(body.date), slot: text(body.slot) }, list, foods));
+      return r.error ? r : { ...r, totals: dayView(doc, text(body.date)).totals, ...diaryTargets(user.id, doc) };
+    });
+  },
+
   'POST /api/diary/food/remove': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
@@ -3859,6 +3877,16 @@ const routes = {
     // Their plan and their own diet, as their screens show them (coach-checkin.js moreFacts picks what goes out).
     moreOf: (uid, doc) => ({ answers: answersOf(doc), diet: dietView(uid, doc) }),
     loadDiary: uid => loadDiary(DATA, uid), saveDiary: (uid, doc) => saveDiary(DATA, uid, pruneDiary(doc)),
+  }),
+
+  // "What did you eat?" (coach-meal.js): words or a photo in, rows from the food list out.
+  ...mealRoutes({
+    json, readBody, readSession,
+    loadDiary: uid => loadDiary(DATA, uid), saveDiary: (uid, doc) => saveDiary(DATA, uid, pruneDiary(doc)),
+    lookup: lookupFood,
+    // Their own foods and recipes come first, then the list. Without a list there are only their own.
+    listsFor: uid => [visibleTo(loadHousehold(DATA), uid, partnerOf(db, uid)), loadFoods(DATA)?.foods || []],
+    cardFor: uid => { const mark = withAllergies(loadDiary(DATA, uid)); return food => mark(foodCard(food)); },
   }),
 
   /* ---------- integrations ---------- */

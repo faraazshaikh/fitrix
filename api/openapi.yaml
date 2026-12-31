@@ -4219,6 +4219,44 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
+  /api/diary/meal:
+    post:
+      tags: [data]
+      operationId: diaryMeal
+      summary: Log several foods at once
+      description: "Puts up to 15 foods of the food list, or of the household, into one meal of `date`: all of them or none, once per `cid`. The numbers are worked out on the server."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                date: { type: string }
+                slot: { type: string }
+                cid: { type: string }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      ref: { type: string }
+                      qty: { type: number }
+                      unit: { type: string }
+      responses:
+        '200':
+          description: "Logged: the entries' `ids`, the day's totals and the targets."
+          content:
+            application/json:
+              schema: { type: object }
+        '400':
+          description: The day, the meal or an amount does not work.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { description: No such food. }
+
   /api/diet/log:
     post:
       tags: [data]
@@ -4318,6 +4356,63 @@ paths:
         '403': { description: "No go-ahead (code consent, with `ask`: the company's name and what is sent) or no provider account." }
         '429': { description: The daily limit. }
         '503': { description: Coach is off, or its provider runs a local program. }
+
+  /api/coach/meal:
+    post:
+      tags: [coach]
+      operationId: coachMeal
+      summary: Tell Coach what you ate
+      description: "Words, a photo, or both, turned into foods of the food list with amounts. Nothing is logged: POST /api/diary/meal does that. The model names foods and amounts and picks from the list; the calories are the list's. A crisis in the message is answered with helplines and no model call. The photo is passed on and not kept. Up to 60 a day."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: { type: string }
+                photo: { type: string, description: A JPEG as a data URL. }
+                slot: { type: string }
+                draft: { type: array, items: { type: object }, description: "The rows on the screen, when the message changes them: key, name, qty, unit, ref." }
+      responses:
+        '200':
+          description: "The rows, what Coach says, and the meal and day if they were named."
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { description: "Nothing said, too long, or a photo that cannot be used." }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "No go-ahead (code consent, with `ask`: the company's name and what is sent) or no provider account." }
+        '409': { description: Coach is still answering. }
+        '429': { description: The daily limit. }
+        '502': { description: "The model did not answer, or cannot read photos (code photo)." }
+        '503': { description: Coach is off. }
+
+  /api/coach/meal/consent:
+    post:
+      tags: [coach]
+      operationId: coachMealConsent
+      summary: Allow what telling Coach a meal sends
+      description: "`allow` must be true and `name` the company that was shown. Taking it back is POST /api/coach/checkin/consent with allow false, which withdraws both."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                allow: { type: boolean }
+                name: { type: string }
+      responses:
+        '200':
+          description: Allowed.
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { description: allow must be true. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: The company changed. }
+        '503': { description: Coach is off. }
 
   /api/coach/checkin/turn:
     post:

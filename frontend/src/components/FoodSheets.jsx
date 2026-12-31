@@ -39,18 +39,22 @@ function FoodRow({ f, onPick, note }) {
   </button>
 }
 
-/** Pick an amount of one food and log it. */
-function PortionPicker({ food, put, slot, setSlot, back, done }) {
+/**
+ * Pick an amount of one food and log it. With `take` nothing is logged: the food, amount and portion go back
+ * to the list they came from (views/CoachMeal.jsx), which has its own meal. `start`: { qty, unit } to open on.
+ */
+function PortionPicker({ food, put, slot, setSlot, back, done, take = null, start = null }) {
   const opts = useMemo(() => portionOptions(food), [food])
-  const [unit, setUnit] = useState(opts[0].unit)
+  const [unit, setUnit] = useState(opts.some(o => o.unit === start?.unit) ? start.unit : opts[0].unit)
   const opt = opts.find(o => o.unit === unit) || opts[0]
-  const [qty, setQty] = useState(opt.start)
+  const [qty, setQty] = useState(start && start.unit === unit ? start.qty : opt.start)
   const [busy, setBusy] = useState(false)
   const g = gramsFor(food, qty, unit)
   const m = g == null ? null : macrosFor(food, g)
   const pickUnit = u => { setUnit(u); setQty((opts.find(o => o.unit === u) || opts[0]).start) }
   const save = async () => {
     if (g == null || busy) return
+    if (take) { take({ food, ...showFood(food, qty, unit) }); return done() }
     setBusy(true)
     try {
       const r = await put({ slot, ref: food.id, qty, unit }, showFood(food, qty, unit))
@@ -59,13 +63,12 @@ function PortionPicker({ food, put, slot, setSlot, back, done }) {
     } catch (e) { toast(e.message || 'Could not save that') } finally { setBusy(false) }
   }
   return <>
-    <button type="button" className="btn ghost sm calm-flush" onClick={back} style={{ marginBottom: 6 }}><Icon name="chevronLeft" /> Search</button>
+    <button type="button" className="btn ghost sm calm-flush" onClick={back} style={{ marginBottom: 6 }}><Icon name="chevronLeft" /> {start ? 'Another food' : 'Search'}</button>
     <h3 style={{ marginTop: 0 }}>{food.name}</h3>
     {food.est && <p className="muted small" role="note">A fried dish: the oil in it is an estimate.</p>}
     {food.may?.length > 0 && <p className="small food-may" role="note">{mayText(food)}. Check the label.</p>}
     {food.kind === 'recipe' && food.ingredients && <div className="muted small" style={{ marginBottom: 8 }}>{food.ingredients.map(i => i.name + ' ' + Math.round(i.g) + ' g').join(', ')}</div>}
-    <Segmented options={SLOT_OPTIONS} value={slot} onChange={setSlot} />
-    <div style={{ height: 12 }} />
+    {!take && <><Segmented options={SLOT_OPTIONS} value={slot} onChange={setSlot} /><div style={{ height: 12 }} /></>}
     <SelectRow title="Portion" sheetTitle="Portion" value={unit} onChange={pickUnit} options={opts.map(o => ({ value: o.unit, label: o.label }))} />
     <div style={{ display: 'flex', justifyContent: 'center', margin: '12px 0' }}>
       <Stepper value={qty} step={opt.step} min={opt.step} max={unit === 'g' ? 5000 : 100} onChange={setQty} ariaLabel="Amount" unit={unit === 'g' ? 'g' : ''} />
@@ -75,7 +78,7 @@ function PortionPicker({ food, put, slot, setSlot, back, done }) {
         <div className="muted small">{gText(g)} g · protein {gText(m.p)} g · carbs {gText(m.c)} g · fat {gText(m.f)} g</div></>
         : <div className="muted small">That amount does not work for this food.</div>}
     </div>
-    <Button variant="primary" disabled={g == null || busy} onClick={save}>Add to {SLOTS.find(s => s.id === slot)?.label.toLowerCase()}</Button>
+    <Button variant="primary" disabled={g == null || busy} onClick={save}>{take ? 'Done' : 'Add to ' + SLOTS.find(s => s.id === slot)?.label.toLowerCase()}</Button>
   </>
 }
 
@@ -112,14 +115,16 @@ function QuickAdd({ put, slot, setSlot, back, done }) {
 
 /**
  * Search and log. `done()` reloads the day. With `toDiet` the food goes into the person's own diet instead
- * (views/Diet.jsx), which needs the server: nothing of it waits on the phone.
+ * (views/Diet.jsx), which needs the server: nothing of it waits on the phone. With `take` it only picks
+ * (see PortionPicker), opening on `start` ({ food, qty, unit }) or a search for `find`. `tell` opens "What did
+ * you eat?" (views/CoachMeal.jsx).
  */
-export function FoodAddSheet({ date, slot: startSlot, done, close, toDiet = false }) {
+export function FoodAddSheet({ date, slot: startSlot, done, close, toDiet = false, take = null, start = null, find = '', tell = null, remove = null }) {
   const put = (body, show) => (toDiet ? post('/api/diet/item', { ...body, cid: newCid() }) : log(uid(), '/api/diary/food', { date, ...body }, show))
   const [slot, setSlot] = useState(startSlot)
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(find)
   const [res, setRes] = useState(null)
-  const [pick, setPick] = useState(null)   // a food, or 'quick'
+  const [pick, setPick] = useState(start?.food || null)   // a food, or 'quick'
   const seq = useRef(0)
   useEffect(() => {
     const n = ++seq.current
@@ -147,18 +152,22 @@ export function FoodAddSheet({ date, slot: startSlot, done, close, toDiet = fals
   }
 
   if (pick === 'quick') return <QuickAdd put={put} slot={slot} setSlot={setSlot} back={() => setPick(null)} done={finish} />
-  if (pick) return <PortionPicker food={pick} put={put} slot={slot} setSlot={setSlot} back={() => setPick(null)} done={finish} />
+  if (pick) return <>
+    <PortionPicker key={pick.id} food={pick} put={put} slot={slot} setSlot={setSlot} back={() => setPick(null)} done={finish} take={take} start={pick === start?.food ? start : null} />
+    {remove && pick === start?.food && <><div style={{ height: 8 }} /><Button variant="ghost" className="dim" onClick={() => { remove(); close() }}>Take it off the list</Button></>}
+  </>
 
   return <>
-    <h3>{toDiet ? 'Add to my diet' : 'Add food'}</h3>
+    <h3>{take ? 'Choose the food' : toDiet ? 'Add to my diet' : 'Add food'}</h3>
     <SearchField value={q} onChange={e => setQ(e.target.value)} onClear={() => setQ('')} placeholder="Dal, roti, paneer…" autoFocus />
-    <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>
-      <Button size="sm" className="calm-flush" icon="bolt" onClick={() => setPick('quick')}>Quick add</Button>
-      <Button size="sm" variant="ghost" icon="list" onClick={() => { close(); ourFoodsSheet() }}>Our foods & recipes</Button>
-    </div>
+    {!take && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '10px 0' }}>
+      {tell && <Button size="sm" className="calm-flush" icon="camera" onClick={() => { close(); tell() }}>Tell Coach</Button>}
+      <Button size="sm" className={tell ? '' : 'calm-flush'} icon="bolt" onClick={() => setPick('quick')}>Quick add</Button>
+      <Button size="sm" variant="ghost" className={tell ? 'calm-flush' : ''} icon="list" onClick={() => { close(); ourFoodsSheet() }}>Our foods & recipes</Button>
+    </div>}
     {res?.error && <div className="muted small" role="alert">{res.error}</div>}
     {res && !q.trim() && <>
-      {!toDiet && res.diet?.length > 0 && <><div className="muted small" style={{ margin: '8px 2px 2px' }}>My diet</div>
+      {!toDiet && !take && res.diet?.length > 0 && <><div className="muted small" style={{ margin: '8px 2px 2px' }}>My diet</div>
         {res.diet.map(m => <FoodRow key={m.slot} f={{ name: SLOTS.find(s => s.id === m.slot)?.label }} note={kcalText(m.kcal) + ' kcal: ' + m.names.join(', ')} onPick={() => logMeal(m)} />)}</>}
       {res.recent?.length > 0 && <><div className="muted small" style={{ margin: '8px 2px 2px' }}>Recent</div>
         {res.recent.map(r => <FoodRow key={r.ref} f={{ id: r.ref, name: r.name, may: r.may }} note={r.unitName ? 'last time: ' + r.qty + ' ' + r.unitName : r.unit === 'g' ? 'last time: ' + r.qty + ' g' : 'last time: ' + r.qty + ' ' + r.unit} onPick={openFood} />)}</>}
@@ -168,13 +177,18 @@ export function FoodAddSheet({ date, slot: startSlot, done, close, toDiet = fals
     </>}
     {res && q.trim() && <>
       {[...(res.ours || []), ...(res.foods || [])].map(f => <FoodRow key={f.id} f={f} onPick={openFood} />)}
-      {!res.ours?.length && !res.foods?.length && <div className="muted small" style={{ marginTop: 8 }}>Nothing found. Try a shorter word, add it under Our foods, or use Quick add.</div>}
+      {!res.ours?.length && !res.foods?.length && <div className="muted small" style={{ marginTop: 8 }}>Nothing found. {take ? 'Try a shorter word, or take it off the list and use Quick add for it.' : 'Try a shorter word, add it under Our foods, or use Quick add.'}</div>}
       {res.imported === false && <div className="muted small" style={{ marginTop: 8 }}>The Indian food list is not on this server yet. An admin can add it from the Food screen.</div>}
     </>}
+    {take && remove && <><div style={{ height: 12 }} /><Button variant="ghost" className="dim" onClick={() => { remove(); close() }}>Take it off the list</Button></>}
   </>
 }
 
-export const foodAddSheet = ({ date, slot, done }) => useUI.getState().openSheet(close => <FoodAddSheet date={date} slot={slot} done={done} close={close} />)
+export const foodAddSheet = ({ date, slot, done, tell }) => useUI.getState().openSheet(close => <FoodAddSheet date={date} slot={slot} done={done} close={close} tell={tell} />)
+
+/** One row of "What did you eat?": its amount, another food for it, or off the list. */
+export const mealRowSheet = ({ row, take, remove }) => useUI.getState().openSheet(close => <FoodAddSheet take={take} remove={remove} done={() => {}} close={close}
+  start={row.food ? { food: row.food, qty: row.qty, unit: row.unit } : null} find={row.food ? '' : row.said} />)
 
 export const dietAddSheet = ({ slot, done }) => useUI.getState().openSheet(close => <FoodAddSheet toDiet slot={slot} done={done} close={close} />)
 

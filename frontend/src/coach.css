@@ -309,3 +309,28 @@
 .adapt-ended{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 .pcard-chg-m{margin-top:4px;line-height:1.4}
 .adapt-reasons .chip{text-transform:none}
+
+/* "What did you eat?" (views/CoachMeal.jsx): the list so far, flat, with one button. */
+.meal{align-self:stretch;padding:4px 0 8px}
+.meal ul{margin:0;padding:0;list-style:none}
+.meal li button{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:58px;padding:8px 0;border:0;border-bottom:1px solid var(--calm-hair);background:none;color:inherit;font:inherit;font-size:1.0625rem;text-align:start;cursor:pointer}
+.meal li button>span:first-child{min-width:0;overflow-wrap:anywhere}
+.meal li button>span:last-child{flex:none;color:var(--label-2);font-variant-numeric:tabular-nums}
+.meal b{font-weight:500}
+.meal small{display:block;font-size:.9375rem;line-height:1.35;color:var(--label-2)}
+.meal small.food-may{color:var(--label)}
+.meal>p{margin:16px 0;font-size:1.0625rem}
+.meal .btn{margin-top:14px}
+.meal-day{display:block;min-height:44px;padding:0;border:0;background:none;color:var(--acc-ink);font:inherit;cursor:pointer}
+.meal-shot{display:block;max-width:min(220px,100%);max-height:240px;border-radius:12px}
+.meal-shot+div{margin-top:8px}
+/* The end of the talk stays above the box to type in, also with a photo waiting over it. */
+.meal-end{height:1px;margin-bottom:72px;scroll-margin-bottom:96px}
+.chat:has(.meal-ready,.meal-pick) .meal-end{margin-bottom:140px;scroll-margin-bottom:164px}
+.meal-quiet{background:var(--surface);color:var(--acc-ink)}
+/* One line high, and as tall as what is typed. */
+.meal-chat .composer textarea{height:auto;min-height:44px;max-height:132px;field-sizing:content}
+.meal-undo{align-self:flex-start}
+.meal-pick{max-width:560px;margin:0 auto 8px;display:flex;gap:8px}
+.meal-ready{max-width:560px;margin:0 auto 8px;display:flex;align-items:center;gap:8px}
+.meal-ready img{width:56px;height:56px;object-fit:cover;border-radius:10px}

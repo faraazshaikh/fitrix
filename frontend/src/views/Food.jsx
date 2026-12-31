@@ -10,12 +10,15 @@ import { todayISO, fmtDate } from '../lib/format.js'
 import { slotFor, amountText, kcalText, waterText, shiftDay } from '../lib/food-diary.js'
 import { useFoodDay } from '../lib/use-food-day.js'
 import { foodAddSheet, EntrySheet, TargetsSheet } from '../components/FoodSheets.jsx'
+import { isOn } from '../lib/modules.js'
+import { coachAvailable } from '../lib/coach.js'
 
 export const GLASS = 250
 
 export default function Food() {
   const user = useStore(s => s.user)
   const nav = useNavigate()
+  const coach = useStore(s => isOn(s.S, 'coach') && !!s.user && coachAvailable(s.config, s.user))
   const openSheet = useUI(s => s.openSheet)
   const toast = useUI(s => s.toast)
   const today = todayISO()
@@ -60,6 +63,6 @@ export default function Food() {
 
     {foods && !foods.imported && user.admin && <button type="button" className="calm-link" disabled={adding} onClick={importFoods}>Add the Indian food list</button>}
     {foods?.imported && <p className="calm-small">Food values: {foods.credit}. Not medical advice.</p>}
-    <div className="calm-foot"><button type="button" className="calm-do" disabled={!d} onClick={() => foodAddSheet({ date, slot: date === today ? slotFor(new Date().getHours()) : 'lunch', done: () => load() })}>Add food</button></div>
+    <div className="calm-foot"><button type="button" className="calm-do" disabled={!d} onClick={() => foodAddSheet({ date, slot: date === today ? slotFor(new Date().getHours()) : 'lunch', done: () => load(), tell: coach ? () => nav('/coach/meal' + (date === today ? '' : '?d=' + date)) : null })}>Add food</button></div>
   </div>
 }

@@ -141,6 +141,8 @@ export default function CoachCheckin() {
         <Button variant="primary" onClick={start} disabled={busy}>Start check-in</Button>
         <div style={{ height: 6 }} />
         <Button variant="ghost" onClick={() => setQuick({ rating: 0, note: '' })}>Quick 60-second check-in</Button>
+        <div style={{ height: 6 }} />
+        <Button variant="ghost" onClick={() => nav('/coach/meal')}>Tell me what you ate</Button>
       </Bubble>}
 
       {quick && <Bubble role="coach">

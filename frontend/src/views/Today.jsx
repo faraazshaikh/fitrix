@@ -51,6 +51,6 @@ export default function Today() {
       <StepsLine />
       {coach && <button type="button" className="calm-link" onClick={() => nav('/coach/checkin')}>Talk to Coach</button>}
     </div>
-    <button type="button" className="calm-do" disabled={!!err} onClick={() => foodAddSheet({ date, slot: slotFor(new Date().getHours()), done: () => load() })}>Add food</button>
+    <button type="button" className="calm-do" disabled={!!err} onClick={() => foodAddSheet({ date, slot: slotFor(new Date().getHours()), done: () => load(), tell: coach ? () => nav('/coach/meal') : null })}>Add food</button>
   </div>
 }

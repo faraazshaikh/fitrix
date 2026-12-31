@@ -156,6 +156,19 @@ export function addMeal(doc, input, items, now = Date.now()) {
   return { ok: true, added: items.length };
 }
 
+/** Log several foods of the list at once: `items` { qty, unit } beside `foods`, as lookup found them. All or none. */
+export function addFoods(doc, input, items, foods, now = Date.now()) {
+  const d = dayFor(doc, input, now);
+  if (d.error) return d;
+  if (d.day.food.length + items.length > MAX_FOOD_PER_DAY) return { error: 'that day is full', code: 'full' };
+  const made = items.map((i, k) => makeEntry({ slot: input.slot, qty: i.qty, unit: i.unit }, foods[k], now));
+  const bad = made.find(m => m.error);
+  if (bad) return bad;
+  made.forEach(({ entry }, k) => remember(doc, { ref: foods[k].id, name: foods[k].name, qty: entry.qty, unit: entry.unit, unitName: entry.unitName || null }));
+  d.day.food.push(...made.map(m => m.entry));
+  return { ok: true, added: made.length, ids: made.map(m => m.entry.id) };
+}
+
 function remember(doc, r) {
   doc.recent = (Array.isArray(doc.recent) ? doc.recent : []).filter(x => x && x.ref !== r.ref);
   doc.recent.unshift(r);

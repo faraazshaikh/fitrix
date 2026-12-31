@@ -76,7 +76,7 @@ afterEach(async () => {
 
 describe('the phone app opening', () => {
   it.each(['/home', '/food', '/train', '/me', '/plan', '/stats', '/history', '/library', '/measurements', '/progress-photos', '/settings', '/settings/account',
-    '/coach', '/coach/intake', '/coach/setup', '/coach/checkin', '/admin', '/trainer', '/week'])('on %s asks nothing before it knows its server, and then only that one, as itself', async path => {
+    '/coach', '/coach/intake', '/coach/setup', '/coach/checkin', '/coach/meal', '/admin', '/trainer', '/week'])('on %s asks nothing before it knows its server, and then only that one, as itself', async path => {
     let found; h.read = new Promise(r => { found = r })
     window.location.hash = '#' + path
     await act(async () => { root.render(<App />) })

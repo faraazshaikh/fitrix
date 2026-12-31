@@ -6,6 +6,11 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 
 ## Unreleased
 
+**Tell Coach what you ate.** Type it, say it or take a photo: "2 rotis and a katori of dal". Coach lists the
+foods and amounts, you check them, and nothing is logged until you tap Add. "Make it 3" changes the list. The
+calories come from the food list, never from the AI. It is under Add food, Tell Coach, and asks for your
+go-ahead first. The photo goes out without its place and time, and Fitrix does not keep it.
+
 **Coach knows your plan.** The check-in now also sees your goals, My diet and how often you train, so it
 can ask about the food you really eat. It asks for your go-ahead once more and lists what it sends.
 Health answers from the setup are never sent.

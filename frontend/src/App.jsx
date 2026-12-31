@@ -87,6 +87,7 @@ const Measurements = lazyView(() => import('./views/Measurements.jsx'))
 const CoachIntake = lazyView(() => import('./views/CoachIntake.jsx'))
 const CoachSetup = lazyView(() => import('./views/CoachSetup.jsx'))
 const CoachCheckin = lazyView(() => import('./views/CoachCheckin.jsx'))
+const CoachMeal = lazyView(() => import('./views/CoachMeal.jsx'))
 const ProgressPhotos = lazyView(() => import('./views/ProgressPhotos.jsx'))
 // The tabs and screens past Home (Stats, History, the Library, Settings, ...) as well: a start
 // only needs Home, and these are fetched right behind it the same way.
@@ -294,7 +295,7 @@ function Shell() {
   }, [inWorkout, inSetup])
   // Both chats own the bottom of the screen as well: their composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const noTabs = inWorkout || inSetup || loc.pathname === '/coach' || loc.pathname === '/coach/checkin' || loc.pathname === '/food' || needsMobileOnboarding || permSteps
+  const noTabs = inWorkout || inSetup || loc.pathname === '/coach' || loc.pathname === '/coach/checkin' || loc.pathname === '/coach/meal' || loc.pathname === '/food' || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
@@ -366,6 +367,7 @@ function Shell() {
       {isOn(S, 'coach') && <Route path="/coach/proposal" element={<Navigate to="/coach" replace />} />}
       {isOn(S, 'coach') && <Route path="/coach/setup" element={<CoachSetup />} />}
       {isOn(S, 'coach') && <Route path="/coach/checkin" element={<CoachCheckin />} />}
+      {isOn(S, 'coach') && <Route path="/coach/meal" element={<CoachMeal />} />}
       <Route path="/admin" element={user?.admin ? <Admin /> : <Navigate to="/home" replace />} />
       <Route path="/trainer" element={user?.trainer ? <Trainer /> : <Navigate to="/home" replace />} />
       <Route path="/food" element={<Food />} />

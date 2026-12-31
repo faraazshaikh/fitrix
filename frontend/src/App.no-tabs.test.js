@@ -18,5 +18,6 @@ describe('the tab bar', () => {
     const cond = app.match(/const noTabs = ([^\n]+)/)?.[1] || ''
     expect(cond).toContain("'/coach'")
     expect(cond).toContain("'/coach/checkin'")
+    expect(cond).toContain("'/coach/meal'")
   })
 })
