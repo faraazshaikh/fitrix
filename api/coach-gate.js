@@ -40,7 +40,7 @@ export function gate(uid, { yes, version, sends, what = 'the check-in' }) {
 
 /**
  * One question. { text } or { error, detail }. `until`: when the whole answer must be there, in ms.
- * `brief`: a small job, for which a model that thinks before it answers should think only a little.
+ * `brief`: a small job, asked without thinking first; a model that cannot do that is asked again the usual way.
  */
 export async function askModel(g, uid, { system, prompt, images, brief }, until) {
   const left = until - Date.now();
@@ -50,11 +50,13 @@ export async function askModel(g, uid, { system, prompt, images, brief }, until)
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), left);
   try {
-    const r = await g.adapter.invoke({
+    const ask = brief => g.adapter.invoke({
       signal: stop.signal,
       cfg: g.cfg, prompt, system, images, brief, env: cfgStore.jobEnv(os.tmpdir(), g.cred), model: cfgStore.modelFor(g.cfg),
       timeoutMs: Math.min(TIMEOUT_MS, left), fetch: fetchFor(TIMEOUT_MS), maxTokens: g.cfg.maxOutputTokens,
     });
+    let r = await ask(brief === true);
+    if (brief && r && r.code !== 0 && !r.timedOut && /reason|think/i.test(r.stderr || '')) r = await ask(false);
     return r && r.code === 0 ? { text: r.text } : { error: r && r.timedOut ? 'timed out' : 'provider error', detail: r && r.stderr };
   } finally { clearTimeout(timer); }
 }

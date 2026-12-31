@@ -16,9 +16,9 @@ import { chatCompletionsSpec, wantsCompletionTokens, isReasoningModel } from './
 // the body every compatibility rung starts from, so no fallback drops it.
 export const isOpenRouter = base => { try { return /(^|\.)openrouter\.ai$/i.test(new URL(base).hostname); } catch { return false; } };
 export const compatibleSpec = chatCompletionsSpec('compatible', {
-  // `brief`: OpenRouter turns this one field into whatever the model calls it. Naming the foods of a meal took
-  // DeepSeek V4.1 Flash up to 40 seconds at its own setting, and a short one 3.
-  extra: ({ base, brief }) => (isOpenRouter(base) ? { provider: { data_collection: 'deny' }, ...(brief ? { reasoning: { effort: 'low' } } : {}) } : {}),
+  // `brief`: no thinking first, for a small job. Naming the foods of a meal took DeepSeek V4.1 Flash 30 to 40
+  // seconds, 98% of its answer being thoughts, and effort 'low' changed nothing (measured 31 Dec 2026).
+  extra: ({ base, brief }) => (isOpenRouter(base) ? { provider: { data_collection: 'deny' }, ...(brief ? { reasoning: { effort: 'none' } } : {}) } : {}),
   // Another model behind a gateway can be another company, which nobody said yes to: it fails and
   // names the model instead, and the admin picks the next one.
   keepModel: true,

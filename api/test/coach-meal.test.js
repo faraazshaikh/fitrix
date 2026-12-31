@@ -248,9 +248,19 @@ test('what is put in a drink is a row of its own, and chai finds the milky one',
   assert.equal(got('Tea, black', 'Black tea')[0], 'b'); assert.ok(got('Tea with milk', 'Chai').slice(0, 4).includes('a'));
 });
 
-test('a meal asks OpenRouter to think only a little; the check-in and other servers get what they always got', () => {
+test('a meal asks OpenRouter not to think first; the check-in and other servers get what they always got', () => {
   const at = (base, brief) => compatibleSpec.body({ model: 'deepseek/deepseek-v4.1-flash', prompt: 'p', system: null, maxTokens: 100, base, brief });
-  assert.deepEqual(at('https://openrouter.ai/api/v1', true).reasoning, { effort: 'low' });
+  assert.deepEqual(at('https://openrouter.ai/api/v1', true).reasoning, { effort: 'none' });
   assert.deepEqual(at('https://openrouter.ai/api/v1', true).provider, { data_collection: 'deny' });
   assert.equal(at('https://openrouter.ai/api/v1', false).reasoning, undefined); assert.equal(at('http://127.0.0.1:11434/v1', true).reasoning, undefined);
+});
+
+test('a model that must think is asked again the usual way, and any other failure is not', async () => {
+  const { askModel } = await import('../coach-gate.js');
+  const seen = [];
+  const g = answers => ({ cfg: { ...cfg.load(), model: 'm' }, cred: { ok: true, env: {} }, adapter: { invoke: async o => { seen.push(o.brief); return answers.shift(); } } });
+  const go = (answers, brief) => { seen.length = 0; return askModel(g(answers), 'u1', { system: 's', prompt: 'p', brief }, Date.now() + 60000); };
+  assert.equal((await go([{ code: 1, text: '', stderr: '400 Reasoning is mandatory for this endpoint' }, { code: 0, text: 'ok' }], true)).text, 'ok'); assert.deepEqual(seen, [true, false]);
+  assert.equal((await go([{ code: 1, text: '', stderr: '500 boom' }], true)).error, 'provider error'); assert.deepEqual(seen, [true]);
+  assert.equal((await go([{ code: 0, text: 'ok' }], undefined)).text, 'ok'); assert.deepEqual(seen, [false]);
 });
