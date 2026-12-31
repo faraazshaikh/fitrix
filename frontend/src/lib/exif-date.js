@@ -2,12 +2,15 @@
 // is filed under (#557). JPEG only, a few dozen lines rather than a library: the APP1 "Exif"
 // segment, its TIFF header (either byte order), IFD0's pointer to the Exif IFD, and tag 0x9003
 // there ("YYYY:MM:DD HH:MM:SS"). Anything it cannot read is null, and the person picks the date.
-// It only reads bytes the person chose themselves, and only the date.
+// It only reads bytes the person chose themselves, and only the date and time.
 
-const DATE = /^(\d{4}):(\d{2}):(\d{2})/
+const DATE = /^(\d{4}):(\d{2}):(\d{2})(?: (\d{2}:\d{2}:\d{2}))?/
 
 /** 'YYYY-MM-DD' from a JPEG's bytes (ArrayBuffer or Uint8Array), or null. */
-export function exifDateOf(input) {
+export const exifDateOf = input => exifTakenOf(input)?.slice(0, 10) || null
+
+/** 'YYYY-MM-DD HH:MM:SS', or only the day where the photo has no time, or null. */
+export function exifTakenOf(input) {
   const b = input instanceof Uint8Array ? input : new Uint8Array(input || [])
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return null
@@ -52,19 +55,20 @@ function fromTiff(b, v, start, end) {
   if (!dt || dt.type !== 2 || !(dt.count >= 10)) return null
   const off = dt.count > 4 ? start + u32(dt.value) : dt.value
   if (off + 10 > end) return null
-  const text = String.fromCharCode(...b.subarray(off, off + 10))
+  const text = String.fromCharCode(...b.subarray(off, Math.min(end, off + Math.min(19, dt.count))))
   const m = DATE.exec(text)
   if (!m) return null
-  const [, y, mo, d] = m
+  const [, y, mo, d, time] = m
   if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31 || +y < 1990) return null
-  return `${y}-${mo}-${d}`
+  return `${y}-${mo}-${d}` + (time ? ' ' + time : '')
 }
 
 /** The same from a File or Blob (the first 256 KB, where EXIF lives). Never throws. */
-export async function exifDateOfFile(file) {
+export async function exifDateOfFile(file) { return (await exifTakenOfFile(file))?.slice(0, 10) || null }
+export async function exifTakenOfFile(file) {
   try {
     if (!file || typeof file.slice !== 'function') return null
     const head = await file.slice(0, 256 * 1024).arrayBuffer()
-    return exifDateOf(head)
+    return exifTakenOf(head)
   } catch { return null }
 }

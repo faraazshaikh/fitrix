@@ -89,6 +89,7 @@ const CoachSetup = lazyView(() => import('./views/CoachSetup.jsx'))
 const CoachCheckin = lazyView(() => import('./views/CoachCheckin.jsx'))
 const CoachMeal = lazyView(() => import('./views/CoachMeal.jsx'))
 const ProgressPhotos = lazyView(() => import('./views/ProgressPhotos.jsx'))
+const PhotoTimeline = lazyView(() => import('./views/PhotoTimeline.jsx'))
 // The tabs and screens past Home (Stats, History, the Library, Settings, ...) as well: a start
 // only needs Home, and these are fetched right behind it the same way.
 const RoutineEdit = lazyView(() => import('./views/RoutineEdit.jsx'))
@@ -287,8 +288,8 @@ function Shell() {
   // brings it back. Finishing stays in the workout's own header and list, not in a bottom button
   // (owner, 2026-10-14: the bottom Complete / Finish button of #563 is gone again).
   const inWorkout = loc.pathname === '/workout' && !!S.active
-  // The first setup and My diet have the whole screen as well: their button is at the bottom.
-  const inSetup = loc.pathname === '/setup' || loc.pathname === '/diet'
+  // The first setup, My diet and the photo timeline have the whole screen as well: their button is at the bottom.
+  const inSetup = loc.pathname === '/setup' || loc.pathname === '/diet' || loc.pathname === '/photo-timeline'
   useEffect(() => {
     document.body.classList.toggle('no-tabbar', inWorkout || inSetup)
     return () => document.body.classList.remove('no-tabbar')
@@ -356,6 +357,7 @@ function Shell() {
       <Route path="/history" element={<History />} />
       <Route path="/library" element={<Library />} />
       {isOn(S, 'body') && <Route path="/progress-photos" element={<ProgressPhotos />} />}
+      {isOn(S, 'body') && <Route path="/photo-timeline" element={<PhotoTimeline />} />}
       {isOn(S, 'body') && <Route path="/measurements" element={<Measurements />} />}
       <Route path="/settings" element={<SettingsRoute />} />
       <Route path="/settings/:page" element={<SettingsRoute />} />

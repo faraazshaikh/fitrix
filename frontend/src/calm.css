@@ -110,6 +110,32 @@ body.resting .calm{--calm-b:176px}
 .calm-row small{display:block;font-size:.9375rem;line-height:1.35;color:var(--label-2)}
 .calm-row small.food-may{color:var(--label)}
 
+/* The photo timeline (views/PhotoTimeline.jsx): one screen, never longer. The photo takes what is left. */
+.calm.tl{--calm-b:16px;height:calc(100dvh - var(--sat) - var(--conn) - 8px - 16px - var(--sab));min-height:520px;margin-bottom:-8px}
+.calm .tl-stage{position:relative;flex:1 1 0;min-height:0;width:100%;border-radius:14px;overflow:hidden;background:var(--surface-2)}
+.tl-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;-webkit-user-select:none;user-select:none}
+.tl-stage img.wait{opacity:0}
+.tl-stage span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;color:var(--label-2)}
+.tl-say{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;min-height:52px;padding-top:12px}
+.calm .tl-say h1{flex:none;font-size:2.5rem;font-weight:300;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.tl-say small{font-size:1.0625rem;letter-spacing:0;color:var(--label-2)}
+.calm .tl-say p{display:flex;flex-direction:column;text-align:end;font-size:1rem;line-height:1.35;font-variant-numeric:tabular-nums}
+.tl-say p span+span{color:var(--label-2);font-size:.9375rem}
+.tl .calm-drag{flex:none;margin-top:8px}
+.tl .calm-do{position:relative;bottom:auto;min-height:54px;margin-top:6px}
+.tl-words{flex:none;display:flex;gap:22px;overflow-x:auto;scrollbar-width:none}
+.tl-words button{flex:none;min-height:44px;padding:0;border:0;background:none;font:inherit;font-size:1.0625rem;color:var(--label-2);cursor:pointer}
+.tl-words button[aria-pressed=true]{color:var(--acc-ink);font-weight:500}
+.tl-words .sort{margin-inline-start:auto;color:var(--acc-ink)}
+.tl-words.dark{justify-content:center;padding:4px 16px 8px}
+.tl-words.dark button{color:rgba(255,255,255,.7)}
+.tl-words.dark button[aria-pressed=true]{color:#fff;text-decoration:underline;text-underline-offset:6px}
+.tl-ask{margin:12px 0 0;text-align:center}
+.tl-back{min-width:48px;min-height:44px;border:0;background:none;color:#fff;font:inherit}
+.tl-back:disabled{opacity:0}
+.tl-order{display:flex;align-items:center;gap:12px;min-height:44px;margin-bottom:14px}
+.tl-order input{flex:none;width:22px;height:22px;accent-color:var(--acc)}
+
 /* The first setup (views/Setup.jsx): one question a screen, a line for how far, the button at the bottom. */
 .calm.setup,.calm.diet{--calm-b:24px}
 .setup-line{height:2px;margin-top:6px;background:var(--surface-3)}

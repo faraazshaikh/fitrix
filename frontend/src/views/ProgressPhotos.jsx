@@ -17,7 +17,8 @@ import { fmtDate, todayISO } from '../lib/format.js'
 import { workoutMediaOf } from '../lib/media-refs.js'
 import { removeWorkoutMedia, restoreWorkoutMedia } from '../lib/workout-media.js'
 import { dayPhotosOf, removeDayPhoto, restoreDayPhoto, serverTakesDayPhotos, fileProgressPhoto } from '../lib/day-photos.js'
-import { exifDateOfFile } from '../lib/exif-date.js'
+import { exifTakenOfFile } from '../lib/exif-date.js'
+import { ANGLES, ANGLE_WORD, angleOf, anglesByTime, setAngle } from '../lib/photo-angles.js'
 import { sameWorkout } from '../lib/workout-date.js'
 import { syncMedia } from '../lib/media-sync.js'
 import { useMediaPicker } from '../components/CustomMediaField.jsx'
@@ -78,6 +79,7 @@ export function daysBetween(a, b) {
 // left to the media clean-up like there. An Undo puts it back where it was.
 export function PhotoView({ p, close }) {
   const [asking, setAsking] = useState(false)
+  const angle = useStore(s => angleOf(s.S, p.m.hash))
   const remove = () => {
     const st = useStore.getState()
     if (p.day) {
@@ -110,6 +112,8 @@ export function PhotoView({ p, close }) {
       <button type="button" className="iconbtn" aria-label={t('Remove')} onClick={() => setAsking(a => !a)}><Icon name="trash" /></button>
     </div>
     <div className="mviewer-stage"><MediaView m={p.m} cls="exmedia viewer" /></div>
+    {!asking && <div className="tl-words dark" role="group" aria-label="Which side is this?">{ANGLES.map(a => <button key={a} type="button" aria-pressed={a === angle}
+      onClick={() => useStore.getState().update(s => { setAngle(s, p.m.hash, a === angle ? null : a) })}>{ANGLE_WORD[a]}</button>)}</div>}
     {asking && <div className="mviewer-ask">
       <div className="mviewer-ask-t">{t('Remove this photo or video?')}</div>
       <div className="mviewer-ask-b">
@@ -120,7 +124,7 @@ export function PhotoView({ p, close }) {
   </div>
 }
 
-function openPhotoView(p) {
+export function openPhotoView(p) {
   useUI.getState().openSheet(close => <PhotoView p={p} close={close} />, { kind: 'viewer' })
 }
 
@@ -182,11 +186,15 @@ export function AddPhotosSheet({ items, close, save }) {
   const own = items.filter(i => i.exif).length
   const [date, setDate] = useState((one && items[0].exif) || today)
   const [busy, setBusy] = useState(false)
+  // Four photos of one day that say when they were taken: usually front, side, back, other side. On by
+  // itself only for someone who sorts their photos already.
+  const four = anglesByTime(items.map(i => ({ d: i.exif, taken: i.taken }))).size > 0
+  const [inOrder, setInOrder] = useState(() => Object.values(useStore.getState().S.photoAngles || {}).some(e => e?.a))
   const ok = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today
   const go = async () => {
     if (!ok || busy) return
     setBusy(true)
-    try { await save(items, date) } finally { setBusy(false); close() }
+    try { await save(items, date, four && inOrder) } finally { setBusy(false); close() }
   }
   return <>
     <h3>{tn('Add {0} photo', 'Add {0} photos', items.length)}</h3>
@@ -201,6 +209,8 @@ export function AddPhotosSheet({ items, close, save }) {
       <span className="small">{t('Date')}</span>
       <DateField value={date} max={today} onChange={setDate} label={t('Date')} />
     </label>}
+    {four && <label className="tl-order"><input type="checkbox" checked={inOrder} onChange={e => setInOrder(e.target.checked)} />
+      <span>I took them in this order: front, side, back, other side</span></label>}
     <Button variant="primary" disabled={!ok || busy} onClick={go}>{busy ? t('Loading…') : t('Add')}</Button>
     <div style={{ height: 8 }} />
     <Button variant="ghost" className="dim" disabled={busy} onClick={close}>{t('Cancel')}</Button>
@@ -242,19 +252,20 @@ export default function ProgressPhotos() {
     if (!files.length) return
     const today = todayISO()
     const items = await Promise.all(files.map(async file => {
-      const d = await exifDateOfFile(file)
-      return { file, exif: d && d <= today ? d : null }
+      const taken = await exifTakenOfFile(file), d = taken?.slice(0, 10)
+      return d && d <= today ? { file, exif: d, taken: taken.length > 10 ? taken : null } : { file, exif: null, taken: null }
     }))
     useUI.getState().openSheet(close => <AddPhotosSheet items={items} close={close} save={save} />)
   }
-  const save = async (items, picked) => {
+  const save = async (items, picked, inOrder) => {
     const n = { added: 0, noRoom: 0 }
+    const byTime = inOrder ? anglesByTime(items.map(it => Object.assign(it, { d: it.exif }))) : new Map()
     for (const it of items) {
       const got = await pick(it.file)
       if (!got) continue
       const d = items.length > 1 ? (it.exif || picked) : picked
       let res
-      update(s => { res = fileProgressPhoto(s, d, got, { canDay }) })
+      update(s => { res = fileProgressPhoto(s, d, got, { canDay }); if ((res === 'workout' || res === 'day') && byTime.has(it)) setAngle(s, got.hash, byTime.get(it)) })
       if (res === 'workout' || res === 'day') n.added++
       else if (res === 'no-room') n.noRoom++
     }
@@ -271,6 +282,7 @@ export default function ProgressPhotos() {
         : <Button size="sm" variant="tinted" onClick={() => setComparing(true)}>{t('Compare')}</Button>)}
     </div>
 
+    {!comparing && groups.length >= 2 && <Button variant="primary" style={{ marginBottom: 12 }} onClick={() => nav('/photo-timeline')}>Open the timeline</Button>}
     {!comparing && showAdd && <div className="row" style={{ marginBottom: 16 }}>
       <Button icon={busy ? 'image' : 'camera'} disabled={!canAdd || busy} onClick={() => fileRef.current?.click()}>
         {busy ? t('Loading…') : t('Add photos')}

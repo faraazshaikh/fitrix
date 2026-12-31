@@ -87,7 +87,7 @@ describe('adding photos for a day', () => {
     const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1)
     expect(pickDate(host.querySelector('[data-datefield]'), tomorrow.getFullYear() + '-' + String(tomorrow.getMonth() + 1).padStart(2, '0') + '-' + String(tomorrow.getDate()).padStart(2, '0'))).toBe(false)
     await act(async () => { button('Add').click() })
-    expect(save).toHaveBeenCalledWith([item('2026-09-14')], '2026-09-14')
+    expect(save).toHaveBeenCalledWith([item('2026-09-14')], '2026-09-14', false)
 
     act(() => root.render(null))
     act(() => root.render(<AddPhotosSheet items={[item('2026-09-14'), item(null), item(null)]} close={() => {}} save={save} />))
@@ -98,5 +98,16 @@ describe('adding photos for a day', () => {
     expect(host.querySelector('[data-datefield]')).toBeNull()
     expect(host.textContent).toContain('Each photo goes on the day it was taken.')
   })
+  it('four of one day that know their time: offers front, side, back, other side in that order', async () => {
+    const save = vi.fn(async () => {}), four = ['08:00:01', '08:00:05', '08:00:09', '08:00:13'].map(x => ({ ...item('2026-09-14'), taken: '2026-09-14 ' + x }))
+    useStore.setState({ S: state() })
+    act(() => root.render(<AddPhotosSheet items={four} close={() => {}} save={save} />))
+    expect(host.querySelector('.tl-order input').checked).toBe(false)
+    await act(async () => { host.querySelector('.tl-order input').click() })
+    await act(async () => { button('Add').click() })
+    expect(save).toHaveBeenLastCalledWith(four, expect.any(String), true)
+    act(() => root.render(null))
+    act(() => root.render(<AddPhotosSheet items={four.slice(0, 3)} close={() => {}} save={save} />))
+    expect(host.querySelector('.tl-order')).toBeNull()
+  })
 })
-

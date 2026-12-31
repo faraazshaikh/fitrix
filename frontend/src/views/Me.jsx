@@ -37,9 +37,9 @@ export function whenText(d, today = todayISO()) {
   return days <= 0 ? 'today' : days === 1 ? 'yesterday' : days < 7 ? days + ' days ago' : short(d)
 }
 
-function Photo({ p }) {
+function Photo({ p, open }) {
   const { url } = useMediaUrl(p.m)
-  return url ? <img className="calm-photo" src={url} alt={'Progress photo, ' + short(p.d)} draggable={false} /> : null
+  return url ? <button type="button" aria-label={'Progress photo, ' + short(p.d) + ', open the timeline'} onClick={open}><img className="calm-photo" src={url} alt="" draggable={false} /></button> : null
 }
 
 export default function Me() {
@@ -68,7 +68,7 @@ export default function Me() {
       {!p ? <><h1 className="calm-title">{last ? fmtNum(last.w) + ' ' + S.unit : 'No weight yet'}</h1>
         <p className="calm-label">{last ? 'Last weighed ' + short(last.d) : 'Weigh in to start your line.'}</p></>
         : <>
-          <div className="calm-pair"><div><h1 className="calm-num">{fmtNum(p.w)}</h1><p className="calm-label">{S.unit}, {whenText(p.d)}</p></div>{photo && <Photo p={photo} />}</div>
+          <div className="calm-pair"><div><h1 className="calm-num">{fmtNum(p.w)}</h1><p className="calm-label">{S.unit}, {whenText(p.d)}</p></div>{photo && <Photo p={photo} open={() => nav('/photo-timeline')} />}</div>
           {line.length > 1 && <div className="calm-drag">
             <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
               <path d={line.map((q, n) => (n ? 'L' : 'M') + q.x.toFixed(1) + ' ' + q.y.toFixed(1)).join(' ')} />

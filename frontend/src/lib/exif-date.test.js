@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exifDateOf, exifDateOfFile } from './exif-date.js'
+import { exifDateOf, exifDateOfFile, exifTakenOf } from './exif-date.js'
 
 /* The date a photo was taken, read from a JPEG's EXIF (#557). The JPEGs here are built byte by
    byte: SOI, an APP1 "Exif" segment with a TIFF header, IFD0 pointing at the Exif IFD, and
@@ -23,6 +23,10 @@ describe('exifDateOf', () => {
   it('reads DateTimeOriginal, in either byte order', () => {
     expect(exifDateOf(jpeg())).toBe('2026-09-14')
     expect(exifDateOf(jpeg({ le: false }))).toBe('2026-09-14')
+  })
+  it('reads the time as well, or only the day where there is none', () => {
+    expect(exifTakenOf(jpeg())).toBe('2026-09-14 07:31:02')
+    expect(exifTakenOf(jpeg({ date: '2026:09:14   :  :  ' }))).toBe('2026-09-14')
   })
   it('steps over other segments before it', () => {
     const app0 = [0xff, 0xe0, 0, 6, 0x4a, 0x46, 0x49, 0x46]   // a JFIF stub

@@ -13,7 +13,7 @@ function Tab({ active, label, onClick, dot, dotLabel }) {
 }
 
 // A screen without a tab of its own lights the tab it is opened from.
-const PARENT = { food: 'home', week: 'me', plan: 'train', library: 'train', workout: 'train', stats: 'me', history: 'me', 'progress-photos': 'me', measurements: 'me', settings: 'me', admin: 'me', trainer: 'me', coach: 'me' }
+const PARENT = { food: 'home', week: 'me', plan: 'train', library: 'train', workout: 'train', stats: 'me', history: 'me', 'progress-photos': 'me', 'photo-timeline': 'me', measurements: 'me', settings: 'me', admin: 'me', trainer: 'me', coach: 'me' }
 
 export default function TabBar() {
   const nav = useNavigate()
