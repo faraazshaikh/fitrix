@@ -16,6 +16,7 @@ export const DAILY_MEALS = 60;
 const MAX_TEXT = 1000;
 const ALL_MS = 100000;     // both questions together: the proxy in front gives up at 120 seconds
 const PICK_MS = 40000;
+const SECOND_MS = 30000;
 
 export function mealRoutes({ json, readBody, readSession, loadDiary, saveDiary, listsFor, lookup, cardFor, serverToday = () => new Date().toISOString().slice(0, 10) }) {
   const busy = new Set();
@@ -83,6 +84,13 @@ export function mealRoutes({ json, readBody, readSession, loadDiary, saveDiary, 
         if (open.length) {
           const r = await askModel(g, user.id, { system: PICK_SYSTEM, prompt: pickPrompt(open), brief: true }, Math.min(until, Date.now() + PICK_MS));
           if (r.text) picks = readPicks(r.text, open);
+          // Asked without thinking it is quick (2 seconds, not 35) and gives up too soon on a food that has only
+          // a near match. So it thinks about those, and those alone.
+          const left = picks ? open.filter((_, i) => !picks[i] || !picks[i].food) : [];
+          if (left.length) {
+            const again = await askModel(g, user.id, { system: PICK_SYSTEM, prompt: pickPrompt(left) }, Math.min(until, Date.now() + SECOND_MS));
+            if (again.text) readPicks(again.text, left).forEach((p, i) => { if (p && p.food) picks[open.indexOf(left[i])] = p; });
+          }
         }
         const settled = new Map(settle(open, picks).map((x, i) => [open[i].food, x]));
 

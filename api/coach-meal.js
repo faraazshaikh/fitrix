@@ -82,6 +82,8 @@ export function readDraft(v) {
 
 const json = text => { const t = String(text || ''); try { const v = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); return v && typeof v === 'object' ? v : null; } catch { return null; } };
 
+const HOT_DRINK = /^(tea|chai|coffee)(?: with milk)?$/i;
+
 /** The first answer, checked: { ok, foods, meal, day, redFlag }. A flag counts even when the rest is no good. */
 export function readNames(text, draft = []) {
   const v = json(text);
@@ -106,6 +108,9 @@ export function readNames(text, draft = []) {
       grams: positive(f.grams, 5000), guessed: f.guessed === true,
     });
   }
+  // Milk named by itself is not also in the tea: "Tea with milk" next to "Evaporated milk" counts it twice.
+  const milk = foods.some(f => !HOT_DRINK.test(f.name) && /\bmilk$/i.test(f.name) && f.grams && f.grams <= 100);
+  if (milk) for (const f of foods) { const m = HOT_DRINK.exec(f.name); if (m && !f.key) { const it = m[1].toLowerCase() === 'coffee' ? 'coffee' : 'tea'; f.name = it === 'tea' ? 'Tea, black' : 'Coffee, black'; f.search = ['Black ' + it]; } }
   return { ok: true, foods, meal: SLOTS.includes(v.meal) ? v.meal : null, day: v.day === 'yesterday' ? 'yesterday' : 'today', redFlag: FLAGS.has(v.redFlag) ? v.redFlag : null };
 }
 
@@ -201,6 +206,17 @@ export function rowOf({ key, said, food, qty, unit, guessed, unsure, near }, car
   return { key, said, food: card(food), qty, unit, g, ...macrosFor(food, g), guessed: !!guessed, unsure: !!unsure, near: !!near };
 }
 
+/**
+ * Their own food goes before the list's when it is the same thing under a longer name: "Dessert Menu evaporated
+ * milk" for "Evaporated milk". Two words at least, at the end of its name, and about as many calories, so that
+ * "Egg fried rice" is never taken for rice.
+ */
+export function ownFirst(row, food) {
+  const said = usable(row.food.name).join(' ');
+  if (!food || String(food.id).startsWith('our:') || !said.includes(' ')) return food;
+  return row.choices.find(c => String(c.id).startsWith('our:') && (' ' + usable(c.name).join(' ')).endsWith(' ' + said) && Math.abs(c.per100.kcal - food.per100.kcal) <= 0.35 * food.per100.kcal) || food;
+}
+
 /** The rows, once the model picked: `picks` from readPicks, or null when that answer never came. */
 export function settle(rows, picks) {
   return rows.map((r, i) => {
@@ -211,6 +227,9 @@ export function settle(rows, picks) {
       p = { food: hit || null }; unsure = !!hit;
     }
     if (!p.food) return { said: r.food.name, food: null };
+    const own = ownFirst(r, p.food);
+    // A count of the other food's serving means nothing for this one.
+    if (own !== p.food) p = { ...p, food: own, near: false, ...(p.unit === 'serving' ? { qty: null } : {}) };
     const a = amountFor(p.food, r.food, p.qty ? { qty: p.qty, unit: p.unit } : null);
     return a ? { said: r.food.name, food: p.food, ...a, guessed: r.food.guessed, unsure, near: !!p.near } : { said: r.food.name, food: null };
   });

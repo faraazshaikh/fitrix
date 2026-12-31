@@ -144,7 +144,8 @@ test('words in, rows out: the numbers are the food list’s, and nothing is writ
   assert.deepEqual([dal.food.name, dal.g, dal.kcal], ['Dal tadka', 150, 180]);
   assert.equal(rice.food, null); assert.equal(rice.said, 'Rice, cooked');
   assert.equal(r.body.meal, 'dinner'); assert.match(r.body.say, /not in the food list/);
-  assert.deepEqual(h.docs.u1.days, {}); assert.equal(asked.length, 2);
+  assert.deepEqual(h.docs.u1.days, {}); assert.equal(asked.length, 3, 'the row without a match is looked at once more, alone');
+  assert.deepEqual(JSON.parse(promptOf(2).slice(5)).map(x => x.food), ['Rice, cooked']);
   assert.ok(!JSON.stringify(asked).includes('Faraaz'), 'no name goes out');
   assert.ok(!JSON.stringify(r.body).includes('9999'), 'a calorie from the model goes nowhere');
 });
@@ -263,4 +264,31 @@ test('a model that must think is asked again the usual way, and any other failur
   assert.equal((await go([{ code: 1, text: '', stderr: '400 Reasoning is mandatory for this endpoint' }, { code: 0, text: 'ok' }], true)).text, 'ok'); assert.deepEqual(seen, [true, false]);
   assert.equal((await go([{ code: 1, text: '', stderr: '500 boom' }], true)).error, 'provider error'); assert.deepEqual(seen, [true]);
   assert.equal((await go([{ code: 0, text: 'ok' }], undefined)).text, 'ok'); assert.deepEqual(seen, [false]);
+});
+
+test('only a food left without a match is asked about again, and what was matched stays', async () => {
+  const h = harness(); asked.length = 0;
+  script = [names([food('Roti', { qty: 2 }), food('Rajma dal', { unit: 'katori', grams: 150 })]), pick([1, 1, 2, 'serving'], [2, null]), { picks: [{ row: 1, pick: 1, near: true, qty: 1, unit: 'katori' }] }];
+  const r = await h.eat('2 roti and a katori of rajma dal');
+  assert.equal(asked.length, 3); assert.equal(r.body.items[0].food.id, 'indb:1'); assert.equal(r.body.items[0].qty, 2);
+  assert.ok(r.body.items[1].food && r.body.items[1].near); assert.match(r.body.say, /I don’t have rajma dal/);
+  // All matched: no second look, so it stays quick. A second look that fails loses nothing.
+  asked.length = 0; script = [names([food('Roti')]), pick([1, 1, 1, 'serving'])]; await h.eat('a roti'); assert.equal(asked.length, 2);
+  script = [names([food('Roti'), food('Rajma dal')]), pick([1, 1, 1, 'serving'], [2, null]), 'no idea'];
+  const no = await h.eat('roti and rajma dal'); assert.equal(no.status, 200); assert.equal(no.body.items[0].food.id, 'indb:1'); assert.equal(no.body.items[1].food, null);
+});
+
+test('milk that has a row of its own is not in the tea as well', () => {
+  const of = (...f) => M.readNames(JSON.stringify(names(f))).foods.map(x => x.name);
+  assert.deepEqual(of(food('Tea with milk'), food('Evaporated milk', { grams: 30 })), ['Tea, black', 'Evaporated milk']);
+  assert.deepEqual(of(food('Coffee with milk'), food('Milk', { grams: 30 })), ['Coffee, black', 'Milk']);
+  assert.deepEqual(of(food('Tea with milk')), ['Tea with milk']); assert.deepEqual(of(food('Tea with milk'), food('Milk', { grams: 240 })), ['Tea with milk', 'Milk'], 'a glass of milk is a drink of its own');
+});
+
+test('their own food goes first when it is the same thing, and never when it only sounds like it', () => {
+  const f = (id, name, kcal) => ({ id, name, per100: { kcal } }), list = f('fdc:1', 'Evaporated milk, whole', 134), rice = f('fdc:2', 'Rice, white, cooked', 130);
+  const own = (said, food, ...ours) => M.ownFirst({ food: { name: said }, choices: [food, ...ours] }, food).id;
+  assert.equal(own('Evaporated milk', list, f('our:1', 'The Dessert Menu evaporated milk', 170)), 'our:1');
+  assert.equal(own('Evaporated milk', list, f('our:1', 'Evaporated milk pudding', 150)), 'fdc:1');
+  assert.equal(own('Rice', rice, f('our:2', 'Egg fried rice', 140)), 'fdc:2'); assert.equal(own('White rice', rice, f('our:2', 'Fried white rice', 210)), 'fdc:2');
 });
