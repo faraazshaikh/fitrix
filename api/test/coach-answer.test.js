@@ -62,3 +62,4 @@ test('a reading to write down: only numbers they said, in a sane range, one of e
   assert.deepEqual(s([{ kind: 'weight', value: 83.4 }]).numbers, [{ kind: 'weight', value: 83.4 }]); assert.equal(s([{ kind: 'weight', value: 80 }]).kind, 'question'); assert.equal(s(null).kind, 'question');
 });
 test('a sentence with a decimal is one sentence', () => assert.deepEqual(wrongNumbers('You are at 83.8 kg now.', facts(), new Set()), []));
+test('thousands read like thousands', () => assert.equal(readAnswer(A('Your target is 2100 kcal a day.'), { facts: facts(), asked: 'x' }).say, 'Your target is 2,100 kcal a day.'));

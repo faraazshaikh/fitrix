@@ -105,6 +105,7 @@ export function readAnswer(text, { facts, asked, earlier = [], last = false }) {
   if (wrong.length && !last) return { ok: false, redFlag, wrong };
   if (wrong.length) say = sentences(say).filter(s => !wrongNumbers(s, facts, said).length).join('').trim();
   if (say.length > MAX_SAY) { let cut = ''; for (const s of sentences(say)) { if ((cut + s).length > MAX_SAY) break; cut += s; } say = cut.trim(); }
+  say = say.replace(/\b(\d{1,2})(\d{3})(?=\s*(?:kcal|calories|steps)\b)/g, '$1,$2');
   return { ok: say.length >= 12, say, redFlag, wrong: [] };
 }
 
