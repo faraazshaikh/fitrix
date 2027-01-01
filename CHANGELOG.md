@@ -9,6 +9,10 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 **Log, in one place.** Me has one button, Log: your weight, your measurements or a photo, each with when you last
 did it. Measurements start with the ones you usually take and show your last value.
 
+**Sleep and heart rate from your band.** Mi Fitness often hands these over days late, and Fitrix had already passed
+those days by. It now looks back over the whole month twice a day. Settings also says what your phone does not let
+Fitrix read yet, and takes you to where you can allow it.
+
 **One Coach for everything.** "Talk to Coach" is now one chat for what you ate, your diet and your workouts. Say
 "swap rice for roti at dinner" and you see the change with its calories next to your target. Say "my shoulder
 hurts, change Monday" or "build me a plan" and Coach works on your workout plan, with what you told Fitrix in the

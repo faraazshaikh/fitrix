@@ -128,6 +128,27 @@ describe('daily numbers', () => {
   })
 })
 
+describe('what a band hands over late', () => {
+  const day = (d, h1, h2, n) => [at(d, h1), at(d, h2), n, 0]
+  const later = async ms => { vi.setSystemTime(Date.now() + ms); await hs.readHealth(getState, { force: true }) }
+  it('sleep of a week ago that arrives today is read: everything again after twelve hours, only the last days in between', async () => {
+    h.v2 = true; h.grantHistory = false; h.raw.sleep = []
+    await hs.enableRead('daily', getState); expect(file().daily['2026-10-09']).toBeUndefined()
+    h.raw.sleep = [{ s: at('2026-10-08', 23), e: at('2026-10-09', 6), o: 0, st: [] }]
+    h.calls = []; await later(5 * 60e3)
+    expect(Date.now() - Math.min(...reads().map(c => c[1].since))).toBeLessThan(4 * 86400e3)
+    h.calls = []; await later(12 * 3600e3)
+    expect(Date.now() - Math.min(...reads().map(c => c[1].since))).toBeGreaterThan(29 * 86400e3)
+    expect(file().daily['2026-10-09'].sleep).toBe(420); expect(file().daily['2026-10-14'].steps).toBe(9100)
+  })
+  it('heart rate allowed later: the whole month comes at once, not from yesterday', async () => {
+    h.v2 = true; h.grantHistory = false; h.read.calories = false; h.raw.cal = []
+    await hs.enableRead('daily', getState)
+    h.read.calories = true; h.raw.cal = [day('2026-10-02', 8, 9, 300)]
+    await hs.readDailyNow(getState); expect(file().daily['2026-10-02'].cal).toBe(300)
+  })
+})
+
 describe('daily numbers on a v1.9.0 app (reading in windows)', () => {
   it('asks for the new numbers and the history too, then reads 90 days back in week windows', async () => {
     h.v2 = true

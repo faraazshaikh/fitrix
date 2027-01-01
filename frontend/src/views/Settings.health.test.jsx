@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => {
   })
   state.disableRead = vi.fn(async kind => { state.health = { ...state.health, [{ hr: 'readHr', weight: 'readWeight', daily: 'readDaily' }[kind]]: false }; return state.health })
   state.setShareWeekly = vi.fn(async on => { state.health = { ...state.health, shareWeekly: on, shareError: state.shareFail || null }; if (state.shareFail && !on) state.health.shareWeekly = true; return state.health })
+  state.readDailyNow = vi.fn(async () => {})
   state.menuSheet = vi.fn()
   state.toast = vi.fn()
   return state
@@ -55,6 +56,7 @@ vi.mock('../lib/update.js', () => ({ checkForUpdate: () => Promise.resolve({ has
 vi.mock('../lib/health-sync.js', () => ({
   healthStatus: () => Promise.resolve(mocks.status),
   loadHealth: () => Promise.resolve(mocks.health),
+  readDailyNow: (...a) => mocks.readDailyNow(...a),
   enableHealth: (...a) => mocks.enableHealth(...a),
   disableHealth: (...a) => mocks.disableHealth(...a),
   openHealthConnect: (...a) => mocks.openHealthConnect(...a),
@@ -254,6 +256,32 @@ describe('Settings — daily numbers', () => {
     mocks.status = { status: 'available', granted: false, platform: 'ios' }
     await mount()
     expect(row(TITLE)).toBeFalsy()
+  })
+})
+
+// Heart rate and calories were in Health Connect for weeks and never reached Fitrix, and nothing said so.
+describe('Settings: what is not allowed yet', () => {
+  const some = { steps: true, sleep: true, heartRate: false, calories: false, restingHeartRate: false, distance: false, workouts: true, oxygen: true, history: true }
+  const all = Object.fromEntries(Object.keys(some).map(k => [k, true]))
+  const on = read => { mocks.status = { status: 'available', granted: false, platform: 'android', daily: 2, history: true, read }; mocks.health = { on: false, written: {}, error: null, readDaily: true } }
+  it('is named, and a tap asks for it', async () => {
+    on(some); await mount()
+    const r = row('Not allowed yet: heart rate and calories burned'); expect(r).toBeTruthy(); expect(r.textContent).toContain('Allow all')
+    mocks.openHealthConnect.mockClear(); mocks.enableRead.mockImplementationOnce(async () => { mocks.status = { ...mocks.status, read: all }; return { ok: true, health: mocks.health } })
+    await act(async () => { (r.closest('button') || r.querySelector('button') || r).click() })
+    expect(mocks.enableRead).toHaveBeenCalledWith('daily', expect.any(Function)); expect(mocks.openHealthConnect).not.toHaveBeenCalled(); expect(row('Not allowed yet')).toBeFalsy()
+  })
+  it('Android asks no more: Health Connect opens, with where to tap; and coming back reads at once', async () => {
+    on(some); await mount(); mocks.openHealthConnect.mockClear(); mocks.readDailyNow.mockClear()
+    const r = row('Not allowed yet')
+    await act(async () => { (r.closest('button') || r.querySelector('button') || r).click() })
+    expect(mocks.openHealthConnect).toHaveBeenCalled(); expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('App permissions, Fitrix'))
+    mocks.status = { ...mocks.status, read: all }
+    await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+    expect(mocks.readDailyNow).toHaveBeenCalledTimes(1); expect(row('Not allowed yet')).toBeFalsy()
+  })
+  it('only the extras missing: said without a warning; nothing missing: nothing', async () => {
+    on({ ...all, distance: false }); await mount(); expect(row('Not allowed yet')).toBeFalsy(); expect(row('Read more from Health Connect').textContent).toContain('Also distance.')
   })
 })
 

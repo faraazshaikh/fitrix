@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, forwardRef, useSyncExternalStore } from 'react'
 import { useNavigate, useParams, useLocation, Navigate } from 'react-router-dom'
 import { useStore, DEF, hasData } from '../store/useStore.js'
-import { healthStatus, loadHealth, enableHealth, disableHealth, openHealthConnect, onHealthChange, enableRead, disableRead, setShareWeekly } from '../lib/health-sync.js'
+import { healthStatus, loadHealth, enableHealth, disableHealth, openHealthConnect, onHealthChange, enableRead, disableRead, readDailyNow, setShareWeekly } from '../lib/health-sync.js'
 import { phoneSessionSupported } from '../lib/phone-workout.js'
 import { workoutControls } from '../lib/workout-controls.js'
 import { speedUnitOf } from '../lib/speed.js'
@@ -1835,6 +1835,12 @@ function RegisterInline({ close, setUser, pushState, pullState, toast }) {
 // stays out of the way on a phone without Health Connect, and only points to installing it on
 // Android 13 and lower, where it is an app of its own. The iPhone app's card is the same switch for
 // Apple Health, which the Apple Watch app also goes by (heart rate per set).
+// What Health Connect holds and Fitrix may not read, in words. The first four are what Today and Coach go by.
+const KIND_WORD = { steps: 'steps', sleep: 'sleep', heartRate: 'heart rate', calories: 'calories burned', restingHeartRate: 'resting heart rate', distance: 'distance', workouts: 'workouts from other apps', oxygen: 'blood oxygen', history: 'up to 90 days back' }
+const MAIN_KINDS = ['steps', 'sleep', 'heartRate', 'calories']
+const notAllowed = st => Object.keys(KIND_WORD).filter(k => st?.read?.[k] === false && (k !== 'history' || st.history))
+const listOf = kinds => { const w = kinds.map(k => KIND_WORD[k]); return w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w.at(-1) : w[0] || '' }
+
 const HEALTH_COPY = {
   android: () => ({
     section: t('Health Connect'), write: t('Write to Health Connect'), open: t('Open Health Connect'),
@@ -1878,6 +1884,8 @@ function HealthConnectCard({ S, toast, android, page = false }) {
   const getState = () => useStore.getState().S
   const user = useStore(s => s.user)
   const [st, setSt] = useState(null)
+  const stRef = useRef(null)
+  stRef.current = st
   const [h, setH] = useState(null)
   const [busy, setBusy] = useState(false)
   // iOS 26+: AirPods that measure the heart rate fill each set's when no Apple Watch does (#818).
@@ -1887,7 +1895,15 @@ function HealthConnectCard({ S, toast, android, page = false }) {
     Promise.all([healthStatus(), loadHealth()]).then(([s, f]) => { if (!gone) { setSt(s); setH(f) } }).catch(() => {})
     if (!android) phoneSessionSupported().then(v => { if (!gone) setAirpods(v) }).catch(() => {})
     const off = onHealthChange(f => { if (!gone) setH(f) })
-    return () => { gone = true; off() }
+    // Back from Health Connect's own screen: what was allowed there shows, and is read, at once.
+    const back = () => { if (document.visibilityState === 'visible') healthStatus().then(s => {
+      if (gone) return
+      const was = stRef.current
+      setSt(s)
+      if (was && notAllowed(s).length < notAllowed(was).length) readDailyNow(getState).catch(() => {})
+    }).catch(() => {}) }
+    document.addEventListener('visibilitychange', back)
+    return () => { gone = true; off(); document.removeEventListener('visibilitychange', back) }
   }, [])
   const ios = st?.platform === 'ios'
   if (!st || !h) return null
@@ -1937,6 +1953,22 @@ function HealthConnectCard({ S, toast, android, page = false }) {
     setBusy(false)
   }
   const reading = h.readHr || h.readWeight || h.readDaily
+  const missing = h.readDaily ? notAllowed(st) : [], mainMissing = missing.some(k => MAIN_KINDS.includes(k))
+  // Android shows its question twice at most. After that only Health Connect's own screen can allow it.
+  const allowMore = async () => {
+    setBusy(true)
+    try {
+      const r = await enableRead('daily', getState)
+      if (r.health) setH(r.health)
+      const now = await healthStatus()
+      setSt(now)
+      if (notAllowed(now).length >= missing.length) {
+        toast('Here: App permissions, Fitrix, then Allow all.')
+        await openHealthConnect()
+      }
+    } catch { toast(c.failed) }
+    setBusy(false)
+  }
   // The weekly averages on the owner's own server, for the Week screen and the coach.
   const toggleShare = async v => {
     setBusy(true)
@@ -1979,9 +2011,10 @@ function HealthConnectCard({ S, toast, android, page = false }) {
         subtitle={t('Mi Fitness, Zepp, Google Fit and others save these on your phone. Shown in the calendar, on this phone only.')}>
         <Switch checked={!!h.readDaily} disabled={busy} onChange={toggleRead('daily')} />
       </Row>}
-      {!ios && h.readDaily && Number(st.daily) >= 2 && st.read && ['distance', 'workouts', 'oxygen', ...(st.history ? ['history'] : [])].some(k => st.read[k] === false) && <Row icon="plus" iconTint="var(--green)"
-        title="Read more from Health Connect" subtitle="Distance, workouts from other apps, blood oxygen and up to 90 days back. Each is optional."
-        accessory="chevron" onClick={async () => { setBusy(true); try { const r = await enableRead('daily', getState); if (r.health) setH(r.health); setSt(await healthStatus()) } catch { toast(c.failed) } setBusy(false) }} />}
+      {!ios && missing.length > 0 && <Row icon={mainMissing ? 'warning' : 'plus'} iconTint={mainMissing ? 'var(--orange)' : 'var(--green)'}
+        title={mainMissing ? 'Not allowed yet: ' + listOf(missing.filter(k => MAIN_KINDS.includes(k))) : 'Read more from Health Connect'}
+        subtitle={mainMissing ? 'Your phone may have these, but Fitrix can’t read them. Tap, then choose Allow all.' : 'Also ' + listOf(missing) + '. Each is optional.'}
+        accessory="chevron" onClick={allowMore} />}
       {!ios && h.readDaily && h.dailyCut && <Row icon="info" iconTint="var(--orange)" title="Some days may be incomplete"
         subtitle="Health Connect held more than one read takes for a week, so a few numbers may be low. The rest are right." />}
       {!ios && h.readDaily && user && <Row icon="chart" iconTint="var(--blue)" title="Keep weekly averages on my Fitrix server"

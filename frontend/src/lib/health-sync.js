@@ -34,7 +34,7 @@ import { EXIDX } from './exercises.js'
 import { speedUnitOf } from './speed.js'
 
 export const HEALTH_FILE = 'opengym-health.json'
-const OFF = { on: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readDaily: false, daily: {}, dHistory: false, dailyCut: null, shareWeekly: false, shareError: null }
+const OFF = { on: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readDaily: false, daily: {}, dHistory: false, dailyAll: 0, dailyAllowed: '', dailyCut: null, shareWeekly: false, shareError: null }
 
 // Wrapped in an object, as in rest-alert.js: a Capacitor plugin proxy answers `then`, so a
 // promise resolved with the bare proxy never settles.
@@ -246,7 +246,13 @@ const WEIGHT_MARGIN_MS = 2 * 24 * 3600e3
 const SEEN_KEEP_MS = 60 * 24 * 3600e3
 // The daily numbers: the first read goes 30 days back (what Health Connect gives without the history
 // permission), later ones from the day before the newest kept, so the days still filling in are recounted.
+// That is not enough by itself: the phone counts steps every day, and a band's app hands its sleep and heart
+// rate over days later, when it is next opened. Those days were passed by for good. So twice a day, and as
+// soon as more is allowed, everything is read again.
 export const DAILY_FIRST_DAYS = 30
+export const DAILY_AGAIN_MS = 12 * 3600e3
+export const DAILY_KINDS = ['steps', 'sleep', 'heartRate', 'restingHeartRate', 'calories', 'distance', 'workouts', 'oxygen']
+const allowedKinds = st => DAILY_KINDS.filter(k => st?.read?.[k] === true).join(',')
 // Heart rate too: where no app saves a resting value, it is estimated from the day's readings.
 const DAILY_PERMS = ['steps', 'sleep', 'restingHeartRate', 'heartRate', 'calories']
 // Asked for too only where the app on the phone can read them (status().daily >= 2, v1.9.0): a
@@ -298,12 +304,18 @@ export async function enableRead(kind, getState, { apply = null } = {}) {
   return { ok: true, reason: null, health: cached }
 }
 
+/** The daily numbers again, now: something more was allowed a moment ago. */
+export function readDailyNow(getState) {
+  lastDailyRead = 0
+  return readHealth(getState, { force: true })
+}
+
 /** Turns a read off. What it already brought in stays in the log, as the user's data (the daily numbers, which never were in the log, are cleared). */
 export async function disableRead(kind) {
   if (readRunning) await readRunning.catch(() => {})
   const h = await loadHealth()
   const out = kind === 'hr' ? { ...h, readHr: false, hrTried: {} }
-    : kind === 'daily' ? { ...h, readDaily: false, daily: {}, dHistory: false, dailyCut: null, shareWeekly: false, shareError: null }
+    : kind === 'daily' ? { ...h, readDaily: false, daily: {}, dHistory: false, dailyAll: 0, dailyAllowed: '', dailyCut: null, shareWeekly: false, shareError: null }
     : { ...h, readWeight: false }
   if (!out.readHr && !out.readWeight && !out.readDaily) out.readError = null
   if (kind === 'daily') {
@@ -437,9 +449,12 @@ async function readOnce(getState, force, now, applyFn) {
       // history permission is there; an older app reads in one call, 30 days at most.
       const st = await p.HC.status().catch(() => ({}))
       const windowed = Number(st.daily) >= 2
+      // Given later, in Health Connect's own settings, counts just the same.
+      if (windowed && st.history === true && typeof st.read?.history === 'boolean') h.dHistory = st.read.history
       const floor = firstFullDay(now, windowed && h.dHistory ? KEEP_DAYS : DAILY_FIRST_DAYS)
+      const allowed = allowedKinds(st), all = !(now - Number(h.dailyAll) < DAILY_AGAIN_MS) || allowed !== h.dailyAllowed
       let fromDay = floor
-      if (newest) {
+      if (newest && !all) {
         const d = new Date(newest + 'T12:00:00')
         d.setDate(d.getDate() - 1)
         const back = isoOf(d)
@@ -459,6 +474,7 @@ async function readOnce(getState, force, now, applyFn) {
       }
       lastDailyRead = now
       h.daily = mergeDaily(h.daily, dailyFromHub(res, { fromDay }), { now })
+      if (all) { h.dailyAll = now; h.dailyAllowed = allowed }
     } catch (e) { fail(e) }
     if (h.shareWeekly) h.shareError = await sendWeekly(h.daily)
   }
