@@ -51,6 +51,7 @@ function harness({ yes = true, diet = DIET, limits = {}, target = { kcal: 1700, 
     json: (res, status, body) => { res.status = status; res.body = body; }, readBody: async req => req.body || {}, readSession: req => (req.anon ? null : { id: 'u1', name: 'Faraaz' }),
     loadDiary: uid => structuredClone(docs[uid]), saveDiary: (uid, d) => { docs[uid] = structuredClone(d); },
     listsFor: () => [[], LIST], lookup: (uid, ref) => byId(ref), cardFor: () => f => (f.id === 'l:nuts' ? { ...f, may: ['nuts'] } : f), serverToday: () => TODAY,
+    factsFor: (uid, d, body) => ({ today: body.date || TODAY, leftToday: { kcal: 920, proteinG: 69 } }),
     dietFor: (uid, d) => ({ advice: dietAdvice(d, { targets: target, sex: 'male', limit: limits.limit || null, paused: !!limits.paused || (d.coach && d.coach.noCutUntil > TODAY) }), limit: null, paused: !!(d.coach && d.coach.noCutUntil > TODAY), floor: 1500, target, ...limits }),
   });
   const h = { docs, call: async (key, body, extra = {}) => { const res = {}; await routes['POST /api/coach/' + key]({ body, ...extra }, res); return res; } };
@@ -186,4 +187,16 @@ test('a limit for the day, and a log without their words', async () => {
   const h = harness(); script = [{ wants: [{ kind: 'question', text: 'secret pickle' }] }];
   await h.call('talk', { text: 'secret pickle' }); assert.ok(!JSON.stringify(cfg.load()).includes('pickle'));
   h.docs.u1.coach.talksDay = { d: TODAY, n: DAILY_TALKS }; assert.equal((await h.call('talk', { text: 'x' })).status, 429);
+});
+
+test('a question: answered from the facts; a made-up number is asked again, with what was wrong', async () => {
+  const h = harness(); script = [JSON.stringify({ say: 'You have 650 kcal left. Have paneer.', redFlag: null }), JSON.stringify({ say: 'You have 920 kcal left. Have paneer.', redFlag: null })];
+  const r = await h.call('answer', { text: 'what should I eat tonight?', earlier: [{ role: 'coach', text: 'Hello' }] });
+  assert.equal(r.status, 200); assert.equal(r.body.say, 'You have 920 kcal left. Have paneer.'); assert.equal(asked.length, 2);
+  assert.ok(promptOf(0).includes('"kcal":920') && promptOf(0).includes('Coach: Hello') && promptOf(1).includes('650 kcal'));
+  assert.ok(!JSON.stringify(h.docs).includes('tonight'), 'nothing of it is kept');
+});
+test('a question needs the go-ahead, and a crisis never reaches the AI', async () => {
+  const no = await harness({ yes: false }).call('answer', { text: 'hi' }); assert.equal(no.status, 403); assert.ok(no.body.ask.sends.some(l => l.includes('what you ate today')));
+  const c = await harness().call('answer', { text: 'I want to kill myself' }); assert.equal(c.body.say, CRISIS_MESSAGE); assert.equal(asked.length, 0);
 });

@@ -19,6 +19,7 @@ vi.mock('../lib/api.js', async orig => ({ ...(await orig()),
     if (path === '/api/coach/status') return server.status
     if (path === '/api/coach/talk') return { wants: server.wants, say: null }
     if (path === '/api/coach/diet') return server.diet
+    if (path === '/api/coach/answer') return { say: 'You have 920 kcal left.', flag: null }
     if (path === '/api/coach/diet/apply') return { ok: true, total: 1872 }
     if (path === '/api/setup') return server.setup
     if (path === '/api/coach/disclosure') return { provider: 'compatible', host: 'openrouter.ai' }
@@ -92,7 +93,7 @@ it('a new plan waiting: what is said changes that plan; a question goes to a que
   server.wants = [{ kind: 'workout', text: 'not on Friday' }]
   await mount(); expect(host.textContent).toContain('Three days'); await type('not on Friday')
   expect(sent('/api/coach/talk')[0].open).toBe('plan'); expect(sent('/api/coach/plan')[0]).toMatchObject({ refine: 'not on Friday' })
-  server.wants = [{ kind: 'question', text: 'how long should I rest?' }]; await type('how long should I rest?'); expect(sent('/api/coach/ask')[0].text).toBe('how long should I rest?')
+  server.wants = [{ kind: 'question', text: 'how long should I rest?' }]; await type('how long should I rest?'); expect(sent('/api/coach/answer')[0]).toMatchObject({ text: 'how long should I rest?', date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), time: expect.stringMatching(/^\d{2}:\d{2}$/) }); expect(host.textContent).toContain('920 kcal left')
 })
 it('the calorie target and the check-in go to the check-in', async () => {
   server.wants = [{ kind: 'target', text: 'x', say: 'I change your calories in the weekly check-in.' }]
@@ -101,12 +102,12 @@ it('the calorie target and the check-in go to the check-in', async () => {
 it('one yes: says what goes out, turns on the workout part too, and then sends the same message', async () => {
   server.wants = [{ kind: 'question', text: 'hi' }]; server.fail = [{ path: '/api/coach/talk', code: 'consent', ask: { name: 'OpenRouter', noTraining: true, sends: ['The foods and amounts in My diet'] } }]
   await mount({ coach: null }); await type('hi'); expect(host.textContent).toContain('Let OpenRouter read what you tell me?'); expect(host.textContent).toContain('The foods and amounts in My diet'); expect(sent('/api/coach/ask')).toEqual([])
-  await click('Allow'); expect(sent('/api/coach/talk/consent')).toEqual([{ allow: true, name: 'OpenRouter' }]); expect(useStore.getState().S.coach.consent.version).toBe(2); expect(sent('/api/coach/ask')).toHaveLength(1); expect(host.querySelectorAll('.msg.user')).toHaveLength(1)
+  await click('Allow'); expect(sent('/api/coach/talk/consent')).toEqual([{ allow: true, name: 'OpenRouter' }]); expect(useStore.getState().S.coach.consent.version).toBe(2); expect(sent('/api/coach/answer')).toHaveLength(1); expect(host.querySelectorAll('.msg.user')).toHaveLength(1)
 })
 it('the workout part taken back alone is asked for again, never switched on quietly', async () => {
-  server.wants = [{ kind: 'question', text: 'hi' }]
+  server.wants = [{ kind: 'workout', text: 'hi' }]
   await mount({ coach: null }); await type('hi'); expect(host.textContent).toContain('Let the AI see your training?'); expect(useStore.getState().S.coach?.consent).toBeFalsy()
-  await click('Not now'); expect(sent('/api/coach/ask')).toEqual([])
+  await click('Not now'); expect(sent('/api/coach/review')).toEqual([])
 })
 it('a failure half way does only the rest again', async () => {
   server.wants = [{ kind: 'ate', text: 'egg' }, { kind: 'diet', text: 'roti' }]; server.fail = [{ path: '/api/coach/diet', code: 'provider', message: 'Coach took too long. Try again.' }]
@@ -123,4 +124,14 @@ it('how a job ended is said here once, and the kept thread is not repeated on op
     await act(async () => { await vi.advanceTimersByTimeAsync(3500) }); await tick()
     expect(host.textContent.split('All good as it is.')).toHaveLength(2)
   } finally { vi.useRealTimers() }
+})
+
+it('a weight and a waist they say are saved with a tap each, not before', async () => {
+  server.wants = [{ kind: 'body', text: 'I was 83.4, waist 34', numbers: [{ kind: 'weight', value: 83.4 }, { kind: 'waist', value: 34 }] }]
+  await mount({ bodyweight: [], measurements: [] }); await type('I was 83.4, waist 34'); const S = () => useStore.getState().S
+  expect(S().bodyweight).toHaveLength(0); await click('Save Today\'s weight 83.4 kg'); expect(S().bodyweight.at(-1).w).toBe(83.4); expect(host.textContent).toContain('Saved: Today\'s weight 83.4 kg.')
+  expect(S().measurements).toHaveLength(0); await click('Save Waist 34 in'); expect(S().measurements.at(-1).waist).toBeCloseTo(86.4, 1); expect(button('Save Waist 34 in')).toBeFalsy()
+})
+it('How am I doing? is one tap', async () => {
+  server.wants = [{ kind: 'question', text: 'How am I doing?' }]; await mount(); await click('How am I doing?'); expect(sent('/api/coach/answer')[0].text).toBe('How am I doing?')
 })

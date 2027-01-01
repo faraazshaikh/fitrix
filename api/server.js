@@ -47,6 +47,7 @@ import { allergensOf, checkable, typedAllergens } from './allergens.js';
 import { checkinRoutes, keepSafe } from './coach-checkin-routes.js';
 import { mealRoutes } from './coach-meal-routes.js';
 import { talkRoutes } from './coach-talk-routes.js';
+import { answerFacts } from './coach-answer.js';
 import { dropConvos } from './coach-checkin.js';
 import { MAX_FOODS as MAX_MEAL_FOODS } from './coach-meal.js';
 import { loadHousehold, saveHousehold, visibleTo, cleanFood, cleanRecipe, putItem, removeItem, dropOwner } from './household.js';
@@ -1527,6 +1528,13 @@ function dietAbout(uid, doc) {
   const today = new Date().toISOString().slice(0, 10), { targets } = diaryTargets(uid, doc);
   const { limit, sex } = brainFacts({ S: readStateCached(uid) || {}, doc, today });
   return { advice: dietView(uid, doc).advice, limit: limit || null, paused: cutsPaused(doc, today), floor: FLOOR_KCAL[sex === 'female' ? 'female' : 'male'], target: targets && targets.kcal ? { kcal: targets.kcal, p: targets.p || null } : null };
+}
+// What Coach may go by when asked something (coach-answer.js). The phone's own day, if within a day of ours.
+function answerAbout(uid, doc, { date, time } = {}) {
+  const server = new Date().toISOString().slice(0, 10), ok = /^\d{4}-\d{2}-\d{2}$/.test(date || '') && Math.abs(Date.parse(date) - Date.parse(server)) <= 86400000;
+  const today = ok ? date : server, S = readStateCached(uid) || {}, { targets, targetsFrom } = diaryTargets(uid, doc);
+  const brain = brainFacts({ S, doc, targets: targets && targets.kcal ? targets : null, targetsFrom: targetsFrom || 'own', goal: doc.goal || null, today });
+  return answerFacts({ brain, S, more: { answers: answersOf(doc), diet: dietView(uid, doc) }, day: dayView(doc, today), date: today, time: /^\d{2}:\d{2}$/.test(time || '') ? time : null });
 }
 const dietWrite = (req, res, user, change) => diaryWrite(req, res, user, doc => { const r = change(doc); return r.error ? r : { ...r, ...dietView(user.id, doc) }; });
 
@@ -3903,7 +3911,7 @@ const routes = {
     lookup: lookupFood,
     listsFor: uid => [visibleTo(loadHousehold(DATA), uid, partnerOf(db, uid)), loadFoods(DATA)?.foods || []],
     cardFor: uid => { const mark = withAllergies(loadDiary(DATA, uid)); return food => mark(foodCard(food)); },
-    dietFor: dietAbout,
+    dietFor: dietAbout, factsFor: answerAbout,
   }),
 
   /* ---------- integrations ---------- */

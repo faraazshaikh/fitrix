@@ -5,22 +5,24 @@
 // The model names what to change and nothing else. Which food of the list is meant, every calorie, whether
 // a change may be offered at all, and every line Coach says here are this file's. Nothing changes until the
 // person taps.
+import { readBody } from './coach-answer.js';
 import { SLOTS } from './diary.js';
 import { UNITS, gramsFor } from './food-core.js';
 import { addItem, changeItems, dietItems, removeItem, totalsOf } from './diet.js';
 import { readNames } from './coach-meal.js';
 
-export const TALK_VERSION = 'talk1';
+export const TALK_VERSION = 'talk2';
 /** What the one go-ahead names. A new thing sent needs a line here and a new version, which asks again. */
 export const TALK_SENDS = Object.freeze([
   'What you type or say to Coach here',
   'A photo of your meal, if you add one, without the place and time saved inside it',
   'Names from the food list that could match, including the foods and recipes saved on this server',
   'The foods and amounts in My diet, when you ask to change it',
+  'When you ask a question: your goals and targets, weight, waist and other measurements, body fat %, what you ate today and your averages this week, your usual diet, how you eat and allergies you ticked, and average sleep, resting heart rate and steps',
   'When you ask about training: your workout plan, logged workouts and their notes, weigh-ins from that time, your goal, training days, gym and any injuries',
 ]);
 
-export const KINDS = ['ate', 'diet', 'plan', 'workout', 'target', 'checkin', 'question'];
+export const KINDS = ['body', 'ate', 'diet', 'plan', 'workout', 'target', 'checkin', 'question'];
 const FLAGS = new Set(['medical', 'eating', 'mood', 'crisis']);
 export const OPENS = { meal: 'a list of foods they just ate, not logged yet', diet: 'a proposed change to their usual diet', plan: 'a proposed new workout plan', workout: 'proposed changes to their workout plan' };
 export const MAX_CHANGES = 12;
@@ -42,6 +44,7 @@ KINDS
 "workout": they want something in their workout plan changed: an exercise, sets, reps, the days, how long it takes, or because something hurts. "my shoulder hurts, change Monday".
 "target": they want another daily calorie or protein number.
 "checkin": they want their weekly check-in, or to go through how their week went.
+"body": they tell their weight or a body measurement they took, so it can be written down. "83.4 this morning", "waist 34 inches". Give each reading in "numbers", with the number exactly as they wrote it. Not when they ask about it, or say what they want to weigh.
 "question": anything else, also a question about food, training or sleep that asks for no change.
 
 OPEN says what is on the screen, waiting for their yes. A short message that only makes sense there ("make it 3", "no, brown rice", "not on Friday") is of that kind: meal is "ate", diet is "diet", plan is "plan", workout is "workout".
@@ -51,7 +54,8 @@ OPEN says what is on the screen, waiting for their yes. A short message that onl
 ${SAFETY}
 
 ${RULES}
-{"wants": [{"kind": string, "text": string}], "redFlag": null|string}`;
+{"wants": [{"kind": string, "text": string, "numbers": [{"kind": "weight"|"waist"|"chest"|"hips"|"neck", "value": number}]}], "redFlag": null|string}
+"numbers" only with "body".`;
 
 export const sortPrompt = ({ text, open }) => `OPEN ${Object.hasOwn(OPENS, open) ? `${open}: ${OPENS[open]}` : 'nothing'}\n\n<their_message>${clean(text, 1000)}</their_message>`;
 
@@ -62,7 +66,10 @@ export function readSort(text, said) {
   const seen = new Set(), wants = [];
   for (const w of v.wants) {
     if (!w || !KINDS.includes(w.kind) || seen.has(w.kind) || wants.length >= 3) continue;
-    seen.add(w.kind); wants.push({ kind: w.kind, text: clean(w.text, 1000) });
+    seen.add(w.kind);
+    // A reading without a number they said is a question after all.
+    const numbers = w.kind === 'body' ? readBody(w.numbers, said) : null;
+    wants.push({ kind: numbers && !numbers.length ? 'question' : w.kind, text: clean(w.text, 1000), ...(numbers && numbers.length ? { numbers } : {}) });
   }
   if (wants.length === 1) wants[0].text = said;
   for (const w of wants) if (!w.text) w.text = said;

@@ -6,6 +6,11 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 
 ## Unreleased
 
+**Coach knows your day.** Ask "what should I eat tonight?" or "how am I doing?" and Coach answers from your own food,
+targets, weight, measurements, sleep, steps and plan. Every number about you comes from your log; one it makes up
+never reaches you. Say "I was 83.4, waist 34" and save each with a tap. Coach asks for your go-ahead once more,
+because this is more than before.
+
 **Log, in one place.** Me has one button, Log: your weight, your measurements or a photo, each with when you last
 did it. Measurements start with the ones you usually take and show your last value.
 

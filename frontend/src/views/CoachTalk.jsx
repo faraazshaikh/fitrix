@@ -19,10 +19,11 @@ import { plainError } from '../lib/plain-error.js'
 import { SLOTS, slotFor, amountText, kcalText, gText, progress, shiftDay } from '../lib/food-diary.js'
 import { crisisScreen, CRISIS_MESSAGE } from '../../../api/crisis-core.js'
 import { mealRowSheet } from '../components/FoodSheets.jsx'
+import { saveChip, chipLabel } from '../lib/checkin-chips.js'
 import { stepText } from '../lib/diet-card.js'
 import { profileFromSetup, setupCare, setupLines } from '../lib/coach-setup.js'
 import { CONSENT_VERSION, appendChat, canRevert, emptyCoach, estimateMs, hasConsent, revertLast } from '../lib/coach.js'
-import { JOB_ERRORS, askCoach, coachVia, disclosure, isCrisis, isDeclined, refinePlan, requestPlan, requestReview, useCoachStatus } from '../lib/coach-api.js'
+import { JOB_ERRORS, coachVia, disclosure, isCrisis, isDeclined, refinePlan, requestPlan, requestReview, useCoachStatus } from '../lib/coach-api.js'
 import { allowAi, consentTarget } from '../lib/coach-consent.js'
 import { useCoachThread } from '../lib/use-coach-thread.js'
 import { Proposal } from './CoachChat.jsx'
@@ -32,7 +33,7 @@ import { Button, TextArea, Segmented } from '../components/ui.jsx'
 const post = (url, body, timeout) => api(url, { method: 'POST', body: JSON.stringify(body), ...(timeout ? { timeout } : {}) })
 const SLOT_OPTIONS = SLOTS.map(s => ({ value: s.id, label: s.label }))
 const HELLO = 'What did you eat? Type it, say it, or take a photo.'
-const HELLO_ALL = 'Tell me what you ate, or what to change in your diet or your workouts. Nothing changes until you tap.'
+const HELLO_ALL = 'Ask me anything, tell me what you ate or weigh, or what to change in your diet or workouts. Nothing changes until you tap.'
 const TRAINING = 'Your workout plan, logged workouts and their notes, weigh-ins from that time, your goal, training days, gym and any injuries'
 const START = [
   ['I ate something', 'What did you eat? You can take a photo too.'],
@@ -53,6 +54,7 @@ export default function CoachTalk({ food = false }) {
   const update = useStore(s => s.update)
   const [turns, setTurns] = useState([{ role: 'coach', text: food ? HELLO : HELLO_ALL }])
   const [diet, setDiet] = useState(null)        // a proposed change to My diet, as the server gave it
+  const [chips, setChips] = useState([])        // readings they gave, each saved with a tap
   const [offer, setOffer] = useState(null)      // { kind: 'checkin' | 'plan' | 'intake', ... } a button under what was said
   const [back, setBack] = useState(null)        // 'diet' | 'plan': what Undo takes back
   const status = useCoachStatus(!food)
@@ -120,6 +122,21 @@ export default function CoachTalk({ food = false }) {
     } catch (e) { if (alive.current) { if (e.data?.code === 'changed') setDiet(null); setError({ message: plainError(e, 'Could not change that'), retry: null }) } } finally { if (alive.current) setBusy(false) }
   }
 
+  // ── A question, answered from their own food, weight, sleep and plan
+  const answer = async text => {
+    const earlier = turns.slice(1).slice(-6).map(t => ({ role: t.role, text: t.text || '' }))
+    const now = new Date()
+    const r = await post('/api/coach/answer', { text, earlier, date: todayISO(), time: String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0') }, 110000)
+    if (alive.current) coach(r.say)
+  }
+  // ── A weight or a measurement they said
+  const keepChip = c => {
+    let ok = false
+    update(s => { ok = saveChip(s, c, todayISO()) })
+    setChips(cs => cs.filter(x => x !== c))
+    coach(ok ? `Saved: ${chipLabel(S, c)}.` : 'That number could not be saved. Add it with Log, on Me.')
+  }
+
   // ── Workouts
   const real = (S.routines || []).some(r => (r.ex || []).length)
   const profileNow = async () => {
@@ -139,7 +156,6 @@ export default function CoachTalk({ food = false }) {
     if (!hasConsent(useStore.getState().S)) throw Object.assign(new Error('consent'), { data: { code: 'consent', ask: { training: true, sends: [TRAINING] } } })
     // What was changed here a moment ago has to be on the server before Coach reads the plan there.
     await useStore.getState().syncNow?.()
-    if (kind === 'question') return start(() => askCoach(text), text)
     // A new plan on the screen: what is said is about that one.
     if (pending?.kind === 'create') return start(() => refinePlan(text), text)
     const { profile, answers } = await profileNow()
@@ -169,6 +185,8 @@ export default function CoachTalk({ food = false }) {
       try {
         if (w.kind === 'ate') await eat({ text: w.text, photo: w.photo })
         else if (w.kind === 'diet') await askDiet(w.text)
+        else if (w.kind === 'question') await answer(w.text)
+        else if (w.kind === 'body') { coach(w.numbers.length > 1 ? 'Got them. Tap each one to save it for today.' : 'Got it. Tap to save it for today.'); setChips(w.numbers) }
         else if (w.kind === 'target') { coach(w.say); setOffer({ kind: 'checkin' }) }
         else if (w.kind === 'checkin') { coach('Good idea. We go through your week, your food and your weight, and then I suggest what to change.'); setOffer({ kind: 'checkin' }) }
         else await train(w.kind, w.text).catch(e => { e.training = true; throw e })
@@ -181,7 +199,7 @@ export default function CoachTalk({ food = false }) {
   // `wants`: what it was sorted into, when that is known.
   const send = async (msg = { text: text.trim(), photo }, again = false, wants = null) => {
     if ((!msg.text && !msg.photo) || (!again && (busy || ask))) return
-    setBusy(true); setError(null); setPicking(false); setOffer(null)
+    setBusy(true); setError(null); setPicking(false); setOffer(null); setChips([])
     if (!again) { setText(''); setPhoto(null); setUndo(null); setBack(null); setTurns(ts => [...ts, { role: 'me', ...msg }]) }
     try {
       if (!wants && (food || msg.photo)) wants = [{ kind: 'ate', ...msg }]
@@ -282,10 +300,13 @@ export default function CoachTalk({ food = false }) {
       {!undo && !busy && back === 'plan' && canRevert(S) && <button type="button" className="qchip meal-undo" onClick={takeBackPlan}>Undo</button>}
 
       {!food && turns.length === 1 && !pending && !job && <div className="talk-start">
+        <button type="button" className="qchip" onClick={() => send({ text: 'How am I doing?' })}>How am I doing?</button>
         {START.map(([w, line]) => <button key={w} type="button" className="qchip" onClick={() => coach(line)}>{w}</button>)}
         <button type="button" className="qchip" onClick={() => coach(real ? 'What should change? For example: my shoulder hurts, or make Friday shorter. I can also build you a new plan.' : 'Say “build me a plan”, or tell me what you want from your training.')}>Change my workouts</button>
         <button type="button" className="qchip" onClick={() => nav('/coach/checkin')}>Weekly check-in</button>
       </div>}
+
+      {chips.length > 0 && !busy && <div className="talk-start">{chips.map(c => <button key={c.kind} type="button" className="qchip" onClick={() => keepChip(c)}>Save {chipLabel(S, c)}</button>)}</div>}
 
       {offer && !busy && <div className="talk-offer">
         {offer.kind === 'plan' && <>
@@ -329,7 +350,7 @@ export default function CoachTalk({ food = false }) {
         <div style={{ fontWeight: 600 }}>{ask.training ? 'Let the AI see your training?' : `Let ${ask.name} read what you tell me?`}</div>
         <p style={{ margin: '6px 0' }}>{ask.training ? 'For anything about workouts, your server sends the same AI company:' : `An AI outside Fitrix works out what you mean. Depending on what you ask, your server sends ${ask.name}:`}</p>
         <ul style={{ margin: '6px 0', paddingInlineStart: 18 }}>{(ask.sends || []).map(l => <li key={l}>{l}</li>)}</ul>
-        <p className="small dim" style={{ margin: '6px 0' }}>Not sent: your name, your progress photos, your health answers or your calorie target. Fitrix does not keep the photo of a meal.{' '}
+        <p className="small dim" style={{ margin: '6px 0' }}>Not sent: your name, your progress photos or your health answers. Fitrix does not keep the photo of a meal.{' '}
           {ask.training ? '' : ask.noTraining ? `${ask.name} is told to use only AI companies whose policy is not to keep or train on it. ` : `${ask.name} handles it under its own privacy terms. `}
           You can take this back in Settings, Data & backup.</p>
         <Button variant="primary" onClick={allow} disabled={busy}>Allow</Button>

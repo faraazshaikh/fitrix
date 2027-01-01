@@ -9,6 +9,7 @@ import { MEAL_VERSION } from './coach-meal.js';
 import { crisisScreen, CRISIS_MESSAGE } from './crisis-core.js';
 import { FLAG_SAY } from './coach-checkin.js';
 import { dietItems } from './diet.js';
+import { ANSWER_SYSTEM, answerPrompt, readAnswer, readEarlier } from './coach-answer.js';
 import {
   DIET_LINES, DIET_SYSTEM, SORT_SYSTEM, TALK_SENDS, TALK_VERSION, TARGET_SAY, applySteps, dietPrompt, dietSay, guard, readDiet, readProposed, readSort, sortPrompt, stepsFor,
 } from './coach-talk.js';
@@ -18,7 +19,7 @@ const MAX_TEXT = 1000;
 const ALL_MS = 100000;     // the proxy in front gives up at 120 seconds
 const SORT_MS = 20000;
 
-export function talkRoutes({ json, readBody, readSession, loadDiary, saveDiary, listsFor, lookup, cardFor, dietFor, serverToday = () => new Date().toISOString().slice(0, 10) }) {
+export function talkRoutes({ json, readBody, readSession, loadDiary, saveDiary, listsFor, lookup, cardFor, dietFor, factsFor, serverToday = () => new Date().toISOString().slice(0, 10) }) {
   const busy = new Set();
   const write = (uid, change) => { const doc = loadDiary(uid); change(coachOf(doc), doc); saveDiary(uid, doc); };
   const gate = (uid, co, { consent = true } = {}) => coachGate(uid, { yes: consent ? co.talkConsent || null : false, version: TALK_VERSION, sends: TALK_SENDS, what: 'this' });
@@ -54,15 +55,16 @@ export function talkRoutes({ json, readBody, readSession, loadDiary, saveDiary, 
   };
   // Asks until the answer is usable, twice at most. Returns it, or null after it has answered the request itself.
   async function ask({ res, user, g, log, day, until }, system, prompt, read, ms = ALL_MS) {
-    let failed = null;
+    let failed = null, wrong = [];
     for (let i = 0; i < 2; i++) {
-      const r = await askModel(g, user.id, { system, prompt, brief: true }, Math.min(until, Date.now() + ms));
+      const r = await askModel(g, user.id, { system, prompt: typeof prompt === 'function' ? prompt(wrong) : prompt, brief: true }, Math.min(until, Date.now() + ms));
       if (r.error) { failed = { detail: r.detail || r.error, late: r.error === 'timed out', flag: failed && failed.flag }; break; }
-      const v = read(r.text);
+      const v = read(r.text, i === 1);
+      wrong = v.wrong || [];
       if (v.redFlag === 'crisis') { log('ready'); crisis(res, user.id); return null; }
       if (v.redFlag) write(user.id, c => keepSafe(c, v.redFlag, day));
       if (v.ok) return v;
-      failed = { detail: 'not the JSON that was asked for', flag: v.redFlag || (failed && failed.flag) };
+      failed = { detail: wrong.length ? 'numbers of its own' : 'not the JSON that was asked for', flag: v.redFlag || (failed && failed.flag) };
     }
     log('failed', failed.detail);
     json(res, 502, { error: (failed.flag ? FLAG_SAY[failed.flag] + ' ' : '') + (failed.late ? 'Coach took too long. Try again.' : 'Coach could not work that out. Try again, or say it another way.'), code: 'provider' });
@@ -76,6 +78,15 @@ export function talkRoutes({ json, readBody, readSession, loadDiary, saveDiary, 
       if (!v) return;
       t.log('ready');
       json(t.res, 200, { wants: v.wants.map(w => (w.kind === 'target' ? { ...w, say: TARGET_SAY } : w)), say: v.redFlag ? FLAG_SAY[v.redFlag] : null, flag: v.redFlag });
+    }),
+
+    // A question, answered from their own day (coach-answer.js). Nothing is kept of it.
+    'POST /api/coach/answer': turn('answer')(async t => {
+      const { text, body } = t, earlier = readEarlier(body.earlier), facts = factsFor(t.user.id, t.doc, body);
+      const v = await ask(t, ANSWER_SYSTEM, wrong => answerPrompt({ text, facts, earlier, wrong }), (a, last) => readAnswer(a, { facts, asked: text, earlier, last }));
+      if (!v) return;
+      t.log('ready');
+      json(t.res, 200, { say: (v.redFlag ? FLAG_SAY[v.redFlag] + ' ' : '') + v.say, flag: v.redFlag });
     }),
 
     // A change to My diet: what it would be, and nothing saved.
