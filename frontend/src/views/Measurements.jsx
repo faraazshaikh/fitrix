@@ -4,7 +4,7 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import DateField from '../components/DateField.jsx'
 import {
-  MEASUREMENT_FIELDS, MEASUREMENT_KEYS, emptyMeasurement, enabledMeasurementFields,
+  DEFAULT_MEASUREMENT_KEYS, MEASUREMENT_FIELDS, MEASUREMENT_KEYS, emptyMeasurement, enabledMeasurementFields,
   fromMeasurementDisplay, latestMeasurement, measurementEntryHasValues,
   lengthKey, measurementSeries, measurementUnit, measurementValue, normalizeMeasurementEntry,
   toMeasurementDisplay, normalizeMeasurementsState, CUSTOM_MEASUREMENT_UNITS, customMeasurementUnits,
@@ -32,6 +32,15 @@ const shownValue = (entry, field, profileUnit) => {
   return toMeasurementDisplay(value, profileUnit, field)
 }
 
+/** What was filled in the last three times, as field keys, or null with nothing logged yet. */
+export function usualMeasurements(list) {
+  const last = [...(list || [])].sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, 3)
+  const keys = last.flatMap(e => [...MEASUREMENT_KEYS.filter(k => e[k] != null), ...(e.other || []).filter(o => o.value != null).map(o => 'other:' + o.id)])
+  return keys.length ? new Set(keys) : null
+}
+const order = f => { const i = MEASUREMENT_KEYS.indexOf(f.key); return i < 0 ? 99 : i }
+const lastShown = (S, field) => { const l = latestMeasurement(S, field.key); return l ? shownValue(l.entry || l, field, lengthKey(S)) ?? null : null }
+
 function MeasurementLog({ sourceDate, close }) {
   const S = useStore(s => s.S)
   const source = sourceDate ? S.measurements.find(e => e.d === sourceDate) : null
@@ -48,6 +57,19 @@ function MeasurementLog({ sourceDate, close }) {
       }
     }
   }
+  // A new check-in starts with what this person usually measures (the last three times), each with its last
+  // value beside it. Everything else that is switched on is one tap away.
+  const usual = source ? null : usualMeasurements(S.measurements)
+  // Neck and body fat are off until someone switches them on. Someone who never chose, but measures them
+  // (another app's data, say), gets them here as well.
+  const chosen = S.measurementEnabled || DEFAULT_MEASUREMENT_KEYS
+  if (usual && chosen.length === DEFAULT_MEASUREMENT_KEYS.length && DEFAULT_MEASUREMENT_KEYS.every(k => chosen.includes(k))) {
+    for (const f of MEASUREMENT_FIELDS) if (usual.has(f.key) && !fields.includes(f)) fields.push(f)
+    fields.sort((a, b) => order(a) - order(b))
+  }
+  const few = usual ? fields.filter(f => usual.has(f.key)) : []
+  const [all, setAll] = useState(!few.length || few.length === fields.length)
+  const shown = all ? fields : few
   const [date, setDate] = useState(source?.d || todayISO())
   const [values, setValues] = useState(() => Object.fromEntries(fields.map(f => [f.key, shownValue(source, f, lengthKey(S))])))
 
@@ -96,14 +118,15 @@ function MeasurementLog({ sourceDate, close }) {
       <DateField value={date} max={todayISO()} onChange={setDate} label={t('Date')} />
     </label>
     {fields.length ? <div className="measure-form">
-      {fields.map(field => <label className="measure-field" key={field.key}>
-        <span>{t(field.label)}</span>
+      {shown.map(field => <label className="measure-field" key={field.key}>
+        <span>{t(field.label)}{!source && lastShown(S, field) != null && <small>last {fmtNum(lastShown(S, field))}</small>}</span>
         <span className="measure-input">
           <NumberField nullable value={values[field.key]} onChange={value => setValues(v => ({ ...v, [field.key]: value }))} />
           <i>{fieldUnit(field, lengthKey(S))}</i>
         </span>
       </label>)}
     </div> : <div className="empty small">{t('Choose at least one measurement first.')}</div>}
+    {!all && <Button variant="ghost" className="dim" onClick={() => setAll(true)}>More measurements</Button>}
     <div style={{ height: 14 }} />
     <Button variant="primary" onClick={save} disabled={!fields.length}>{t('Save')}</Button>
     <div style={{ height: 8 }} />

@@ -229,3 +229,10 @@ body.resting:has(.calm) #toast{bottom:calc(240px + var(--sab))}
     padding:14px max(32px,calc(50vw - 280px)) calc(28px + var(--sab));
   }
 }
+
+/* Log, on Me: weight, measurements, photo, each with when it was last done. */
+.log-rows{margin:6px 0 14px}
+.log-rows button{display:flex;justify-content:space-between;align-items:center;gap:16px;width:100%;min-height:64px;padding:8px 2px;border:0;border-bottom:1px solid var(--calm-hair,var(--sep));background:none;font:inherit;font-size:1.125rem;color:var(--label);text-align:start;cursor:pointer}
+.log-rows button:last-child{border-bottom:0}
+.log-rows small{flex:none;font-size:.9375rem;color:var(--label-2)}
+.measure-field small{display:block;font-size:.8125rem;color:var(--label-2)}

@@ -217,30 +217,12 @@ export function AddPhotosSheet({ items, close, save }) {
   </>
 }
 
-export default function ProgressPhotos() {
-  const nav = useNavigate()
-  const S = useStore(s => s.S)
+/** Adding progress photos, from any screen: `open()` shows the phone's own picker, `input` has to be on the
+ *  screen that stays (not in a sheet that closes), and the sheet asks for the day. */
+export function useAddPhotos() {
   const update = useStore(s => s.update)
-  const photos = useMemo(() => progressPhotosOf(S), [S.workouts, S.dayPhotos])
-  const groups = useMemo(() => groupByDate(photos), [photos])
-  const [comparing, setComparing] = useState(false)
-  const [picked, setPicked] = useState([])   // up to 2 photo keys, in tap order
   const { pick, busy, canAdd, showAdd } = useMediaPicker()
   const fileRef = useRef(null)
-
-  const toggle = p => setPicked(cur => {
-    if (cur.includes(p.key)) return cur.filter(k => k !== p.key)
-    return cur.length >= 2 ? [cur[1], p.key] : [...cur, p.key]
-  })
-  const cancelCompare = () => { setComparing(false); setPicked([]) }
-  const runCompare = () => {
-    if (picked.length !== 2) return
-    const [ha, hb] = picked
-    const a = photos.find(p => p.key === ha)
-    const b = photos.find(p => p.key === hb)
-    cancelCompare()
-    if (a && b) openProgressCompare(a, b)
-  }
   // Several photos at once (#557), each filed under the day it was taken where its EXIF says so,
   // else under the day picked in the sheet (today unless changed); see fileProgressPhoto.
   const user = useStore(s => s.user)
@@ -272,7 +254,32 @@ export default function ProgressPhotos() {
     if (n.added) { toast(tn('{0} photo added', '{0} photos added', n.added)); syncMedia({ force: true }) }
     if (n.noRoom) toast(t('Your server keeps photos only on days with a workout. An update lets it keep them for any day.'))
   }
+  return { open: () => fileRef.current?.click(), busy, canAdd, showAdd,
+    input: <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onFiles} /> }
+}
 
+export default function ProgressPhotos() {
+  const nav = useNavigate()
+  const S = useStore(s => s.S)
+  const photos = useMemo(() => progressPhotosOf(S), [S.workouts, S.dayPhotos])
+  const groups = useMemo(() => groupByDate(photos), [photos])
+  const [comparing, setComparing] = useState(false)
+  const [picked, setPicked] = useState([])   // up to 2 photo keys, in tap order
+  const { open, busy, canAdd, showAdd, input } = useAddPhotos()
+
+  const toggle = p => setPicked(cur => {
+    if (cur.includes(p.key)) return cur.filter(k => k !== p.key)
+    return cur.length >= 2 ? [cur[1], p.key] : [...cur, p.key]
+  })
+  const cancelCompare = () => { setComparing(false); setPicked([]) }
+  const runCompare = () => {
+    if (picked.length !== 2) return
+    const [ha, hb] = picked
+    const a = photos.find(p => p.key === ha)
+    const b = photos.find(p => p.key === hb)
+    cancelCompare()
+    if (a && b) openProgressCompare(a, b)
+  }
   return <>
     <div className="hdr"><button className="iconbtn" data-back="/stats" onClick={() => nav('/stats')} aria-label={t('Progress')}><Icon name="chevronLeft" /></button>
       <div style={{ flex: 1, marginInlineStart: 12 }}><h1>{t('Progress photos')}</h1>
@@ -284,10 +291,10 @@ export default function ProgressPhotos() {
 
     {!comparing && groups.length >= 2 && <Button variant="primary" style={{ marginBottom: 12 }} onClick={() => nav('/photo-timeline')}>Open the timeline</Button>}
     {!comparing && showAdd && <div className="row" style={{ marginBottom: 16 }}>
-      <Button icon={busy ? 'image' : 'camera'} disabled={!canAdd || busy} onClick={() => fileRef.current?.click()}>
+      <Button icon={busy ? 'image' : 'camera'} disabled={!canAdd || busy} onClick={open}>
         {busy ? t('Loading…') : t('Add photos')}
       </Button>
-      <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onFiles} />
+      {input}
     </div>}
 
     {comparing && <div className="small dim" style={{ margin: '0 0 12px' }}>

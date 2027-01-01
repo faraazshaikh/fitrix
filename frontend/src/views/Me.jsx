@@ -1,4 +1,4 @@
-// Me: the weight, its line, and one button. Drag along the line and the number, the week and that
+// Me: the weight, its line, and one button, Log. Drag along the line and the number, the week and that
 // time's progress photo go with it. Coach and Settings are two words at the top. English only.
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -6,9 +6,9 @@ import { useStore } from '../store/useStore.js'
 import { fmtNum, todayISO } from '../lib/format.js'
 import { isOn } from '../lib/modules.js'
 import { coachAvailable } from '../lib/coach.js'
-import { bwSheet } from '../sheets.jsx'
+import { logSheet } from '../components/LogSheet.jsx'
 import { useMediaUrl } from '../components/CustomMedia.jsx'
-import { progressPhotosOf } from './ProgressPhotos.jsx'
+import { progressPhotosOf, useAddPhotos } from './ProgressPhotos.jsx'
 
 const W = 326, H = 120, PAD = 8, DAY = 86400000
 const short = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
@@ -47,6 +47,7 @@ export default function Me() {
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const config = useStore(s => s.config)
+  const { open, busy, canAdd, showAdd, input } = useAddPhotos()
   const line = useMemo(() => weightLine(S.bodyweight), [S.bodyweight])
   const photos = useMemo(() => (isOn(S, 'body') ? progressPhotosOf(S) : []), [S.workouts, S.dayPhotos, S.modules])
   const [pick, setPick] = useState(null)
@@ -66,7 +67,7 @@ export default function Me() {
     </div>
     <div className="calm-mid">
       {!p ? <><h1 className="calm-title">{last ? fmtNum(last.w) + ' ' + S.unit : 'No weight yet'}</h1>
-        <p className="calm-label">{last ? 'Last weighed ' + short(last.d) : 'Weigh in to start your line.'}</p></>
+        <p className="calm-label">{last ? 'Last weighed ' + short(last.d) : 'Log your weight to start your line.'}</p></>
         : <>
           <div className="calm-pair"><div><h1 className="calm-num">{fmtNum(p.w)}</h1><p className="calm-label">{S.unit}, {whenText(p.d)}</p></div>{photo && <Photo p={photo} open={() => nav('/photo-timeline')} />}</div>
           {line.length > 1 && <div className="calm-drag">
@@ -81,6 +82,7 @@ export default function Me() {
       <button type="button" className="calm-link quiet" onClick={() => nav('/stats')}>
         {line.length > 1 && i > 0 && diff ? `${diff < 0 ? 'Down' : 'Up'} ${fmtNum(Math.abs(diff))} ${S.unit} since ${short(line[0].d)} ›` : 'See all progress ›'}</button>
     </div>
-    <button type="button" className="calm-do" onClick={() => bwSheet()}>Weigh in</button>
+    <button type="button" className="calm-do" disabled={busy} onClick={() => logSheet({ addPhoto: isOn(S, 'body') && showAdd && canAdd ? open : null })}>{busy ? 'Adding…' : 'Log'}</button>
+    {input}
   </div>
 }

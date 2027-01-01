@@ -203,11 +203,29 @@ describe('Me', () => {
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(r, '330'); r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })) })
     expect(host.querySelector('.calm-num').textContent).toBe('82.4'); expect(text()).toContain('Down 0.6 kg since')
   })
-  it('starts empty with Weigh in, and Settings a tap away', async () => {
+  it('starts empty with Log, and Settings a tap away', async () => {
     await show(<Me />, { bodyweight: [] }, { config: {} })
     expect(text()).toContain('No weight yet'); expect(host.querySelector('.calm-drag')).toBeNull(); expect(button('Talk to Coach')).toBeUndefined()
-    await click(button('Weigh in')); expect(useUI.getState().sheets).toHaveLength(1)
+    await click(button('Log')); expect(useUI.getState().sheets).toHaveLength(1)
     await click(button('Settings')); expect(path).toBe('/settings')
+  })
+  it('Log: weight, measurements and photo, each with when it was last done, and each opens its own', async () => {
+    const S = { bodyweight: bw, measurements: [{ d: addDays(today, -1), waist: 86.4, neck: 33, other: [] }], dayPhotos: { ['a'.repeat(64)]: { d: addDays(today, -3), mime: 'image/jpeg', kind: 'image', size: 9 } } }
+    const sheet = async () => { const h = document.createElement('div'); document.body.appendChild(h); const r = createRoot(h), x = useUI.getState().sheets.at(-1); await act(async () => r.render(x.render(() => useUI.getState().closeSheet(x.id)))); return [h, () => { act(() => r.unmount()); h.remove() }] }
+    const row = (h, l) => [...h.querySelectorAll('button')].find(b => b.textContent.startsWith(l))
+    await show(<Me />, S, { config: {} }); await click(button('Log'))
+    let [h, done] = await sheet(); expect(row(h, 'Weight').textContent).toContain('81 kg, today'); expect(row(h, 'Measurements').textContent).toContain('Yesterday')
+    await click(row(h, 'Measurements')); done(); [h, done] = await sheet()
+    // Only what was measured before, with its last value; the rest one tap away.
+    expect(h.querySelectorAll('.measure-field')).toHaveLength(2); expect(h.textContent).toContain('last 34')
+    await click(row(h, 'More measurements')); expect(h.querySelectorAll('.measure-field').length).toBeGreaterThan(6); done()
+    // Measured today already: that one opens, it is not refused.
+    await show(<Me />, { ...S, measurements: [{ d: today, waist: 85, other: [] }] }, { config: {} }); await click(button('Log')); [h, done] = await sheet()
+    await click(row(h, 'Measurements')); done(); [h, done] = await sheet(); expect(h.textContent).toContain('Edit measurements'); done()
+  })
+  it('lastText reads like a person, with the year once it is another one', async () => {
+    const { lastText } = await import('../components/LogSheet.jsx')
+    expect([null, '2027-01-01', '2026-12-31', '2026-12-28', '2026-09-12'].map(d => lastText(d, '2027-01-01'))).toEqual(['Not yet', 'Today', 'Yesterday', '4 days ago', '12 Sept 2026'])
   })
   it('Talk to Coach is there when the server has the Coach', async () => {
     await show(<Me />, { bodyweight: bw }, { config: { coach: { enabled: true } } })

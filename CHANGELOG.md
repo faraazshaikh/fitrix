@@ -6,6 +6,9 @@ tag. Write it for the people using the app: what changed for them, short, no em 
 
 ## Unreleased
 
+**Log, in one place.** Me has one button, Log: your weight, your measurements or a photo, each with when you last
+did it. Measurements start with the ones you usually take and show your last value.
+
 **One Coach for everything.** "Talk to Coach" is now one chat for what you ate, your diet and your workouts. Say
 "swap rice for roti at dinner" and you see the change with its calories next to your target. Say "my shoulder
 hurts, change Monday" or "build me a plan" and Coach works on your workout plan, with what you told Fitrix in the
