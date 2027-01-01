@@ -34,7 +34,7 @@ import { EXIDX } from './exercises.js'
 import { speedUnitOf } from './speed.js'
 
 export const HEALTH_FILE = 'opengym-health.json'
-const OFF = { on: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readDaily: false, daily: {}, dHistory: false, dailyAll: 0, dailyAllowed: '', arrived: null, dailyCut: null, shareWeekly: false, shareError: null }
+const OFF = { on: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readDaily: false, daily: {}, dHistory: false, dailyAll: 0, dailyAllowed: '', arrived: null, dailyFailed: false, dailyCut: null, shareWeekly: false, shareError: null }
 
 // Wrapped in an object, as in rest-alert.js: a Capacitor plugin proxy answers `then`, so a
 // promise resolved with the bare proxy never settles.
@@ -460,12 +460,15 @@ async function readOnce(getState, force, now, applyFn) {
         const back = isoOf(d)
         if (back > floor) fromDay = back
       }
-      let res
+      let res, missed = null
       if (windowed) {
         const reads = []
         for (const [since, until] of readWindows(readSince(fromDay), now)) {
-          reads.push(await p.HC.readDaily(until == null ? { since } : { since, until }))
+          // One week that fails must not cost the others: they are kept, and this one is read again next time.
+          try { reads.push(await p.HC.readDaily(until == null ? { since } : { since, until })) }
+          catch (e) { missed = e; if (e?.code === 'permission' || e?.code === 'unavailable') throw e }
         }
+        if (!reads.length) throw missed
         res = combineReads(reads)
         // Said, not hidden: a type that met a limit even in a week's window is not complete.
         h.dailyCut = res.truncated.length ? res.truncated : null
@@ -474,8 +477,9 @@ async function readOnce(getState, force, now, applyFn) {
       }
       lastDailyRead = now
       h.daily = mergeDaily(h.daily, dailyFromHub(res, { fromDay }), { now })
-      if (all) { h.dailyAll = now; h.dailyAllowed = allowed; h.arrived = { ...arrivedOf(res), since: fromDay, at: now } }
-    } catch (e) { fail(e) }
+      h.dailyFailed = !!missed
+      if (all && !missed) { h.dailyAll = now; h.dailyAllowed = allowed; h.arrived = { ...arrivedOf(res), since: fromDay, at: now } }
+    } catch (e) { fail(e); h.dailyFailed = error === 'failed' }
     if (h.shareWeekly) h.shareError = await sendWeekly(h.daily)
   }
 

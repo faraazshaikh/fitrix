@@ -281,9 +281,9 @@ describe('Settings: what is not allowed yet', () => {
     expect(mocks.readDailyNow).toHaveBeenCalledTimes(1); expect(row('Not allowed yet')).toBeFalsy()
   })
   it('what the phone handed over, in words', async () => {
-    on({ ...all, calories: false }); mocks.health.arrived = { since: '2026-10-03', apps: ['com.xiaomi.wearable', 'com.google.android.gms'], kinds: { steps: { n: 90, days: 30 }, sleep: { n: 1, days: 1 }, hr: { n: 1204, days: 3 }, cal: { n: 0, days: 0 } } }
+    on({ ...all, calories: false }); mocks.health.arrived = { since: '2026-10-03', apps: ['com.android.healthconnect.phone.jd786bb4f8a8', 'com.xiaomi.wearable', 'com.android.healthconnect.phone.j67a92b9cc'], kinds: { steps: { n: 90, days: 30 }, sleep: { n: 1, days: 1 }, hr: { n: 1204, days: 3 }, cal: { n: 0, days: 0 } } }
     await mount(); const r = row('What your phone handed over').textContent
-    expect(r).toContain('Since 3 Oct: steps 30 days, sleep 1 day, heart rate 3 days (1,204 readings), calories not allowed, distance nothing'); expect(r).toContain('From Mi Fitness, your phone.')
+    expect(r).toContain('Since 3 Oct: steps 30 days, sleep 1 day, heart rate 3 days (1,204 readings), calories not allowed, distance nothing'); expect(r).toContain('From your phone, Mi Fitness.')
   })
   it('only the extras missing: said without a warning; nothing missing: nothing', async () => {
     on({ ...all, distance: false }); await mount(); expect(row('Not allowed yet')).toBeFalsy(); expect(row('Read more from Health Connect').textContent).toContain('Also distance.')

@@ -27,6 +27,7 @@ vi.mock('@capacitor/core', () => ({
     requestPermissions: async arg => { h.calls.push(['request', arg]); return { granted: false, read: { ...h.read, ...(h.v2 ? { history: h.grantHistory !== false } : {}) } } },
     readDaily: async arg => {
       h.calls.push(['readDaily', arg])
+      if (h.failOnce) { h.failOnce = false; throw Object.assign(new Error('busy'), { code: 'failed' }) }
       if (h.fail) throw Object.assign(new Error('no'), { code: h.fail })
       if (h.v2) return { origins: ['com.xiaomi.wearable'], ...h.raw, truncated: h.cut || [] }
       return { origins: ['com.xiaomi.wearable'], ...h.raw }
@@ -140,6 +141,11 @@ describe('what a band hands over late', () => {
     h.calls = []; await later(12 * 3600e3)
     expect(Date.now() - Math.min(...reads().map(c => c[1].since))).toBeGreaterThan(29 * 86400e3)
     expect(file().daily['2026-10-09'].sleep).toBe(420); expect(file().daily['2026-10-14'].steps).toBe(9100)
+  })
+  it('a week Health Connect does not answer for costs only that week, is said, and is read again', async () => {
+    h.v2 = true; h.grantHistory = false; h.failOnce = true
+    await hs.enableRead('daily', getState); expect(file().dailyFailed).toBe(true); expect(file().daily['2026-10-14'].steps).toBe(9100); expect(file().dailyAll).toBe(0)
+    h.calls = []; await hs.readDailyNow(getState); expect(file().dailyFailed).toBe(false); expect(Date.now() - Math.min(...reads().map(c => c[1].since))).toBeGreaterThan(29 * 86400e3)
   })
   it('keeps a count of what came, for the settings screen: days and readings, no values', async () => {
     h.v2 = true; h.grantHistory = false; h.raw.hr = [[at('2026-10-14', 8), 61, 0], [at('2026-10-14', 9), 63, 0]]

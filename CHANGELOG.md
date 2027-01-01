@@ -12,7 +12,8 @@ never reaches you. Say "I was 83.4, waist 34" and save each with a tap. Coach as
 because this is more than before.
 
 **What your phone handed over.** Settings, Health Connect now says on how many days each number came and from which
-apps, so a missing one is easy to trace.
+apps, so a missing one is easy to trace. If Health Connect does not answer for a week, the other weeks still come, and
+Fitrix says so.
 
 **Log, in one place.** Me has one button, Log: your weight, your measurements or a photo, each with when you last
 did it. Measurements start with the ones you usually take and show your last value.

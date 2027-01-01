@@ -1847,7 +1847,8 @@ const APP_WORD = { 'com.xiaomi.wearable': 'Mi Fitness', 'com.mi.health': 'Mi Fit
 export function arrivedText({ kinds, apps, since }, st) {
   const days = n => n + (n === 1 ? ' day' : ' days')
   const line = ARRIVED.map(([k, word, perm]) => { const x = kinds?.[k] || { n: 0, days: 0 }; return word + ' ' + (st?.read?.[perm] === false ? 'not allowed' : !x.n ? 'nothing' : k === 'hr' ? `${days(x.days)} (${x.n.toLocaleString('en-GB')} readings)` : days(x.days)) }).join(', ')
-  const from = [...new Set((apps || []).map(a => APP_WORD[a] || a))]
+  // The phone's own step counter writes under a name of its own on every phone.
+  const from = [...new Set((apps || []).map(a => APP_WORD[a] || (/^com\.android\.healthconnect\.phone/.test(a) ? 'your phone' : a)))]
   return `Since ${new Date(since + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${line}.${from.length ? ' From ' + from.join(', ') + '.' : ''}`
 }
 
@@ -2026,6 +2027,8 @@ function HealthConnectCard({ S, toast, android, page = false }) {
         subtitle={mainMissing ? `Your phone may have ${missing.length > 1 ? 'these' : 'them'}, but Fitrix can’t read ${missing.length > 1 ? 'these' : 'them'}${missing.some(k => !MAIN_KINDS.includes(k)) ? ', nor ' + listOf(missing.filter(k => !MAIN_KINDS.includes(k))) : ''}. Tap, then choose Allow all.` : 'Also ' + listOf(missing) + '. Each is optional.'}
         accessory="chevron" onClick={allowMore} />}
       {!ios && h.readDaily && h.arrived && <Row icon="list" iconTint="var(--blue)" title="What your phone handed over" subtitle={arrivedText(h.arrived, st)} />}
+      {!ios && h.readDaily && h.dailyFailed && <Row icon="warning" iconTint="var(--orange)" title="The last read was not complete"
+        subtitle="Health Connect did not answer for some days, so older numbers are shown for them. Fitrix tries again when you next open it." />}
       {!ios && h.readDaily && h.dailyCut && <Row icon="info" iconTint="var(--orange)" title="Some days may be incomplete"
         subtitle="Health Connect held more than one read takes for a week, so a few numbers may be low. The rest are right." />}
       {!ios && h.readDaily && user && <Row icon="chart" iconTint="var(--blue)" title="Keep weekly averages on my Fitrix server"
