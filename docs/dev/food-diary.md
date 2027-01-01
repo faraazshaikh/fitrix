@@ -41,7 +41,8 @@ not used (NIN requires written permission). Open Food Facts (ODbL) would be the 
 The INDB is mostly cooked dishes. About 200 everyday basics (fruit, nuts, milk, plain meat and fish, bread,
 vegetables) come from the USDA's FoodData Central, SR Legacy, which is in the public domain (CC0), so they
 are in the repository. `scripts/build-basic-foods.mjs` picks and names them; every number is the USDA's. They
-join the list once it is imported. It has no jaggery and no chicken biryani: those are for "our foods".
+join the list once it is imported. Plain paneer is in neither: it comes from the UK's CoFID 2021 (Open Government
+Licence v3.0, so it may be committed, and the credit line names it). It has no jaggery and no chicken biryani: those are for "our foods".
 Two INDB entries that count far too little (a boiled egg weighed with its water, a banana weighed with its
 skin) cannot be found any more; what was logged with them still opens.
 

@@ -169,6 +169,13 @@ test('the basics carry the allergies their name points to', () => {
   assert.ok(may('Prawns').includes('shellfish')); assert.ok(may('Egg, boiled').includes('eggs')); assert.deepEqual(may('Apple'), []);
 });
 
+test('paneer is paneer, not cottage cheese', () => {
+  const list = [{ name: 'Paneer, apple and pineapple salad' }, { name: 'Paneer soup' }, ...BASIC_FOODS], f = searchFoods(list, 'paneer')[0];
+  assert.equal(f.name, 'Paneer, plain'); assert.ok(f.per100.kcal > 250 && f.per100.p > 15);
+  assert.equal(searchFoods(list, 'paneer, raw')[0]?.name ?? 'Paneer, plain', 'Paneer, plain');
+  assert.ok(allergensOf(f.name).includes('dairy'));
+});
+
 test('the plain food comes before what is made of it, and no word means two foods', () => {
   const list = [{ name: 'Apple mousse' }, { name: 'Apple cake (Seb ka cake)' }, { name: 'Apple, raw, with skin' }, { name: 'Almond soup (Badam ka soup)' }, { name: 'Almonds (badam), raw' }];
   for (const [q, want] of [['apple', 'Apple, raw, with skin'], ['apples', 'Apple, raw, with skin'], ['almond', 'Almonds (badam), raw'], ['badam', 'Almonds (badam), raw'], ['apple cake', 'Apple cake (Seb ka cake)']]) assert.equal(searchFoods(list, q)[0]?.name, want, q);

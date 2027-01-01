@@ -13,6 +13,8 @@ setup. Both in one message works too. Nothing changes until you tap, and Undo pu
 diet under the lowest amount Fitrix suggests. The weekly check-in is one tap from the chat, and so is everything
 Coach suggested before.
 
+**Plain paneer is in the food list.** Coach used cottage cheese for it, which has a third of the calories.
+
 **No more false warning.** With a resistance band exercise in the plan, every suggestion said your plan had changed
 in the meantime. It no longer does.
 

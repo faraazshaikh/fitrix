@@ -279,8 +279,16 @@ const ROWS = [
 ${out.join('\n')}
 ];
 
-export const BASIC_FOODS = ROWS.map(([id, name, kcal, p, c, f, fib, unit, g]) => ({
-  id: 'fdc:' + id, name, src: 'fdc', per100: { kcal, p, c, f, fib }, ...(unit ? { serving: { unit, g } } : {}),
-}));
+// Plain foods neither of those has. Paneer: McCance and Widdowson's Composition of Foods Integrated Dataset 2021,
+// Public Health England, Crown copyright, Open Government Licence v3.0. Without it "paneer" became cottage
+// cheese, which has a third of the calories.
+const UK_ROWS = [
+  ["paneer", "Paneer, plain", 328, 26, 0.9, 25, 0], // Cheese, paneer
+];
+
+const food = src => ([id, name, kcal, p, c, f, fib, unit, g]) => ({
+  id: src + ':' + id, name, src, per100: { kcal, p, c, f, fib }, ...(unit ? { serving: { unit, g } } : {}),
+});
+export const BASIC_FOODS = [...ROWS.map(food('fdc')), ...UK_ROWS.map(food('cofid'))];
 `)
 console.log(`${out.length} foods`)

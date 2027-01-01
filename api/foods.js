@@ -14,7 +14,7 @@ import { BASIC_FOODS } from './basic-foods.js';
 
 export const INDB_REPO = 'https://raw.githubusercontent.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-/main/';
 export const INDB_FILES = { indb: 'INDB.xlsx', usda: 'US_fct.xlsx', ukfct: 'UK_fct.xlsx' };
-export const CREDIT = 'Indian Nutrient Databank (Vijayakumar et al., 2024), with its USDA and UK tables, and USDA FoodData Central';
+export const CREDIT = 'Indian Nutrient Databank (Vijayakumar et al., 2024), with its USDA and UK tables, USDA FoodData Central, and McCance and Widdowson\'s Composition of Foods 2021 (Open Government Licence v3.0)';
 
 import { UNITS, UNIT_LABEL, gramsFor, macrosFor } from './food-core.js';
 export { UNITS, UNIT_LABEL, gramsFor, macrosFor };
