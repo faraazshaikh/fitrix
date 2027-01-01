@@ -75,3 +75,9 @@ test('how they are doing is a question; the check-in only by its name', () => {
   assert.equal(k('checkin', 'How am I doing?'), 'question'); assert.equal(k('checkin', 'how was my week'), 'question'); assert.equal(k('checkin', 'start my weekly check in'), 'checkin');
   assert.equal(readSort(JSON.stringify({ wants: [{ kind: 'question', text: 'a' }, { kind: 'checkin', text: 'how was my week' }], redFlag: null }), 'x').wants.length, 1);
 });
+
+test('sleep goes along in hours and minutes, with the week it is from', () => {
+  const b = facts({ recovery: { week: '2026-12-21', sleep: 399, rhr: null, rhrBaseline: null, steps: 10097 } });
+  assert.deepEqual(b.band, { weekStarting: '2026-12-21', sleepAverage: '6 h 39 min', restingHr: null, restingHrUsual: null, stepsAvg: 10097 });
+  assert.deepEqual(readAnswer(A('Your sleep averaged 6 hours 39 minutes in the week of 21 December.'), { facts: b, asked: 'x' }).wrong, []);
+});

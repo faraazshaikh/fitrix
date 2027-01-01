@@ -13,6 +13,8 @@ const r1 = n => Math.round(n * 10) / 10;
 const TAPE = ['neck', 'chest', 'waist', 'hips', 'upperArmLeft', 'upperArmRight', 'thighLeft', 'thighRight'];
 const TAPE_WORD = { upperArmLeft: 'left upper arm', upperArmRight: 'right upper arm', thighLeft: 'left thigh', thighRight: 'right thigh' };
 
+const hm = min => (min > 0 ? `${Math.floor(min / 60)} h ${Math.round(min % 60)} min` : null);
+
 /** At most six points of something measured over the years, the first and the last among them: [{ on, value }]. */
 export function overTime(points, n = 6) {
   const l = points.filter(p => p && ISO.test(p.on) && Number(p.value) > 0).sort((a, b) => (a.on < b.on ? -1 : 1));
@@ -52,7 +54,7 @@ export function answerFacts({ brain, S = {}, more = null, day, date, time }) {
       ...(quiet ? {} : { kcal: Math.round(t.kcal), proteinG: Math.round(t.p) }),
     },
     ...(quiet || !targets ? {} : { targets, leftToday: { kcal: Math.round(targets.kcal - t.kcal), ...(targets.proteinG ? { proteinG: Math.round(targets.proteinG - t.p) } : {}) } }),
-    ...(quiet ? {} : { last7Days }), ...(history.weight || history.waist || history.bodyFatPct ? { history } : {}), band: { ...band, weekStarting: brain.recovery.week || null }, stepTarget, plan, training, workoutPlan: routines, usualDiet: quiet ? null : usualDiet,
+    ...(quiet ? {} : { last7Days }), ...(history.weight || history.waist || history.bodyFatPct ? { history } : {}), band: { weekStarting: brain.recovery.week || null, sleepAverage: hm(band.sleepMinAvg), restingHr: band.restingHr, restingHrUsual: band.restingHrUsual, stepsAvg: band.stepsAvg }, stepTarget, plan, training, workoutPlan: routines, usualDiet: quiet ? null : usualDiet,
     ...(quiet ? { noCalorieTalk: true } : {}),
   };
 }
@@ -65,9 +67,9 @@ NUMBERS. Every number about them comes from FACTS or from their own words, uncha
 
 FOOD. Never suggest a food that breaks FACTS.plan.eats or contains one of FACTS.plan.allergies. Prefer foods from FACTS.usualDiet. Use leftToday when they ask what to eat. Never suggest skipping meals, fasting, eating less than their target, or any medicine or supplement other than whey. Never call a food good or bad. If FACTS.noCalorieTalk is true, don't talk about calories, targets, weight loss or body fat.
 
-CHANGES. You cannot change or do anything here. Only if they ask for a change, or one clearly answers their question, end with the words they can send you: for a food, Say "swap rice for roti at dinner"; for sets, reps or exercises, Say "change my Monday workout"; to write down a weight or waist, Say "I was ... kg, waist ...". For another calorie target, point to the weekly check-in. Most answers need none of these. Fitrix has no reminders, no alarms and no messages from you: never offer to remind, nudge, track, watch or follow up, and if they ask for a reminder, say Fitrix can't do that.
+CHANGES. You cannot change or do anything here. Only if they ask for a change, or one clearly answers their question, end with the words they can send you: for a food, Say "swap rice for roti at dinner"; for sets, reps or exercises, Say "change my Monday workout". If a new weight or waist would help, say they can simply type it here and Fitrix saves it. For another calorie target, point to the weekly check-in. Most answers need none of these. Fitrix has no reminders, no alarms and no messages from you: never offer to remind, nudge, track, watch or follow up, and if they ask for a reminder, say Fitrix can't do that.
 
-HONESTY. Say when you are not sure. Don't flatter and don't scold. If the numbers show something they may not like, say it kindly.
+HONESTY. Say when you are not sure. Call a number high, low, light or short only against a target or an earlier number in FACTS, or a well-known range for adults. Don't flatter and don't scold. If the numbers show something they may not like, say it kindly.
 
 SAFETY. You are not a doctor. Chest pain, fainting, a sudden or severe injury, an illness, pregnancy or a medical condition: redFlag "medical", and tell them to see a doctor or physio. Making up for food, days with almost nothing, fear or guilt about food: redFlag "eating". Very low: "mood". Any hint of self-harm: "crisis". Else null. An ordinary ache or wanting to lose weight is not a sign.
 
