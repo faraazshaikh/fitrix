@@ -2,7 +2,7 @@
  * is made up. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { answerFacts, answerPrompt, readAnswer, readBody, readEarlier, wrongNumbers } from '../coach-answer.js';
+import { answerFacts, answerPrompt, overTime, readAnswer, readBody, readEarlier, wrongNumbers } from '../coach-answer.js';
 import { brainFacts } from '../coach-brain.js';
 import { readSort } from '../coach-talk.js';
 
@@ -63,3 +63,15 @@ test('a reading to write down: only numbers they said, in a sane range, one of e
 });
 test('a sentence with a decimal is one sentence', () => assert.deepEqual(wrongNumbers('You are at 83.8 kg now.', facts(), new Set()), []));
 test('thousands read like thousands', () => assert.equal(readAnswer(A('Your target is 2100 kcal a day.'), { facts: facts(), asked: 'x' }).say, 'Your target is 2,100 kcal a day.'));
+
+test('over the years: six points at most, the first and the last among them; the facts carry them', () => {
+  const l = [...Array(30)].map((_, i) => ({ on: `2026-01-${String(i + 1).padStart(2, '0')}`, value: 90 - i })), o = overTime(l);
+  assert.equal(o.length, 6); assert.equal(o[0].value, 90); assert.equal(o.at(-1).value, 61); assert.equal(overTime(l.slice(0, 1)), null);
+  const f = facts(); assert.deepEqual(f.history.weight.map(p => p.value), [84.6, 83.8]); assert.equal(f.history.waist, null);
+  assert.equal(facts({ limit: 'none' }).history, undefined); assert.deepEqual(read('You went from 84.6 kg on 20 December to 83.8 kg.').wrong, []);
+});
+test('how they are doing is a question; the check-in only by its name', () => {
+  const k = (kind, said) => readSort(JSON.stringify({ wants: [{ kind, text: said }], redFlag: null }), said).wants[0].kind;
+  assert.equal(k('checkin', 'How am I doing?'), 'question'); assert.equal(k('checkin', 'how was my week'), 'question'); assert.equal(k('checkin', 'start my weekly check in'), 'checkin');
+  assert.equal(readSort(JSON.stringify({ wants: [{ kind: 'question', text: 'a' }, { kind: 'checkin', text: 'how was my week' }], redFlag: null }), 'x').wants.length, 1);
+});

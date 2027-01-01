@@ -1841,6 +1841,16 @@ const MAIN_KINDS = ['steps', 'sleep', 'heartRate', 'calories']
 const notAllowed = st => Object.keys(KIND_WORD).filter(k => st?.read?.[k] === false && (k !== 'history' || st.history))
 const listOf = kinds => { const w = kinds.map(k => KIND_WORD[k]); return w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w.at(-1) : w[0] || '' }
 
+const ARRIVED = [['steps', 'steps', 'steps'], ['sleep', 'sleep', 'sleep'], ['hr', 'heart rate', 'heartRate'], ['cal', 'calories', 'calories'], ['dist', 'distance', 'distance'], ['ex', 'workouts', 'workouts'], ['spo2', 'blood oxygen', 'oxygen']]
+const APP_WORD = { 'com.xiaomi.wearable': 'Mi Fitness', 'com.mi.health': 'Mi Fitness', 'com.google.android.apps.fitness': 'Google Fit', 'com.fitbit.FitbitMobile': 'Google Health', 'com.google.android.gms': 'your phone', android: 'your phone', 'com.huami.watch.hmwatchmanager': 'Zepp', 'com.sec.android.app.shealth': 'Samsung Health' }
+/** In words: on how many days each number came, since when and from which apps. */
+export function arrivedText({ kinds, apps, since }, st) {
+  const days = n => n + (n === 1 ? ' day' : ' days')
+  const line = ARRIVED.map(([k, word, perm]) => { const x = kinds?.[k] || { n: 0, days: 0 }; return word + ' ' + (st?.read?.[perm] === false ? 'not allowed' : !x.n ? 'nothing' : k === 'hr' ? `${days(x.days)} (${x.n.toLocaleString('en-GB')} readings)` : days(x.days)) }).join(', ')
+  const from = [...new Set((apps || []).map(a => APP_WORD[a] || a))]
+  return `Since ${new Date(since + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}: ${line}.${from.length ? ' From ' + from.join(', ') + '.' : ''}`
+}
+
 const HEALTH_COPY = {
   android: () => ({
     section: t('Health Connect'), write: t('Write to Health Connect'), open: t('Open Health Connect'),
@@ -2013,8 +2023,9 @@ function HealthConnectCard({ S, toast, android, page = false }) {
       </Row>}
       {!ios && missing.length > 0 && <Row icon={mainMissing ? 'warning' : 'plus'} iconTint={mainMissing ? 'var(--orange)' : 'var(--green)'}
         title={mainMissing ? 'Not allowed yet: ' + listOf(missing.filter(k => MAIN_KINDS.includes(k))) : 'Read more from Health Connect'}
-        subtitle={mainMissing ? 'Your phone may have these, but Fitrix can’t read them. Tap, then choose Allow all.' : 'Also ' + listOf(missing) + '. Each is optional.'}
+        subtitle={mainMissing ? `Your phone may have ${missing.length > 1 ? 'these' : 'them'}, but Fitrix can’t read ${missing.length > 1 ? 'these' : 'them'}${missing.some(k => !MAIN_KINDS.includes(k)) ? ', nor ' + listOf(missing.filter(k => !MAIN_KINDS.includes(k))) : ''}. Tap, then choose Allow all.` : 'Also ' + listOf(missing) + '. Each is optional.'}
         accessory="chevron" onClick={allowMore} />}
+      {!ios && h.readDaily && h.arrived && <Row icon="list" iconTint="var(--blue)" title="What your phone handed over" subtitle={arrivedText(h.arrived, st)} />}
       {!ios && h.readDaily && h.dailyCut && <Row icon="info" iconTint="var(--orange)" title="Some days may be incomplete"
         subtitle="Health Connect held more than one read takes for a week, so a few numbers may be low. The rest are right." />}
       {!ios && h.readDaily && user && <Row icon="chart" iconTint="var(--blue)" title="Keep weekly averages on my Fitrix server"

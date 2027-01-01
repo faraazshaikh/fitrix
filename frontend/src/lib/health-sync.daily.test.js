@@ -141,6 +141,11 @@ describe('what a band hands over late', () => {
     expect(Date.now() - Math.min(...reads().map(c => c[1].since))).toBeGreaterThan(29 * 86400e3)
     expect(file().daily['2026-10-09'].sleep).toBe(420); expect(file().daily['2026-10-14'].steps).toBe(9100)
   })
+  it('keeps a count of what came, for the settings screen: days and readings, no values', async () => {
+    h.v2 = true; h.grantHistory = false; h.raw.hr = [[at('2026-10-14', 8), 61, 0], [at('2026-10-14', 9), 63, 0]]
+    await hs.enableRead('daily', getState); const a = file().arrived
+    expect(a.kinds.hr).toEqual({ n: 2, days: 1 }); expect(a.kinds.steps.days).toBe(2); expect(a.kinds.cal).toEqual({ n: 0, days: 0 }); expect(a.apps).toEqual(['com.xiaomi.wearable']); expect(JSON.stringify(a)).not.toContain('61')
+  })
   it('heart rate allowed later: the whole month comes at once, not from yesterday', async () => {
     h.v2 = true; h.grantHistory = false; h.read.calories = false; h.raw.cal = []
     await hs.enableRead('daily', getState)

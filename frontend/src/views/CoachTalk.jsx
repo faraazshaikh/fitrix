@@ -300,7 +300,7 @@ export default function CoachTalk({ food = false }) {
       {!undo && !busy && back === 'plan' && canRevert(S) && <button type="button" className="qchip meal-undo" onClick={takeBackPlan}>Undo</button>}
 
       {!food && turns.length === 1 && !pending && !job && <div className="talk-start">
-        <button type="button" className="qchip" onClick={() => send({ text: 'How am I doing?' })}>How am I doing?</button>
+        <button type="button" className="qchip" onClick={() => send({ text: 'How am I doing?' }, false, [{ kind: 'question', text: 'How am I doing?' }])}>How am I doing?</button>
         {START.map(([w, line]) => <button key={w} type="button" className="qchip" onClick={() => coach(line)}>{w}</button>)}
         <button type="button" className="qchip" onClick={() => coach(real ? 'What should change? For example: my shoulder hurts, or make Friday shorter. I can also build you a new plan.' : 'Say “build me a plan”, or tell me what you want from your training.')}>Change my workouts</button>
         <button type="button" className="qchip" onClick={() => nav('/coach/checkin')}>Weekly check-in</button>

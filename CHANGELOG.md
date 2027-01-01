@@ -11,6 +11,9 @@ targets, weight, measurements, sleep, steps and plan. Every number about you com
 never reaches you. Say "I was 83.4, waist 34" and save each with a tap. Coach asks for your go-ahead once more,
 because this is more than before.
 
+**What your phone handed over.** Settings, Health Connect now says on how many days each number came and from which
+apps, so a missing one is easy to trace.
+
 **Log, in one place.** Me has one button, Log: your weight, your measurements or a photo, each with when you last
 did it. Measurements start with the ones you usually take and show your last value.
 

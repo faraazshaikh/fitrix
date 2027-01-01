@@ -43,9 +43,9 @@ KINDS
 "plan": they want a whole new workout plan made.
 "workout": they want something in their workout plan changed: an exercise, sets, reps, the days, how long it takes, or because something hurts. "my shoulder hurts, change Monday".
 "target": they want another daily calorie or protein number.
-"checkin": they want their weekly check-in, or to go through how their week went.
+"checkin": only when they name the check-in: "start my weekly check-in".
 "body": they tell their weight or a body measurement they took, so it can be written down. "83.4 this morning", "waist 34 inches". Give each reading in "numbers", with the number exactly as they wrote it. Not when they ask about it, or say what they want to weigh.
-"question": anything else, also a question about food, training or sleep that asks for no change.
+"question": anything else, also a question about food, training or sleep that asks for no change, and how they are doing: "how am I doing?", "how was my week?", "is my weight going down?".
 
 OPEN says what is on the screen, waiting for their yes. A short message that only makes sense there ("make it 3", "no, brown rice", "not on Friday") is of that kind: meal is "ate", diet is "diet", plan is "plan", workout is "workout".
 
@@ -68,8 +68,11 @@ export function readSort(text, said) {
     if (!w || !KINDS.includes(w.kind) || seen.has(w.kind) || wants.length >= 3) continue;
     seen.add(w.kind);
     // A reading without a number they said is a question after all.
-    const numbers = w.kind === 'body' ? readBody(w.numbers, said) : null;
-    wants.push({ kind: numbers && !numbers.length ? 'question' : w.kind, text: clean(w.text, 1000), ...(numbers && numbers.length ? { numbers } : {}) });
+    const kind = w.kind === 'checkin' && !/check|\breview\b/i.test(w.text || said) ? 'question' : w.kind;
+    if (kind !== w.kind && seen.has(kind)) continue;
+    seen.add(kind);
+    const numbers = kind === 'body' ? readBody(w.numbers, said) : null;
+    wants.push({ kind: numbers && !numbers.length ? 'question' : kind, text: clean(w.text, 1000), ...(numbers && numbers.length ? { numbers } : {}) });
   }
   if (wants.length === 1) wants[0].text = said;
   for (const w of wants) if (!w.text) w.text = said;

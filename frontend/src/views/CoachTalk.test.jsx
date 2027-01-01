@@ -133,5 +133,5 @@ it('a weight and a waist they say are saved with a tap each, not before', async 
   expect(S().measurements).toHaveLength(0); await click('Save Waist 34 in'); expect(S().measurements.at(-1).waist).toBeCloseTo(86.4, 1); expect(button('Save Waist 34 in')).toBeFalsy()
 })
 it('How am I doing? is one tap', async () => {
-  server.wants = [{ kind: 'question', text: 'How am I doing?' }]; await mount(); await click('How am I doing?'); expect(sent('/api/coach/answer')[0].text).toBe('How am I doing?')
+  server.wants = [{ kind: 'question', text: 'How am I doing?' }]; await mount(); await click('How am I doing?'); expect(sent('/api/coach/talk')).toHaveLength(0); expect(sent('/api/coach/answer')[0].text).toBe('How am I doing?')
 })

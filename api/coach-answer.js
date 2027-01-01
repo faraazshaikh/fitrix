@@ -13,6 +13,14 @@ const r1 = n => Math.round(n * 10) / 10;
 const TAPE = ['neck', 'chest', 'waist', 'hips', 'upperArmLeft', 'upperArmRight', 'thighLeft', 'thighRight'];
 const TAPE_WORD = { upperArmLeft: 'left upper arm', upperArmRight: 'right upper arm', thighLeft: 'left thigh', thighRight: 'right thigh' };
 
+/** At most six points of something measured over the years, the first and the last among them: [{ on, value }]. */
+export function overTime(points, n = 6) {
+  const l = points.filter(p => p && ISO.test(p.on) && Number(p.value) > 0).sort((a, b) => (a.on < b.on ? -1 : 1));
+  if (l.length < 2) return null;
+  const at = l.length <= n ? l.map((_, i) => i) : [...new Set([...Array(n)].map((_, i) => Math.round(i * (l.length - 1) / (n - 1))))];
+  return at.map(i => l[i]);
+}
+
 /**
  * What Coach may go by. `day`: the diary's dayView of today. `more`: { answers, diet } as the check-in gets it.
  * With food worries, or a reason of health, nothing about calories or body fat goes along, and no measurement.
@@ -26,6 +34,12 @@ export function answerFacts({ brain, S = {}, more = null, day, date, time }) {
   const tape = {};
   for (const e of entries.slice(-12)) for (const k of TAPE) if (Number(e[k]) > 0) tape[TAPE_WORD[k] || k] = { now: inch ? r1(e[k] / 2.54) : r1(e[k]), on: e.d };
   const fat = entries.filter(e => Number(e.bodyFat) > 0).at(-1);
+  const len = v => (inch ? r1(v / 2.54) : r1(v));
+  const history = quiet ? {} : {
+    weight: overTime((Array.isArray(S.bodyweight) ? S.bodyweight : []).filter(b => b && b.d <= date).map(b => ({ on: b.d, value: r1(Number(b.w)) }))),
+    waist: overTime(entries.map(e => ({ on: e.d, value: len(Number(e.waist)) }))),
+    bodyFatPct: overTime(entries.map(e => ({ on: e.d, value: r1(Number(e.bodyFat)) }))),
+  };
   const nameOf = id => clean(libraryName(id) || (S.customEx || []).find(x => x && x.id === id)?.n || '', 60);
   const routines = (Array.isArray(S.routines) ? S.routines : []).filter(r => r && Array.isArray(r.ex) && r.ex.length).slice(0, 7)
     .map(r => ({ name: clean(r.name, 40), exercises: r.ex.slice(0, 12).map(x => nameOf(x.id)).filter(Boolean) }));
@@ -38,20 +52,20 @@ export function answerFacts({ brain, S = {}, more = null, day, date, time }) {
       ...(quiet ? {} : { kcal: Math.round(t.kcal), proteinG: Math.round(t.p) }),
     },
     ...(quiet || !targets ? {} : { targets, leftToday: { kcal: Math.round(targets.kcal - t.kcal), ...(targets.proteinG ? { proteinG: Math.round(targets.proteinG - t.p) } : {}) } }),
-    ...(quiet ? {} : { last7Days }), band, stepTarget, plan, training, workoutPlan: routines, usualDiet: quiet ? null : usualDiet,
+    ...(quiet ? {} : { last7Days }), ...(history.weight || history.waist || history.bodyFatPct ? { history } : {}), band: { ...band, weekStarting: brain.recovery.week || null }, stepTarget, plan, training, workoutPlan: routines, usualDiet: quiet ? null : usualDiet,
     ...(quiet ? { noCalorieTalk: true } : {}),
   };
 }
 
 export const ANSWER_SYSTEM = `You are Coach inside Fitrix. One person asks you something. Answer like a good human coach who has their log open: first the answer, then the reason, in 2 to 5 short sentences. Warm, direct, plain English, no jargon, no emojis, no lists, no headings. They may write in English or Hinglish.
 
-FACTS is what Fitrix knows about them, worked out by code. Use what matters for this question and leave out the rest. If what you would need is missing or old, say so in a few words and how to add it (log it in Fitrix, or tell you). eatenToday is only what they logged so far; the day may not be over, see "time".
+FACTS is what Fitrix knows about them, worked out by code. Use what matters for this question and leave out the rest. If what you would need is missing or old, say so in a few words and how to add it (log it in Fitrix, or tell you). eatenToday is only what they logged so far; the day may not be over, see "time". history is their weight, waist and body fat over the years, oldest first: use it when they ask how they are doing or whether something goes down, and name the dates. band is the average of the week that starts on band.weekStarting: say which week, never "this week" unless it is.
 
 NUMBERS. Every number about them comes from FACTS or from their own words, unchanged. Never convert or add up. Never give the calories or protein of a food or a meal from memory: name the food and say they can tell you they ate it and Fitrix works it out. A portion ("200 g of chicken", "2 rotis") is fine.
 
 FOOD. Never suggest a food that breaks FACTS.plan.eats or contains one of FACTS.plan.allergies. Prefer foods from FACTS.usualDiet. Use leftToday when they ask what to eat. Never suggest skipping meals, fasting, eating less than their target, or any medicine or supplement other than whey. Never call a food good or bad. If FACTS.noCalorieTalk is true, don't talk about calories, targets, weight loss or body fat.
 
-CHANGES. You cannot change anything here. If a change would help, end with the words they can send you for it, such as: Say "swap rice for roti at dinner". For another calorie target, point to the weekly check-in. For sets, reps or exercises: Say "change my Monday workout".
+CHANGES. You cannot change or do anything here. Only if they ask for a change, or one clearly answers their question, end with the words they can send you: for a food, Say "swap rice for roti at dinner"; for sets, reps or exercises, Say "change my Monday workout"; to write down a weight or waist, Say "I was ... kg, waist ...". For another calorie target, point to the weekly check-in. Most answers need none of these. Fitrix has no reminders, no alarms and no messages from you: never offer to remind, nudge, track, watch or follow up, and if they ask for a reminder, say Fitrix can't do that.
 
 HONESTY. Say when you are not sure. Don't flatter and don't scold. If the numbers show something they may not like, say it kindly.
 

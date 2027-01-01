@@ -23,7 +23,7 @@
 //
 // The web build never gets here (MOBILE is a build-time flag).
 import { mergeHeartRate, mergeWeighIns, lacksHeartRate } from './health-read.js'
-import { dailyFromHub, firstFullDay, readSince, mergeDaily, weeklyFromDaily, readWindows, combineReads, KEEP_DAYS } from './health-daily.js'
+import { dailyFromHub, firstFullDay, readSince, mergeDaily, weeklyFromDaily, readWindows, arrivedOf, combineReads, KEEP_DAYS } from './health-daily.js'
 import { api } from './api.js'
 import { isoOf } from './format.js'
 import { MOBILE, nativePlatform, readJsonFile, writeJsonFile } from './mobile.js'
@@ -34,7 +34,7 @@ import { EXIDX } from './exercises.js'
 import { speedUnitOf } from './speed.js'
 
 export const HEALTH_FILE = 'opengym-health.json'
-const OFF = { on: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readDaily: false, daily: {}, dHistory: false, dailyAll: 0, dailyAllowed: '', dailyCut: null, shareWeekly: false, shareError: null }
+const OFF = { on: false, written: {}, at: 0, error: null, readHr: false, readWeight: false, wHistory: false, wCursor: 0, seen: {}, hrTried: {}, readError: null, readDaily: false, daily: {}, dHistory: false, dailyAll: 0, dailyAllowed: '', arrived: null, dailyCut: null, shareWeekly: false, shareError: null }
 
 // Wrapped in an object, as in rest-alert.js: a Capacitor plugin proxy answers `then`, so a
 // promise resolved with the bare proxy never settles.
@@ -315,7 +315,7 @@ export async function disableRead(kind) {
   if (readRunning) await readRunning.catch(() => {})
   const h = await loadHealth()
   const out = kind === 'hr' ? { ...h, readHr: false, hrTried: {} }
-    : kind === 'daily' ? { ...h, readDaily: false, daily: {}, dHistory: false, dailyAll: 0, dailyAllowed: '', dailyCut: null, shareWeekly: false, shareError: null }
+    : kind === 'daily' ? { ...h, readDaily: false, arrived: null, daily: {}, dHistory: false, dailyAll: 0, dailyAllowed: '', dailyCut: null, shareWeekly: false, shareError: null }
     : { ...h, readWeight: false }
   if (!out.readHr && !out.readWeight && !out.readDaily) out.readError = null
   if (kind === 'daily') {
@@ -452,7 +452,7 @@ async function readOnce(getState, force, now, applyFn) {
       // Given later, in Health Connect's own settings, counts just the same.
       if (windowed && st.history === true && typeof st.read?.history === 'boolean') h.dHistory = st.read.history
       const floor = firstFullDay(now, windowed && h.dHistory ? KEEP_DAYS : DAILY_FIRST_DAYS)
-      const allowed = allowedKinds(st), all = !(now - Number(h.dailyAll) < DAILY_AGAIN_MS) || allowed !== h.dailyAllowed
+      const allowed = allowedKinds(st), all = !(now - Number(h.dailyAll) < DAILY_AGAIN_MS) || allowed !== h.dailyAllowed || !h.arrived
       let fromDay = floor
       if (newest && !all) {
         const d = new Date(newest + 'T12:00:00')
@@ -474,7 +474,7 @@ async function readOnce(getState, force, now, applyFn) {
       }
       lastDailyRead = now
       h.daily = mergeDaily(h.daily, dailyFromHub(res, { fromDay }), { now })
-      if (all) { h.dailyAll = now; h.dailyAllowed = allowed }
+      if (all) { h.dailyAll = now; h.dailyAllowed = allowed; h.arrived = { ...arrivedOf(res), since: fromDay, at: now } }
     } catch (e) { fail(e) }
     if (h.shareWeekly) h.shareError = await sendWeekly(h.daily)
   }

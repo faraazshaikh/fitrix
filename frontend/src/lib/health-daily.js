@@ -230,6 +230,20 @@ export function combineReads(reads) {
 }
 
 /**
+ * What a read brought, to show when a number is missing: { kind: { n, days } } and the apps it came from.
+ * `hr` counts single readings. Only counts, never a value.
+ */
+export function arrivedOf(raw) {
+  const out = {}
+  for (const k of ['steps', 'sleep', 'hr', 'rhr', 'cal', 'dist', 'ex', 'spo2']) {
+    const list = Array.isArray(raw?.[k]) ? raw[k] : [], days = new Set()
+    for (const r of list) { const t = num(k === 'sleep' ? r?.e : r?.[0]); if (t > 0) days.add(dayOf(t)) }
+    out[k] = { n: list.length, days: days.size }
+  }
+  return { kinds: out, apps: (Array.isArray(raw?.origins) ? raw.origins : []).map(String) }
+}
+
+/**
  * The days read now put over the days kept: a day that came in replaces the kept one (the read
  * recounts it whole), older days stay, and days beyond `keep` back from `now` are dropped.
  */
